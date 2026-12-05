@@ -54,6 +54,17 @@ def main():
         default=3,
         help="list rows, to grow the tree for a timing measurement",
     )
+    parser.add_argument(
+        "--cycle-focus",
+        action="store_true",
+        help="move the focus once a second, to exercise `watch --focus`",
+    )
+    parser.add_argument(
+        "--warp",
+        metavar="LABEL",
+        default=None,
+        help="put the pointer on the button with this label, to exercise `watch --hover`",
+    )
     args = parser.parse_args()
     if args.backend:
         os.environ["GDK_BACKEND"] = args.backend
@@ -67,7 +78,13 @@ def main():
     GLib.set_application_name("hangui-sample")
     if not args.no_a11y:
         enable_atspi()
-    Sample(args.rows).window.show_all()
+    sample = Sample(args.rows)
+    sample.window.show_all()
+    if args.cycle_focus:
+        sample.start_focus_cycle()
+    if args.warp:
+        # After the window has its final position, not before.
+        GLib.timeout_add(1500, sample.warp_to, args.warp)
     Gtk.main()
     return 0
 
@@ -78,6 +95,8 @@ class Sample:
     def __init__(self, rows=3):
         self.expression = ""
         self.rows = rows
+        self.focus_cycle = []
+        self.focus_index = 0
         self.window = Gtk.Window(title="hangui sample")
         self.window.set_name("sample_window")
         self.window.set_default_size(680, 560)
@@ -141,8 +160,52 @@ class Sample:
             button = Gtk.Button(label=label)
             button.connect("clicked", self._on_key)
             keys.pack_start(button, False, True, 0)
+            self.focus_cycle.append(button)
         box.pack_start(keys, False, True, 0)
         return box
+
+    def start_focus_cycle(self):
+        """Move the focus once a second: `watch --focus` needs no human."""
+        GLib.timeout_add_seconds(1, self._next_focus)
+
+    def _next_focus(self):
+        if self.focus_cycle:
+            self.focus_cycle[self.focus_index % len(self.focus_cycle)].grab_focus()
+            self.focus_index += 1
+        return True
+
+    def warp_to(self, label):
+        """Put the pointer on a button, so `watch --hover` has something to
+        report without a human moving the mouse (X11 only)."""
+        from gi.repository import Gdk
+
+        target = None
+
+        def find(widget):
+            nonlocal target
+            if target is not None:
+                return
+            if isinstance(widget, Gtk.Button) and widget.get_label() == label:
+                target = widget
+            elif isinstance(widget, Gtk.Container):
+                for child in widget.get_children():
+                    find(child)
+
+        find(self.window)
+        if target is None:
+            print(f"warp: no button labelled {label!r}", file=sys.stderr)
+            return False
+        x, y = target.translate_coordinates(self.window, 0, 0)
+        allocation = target.get_allocation()
+        _, origin_x, origin_y = self.window.get_window().get_origin()
+        display = Gdk.Display.get_default()
+        # GTK3 warps with the pointer device, not the seat.
+        display.get_default_seat().get_pointer().warp(
+            display.get_default_screen(),
+            origin_x + x + allocation.width // 2,
+            origin_y + y + allocation.height // 2,
+        )
+        return False
 
     def _on_key(self, button):
         label = button.get_label()

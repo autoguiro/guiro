@@ -8,6 +8,7 @@
 mod a11y;
 mod bus;
 mod doctor;
+mod events;
 mod map;
 mod node;
 mod provider;

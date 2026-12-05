@@ -2,12 +2,14 @@ use std::any::Any;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::action::{Action, ActionOutcome};
 use crate::error::Result;
 use crate::node::{Node, Source};
+use crate::wire::wire_enum;
 
 /// Opaque platform pointer (§8): a string key that identifies the element
 /// across calls, plus whatever live object the provider needs to reach it
@@ -111,13 +113,55 @@ pub trait Provider: Send + Sync {
     /// Re-read one node (§4: state is checked before an action, not cached).
     fn node(&self, handle: &Handle) -> Result<Node>;
 
+    /// The element that contains the point, in the coordinates [`Provider::pointer`]
+    /// reports. `unsupported` where the OS gives no screen coordinates (§1).
     fn at_point(&self, x: i32, y: i32) -> Result<Option<(Handle, Node)>>;
 
     fn focused(&self) -> Result<Option<(Handle, Node)>>;
 
+    /// The parent of an element; `None` for an application, whose parent is
+    /// the desktop (§8). `selector_for` walks it to build a path.
+    fn parent(&self, handle: &Handle) -> Result<Option<Handle>>;
+
     fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome>;
 
+    /// Starts delivering `kinds`; calling it again with more kinds adds them.
+    fn subscribe(&self, kinds: &[EventKind]) -> Result<()>;
+
+    /// The next subscribed event, or `None` when `timeout` elapsed first.
+    /// Blocks; `watch` and `wait` poll it (§5).
+    fn next_event(&self, timeout: Duration) -> Result<Option<Event>>;
+
+    /// Where the pointer is now, in the coordinates [`Provider::at_point`]
+    /// takes. `unsupported` where the OS does not tell (Wayland).
+    fn pointer(&self) -> Result<(i32, i32)>;
+
     fn doctor(&self) -> Vec<Check>;
+}
+
+/// What `watch` reports on (§8, added by batch 03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EventKind {
+    /// Keyboard focus moved, or a window was activated.
+    Focus,
+    /// The accessible name changed.
+    Name,
+    /// A state was set or cleared (`detail` says which and how).
+    State,
+    /// Children were added or removed.
+    Children,
+}
+
+/// One change in the tree. `node` is read *after* the change, so it shows the
+/// new state; `detail` is what the source reported (the state name, the
+/// property, `added`/`removed`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Event {
+    pub kind: EventKind,
+    pub detail: Option<String>,
+    pub handle: Handle,
+    pub node: Node,
 }
 
 /// What `tree` walks (§5).
@@ -169,3 +213,5 @@ fn read_children(
     }
     Ok(out)
 }
+
+wire_enum!(EventKind);

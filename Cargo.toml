@@ -42,6 +42,8 @@ x11rb = { version = "0.14", default-features = false, features = [
     "allow-unsafe-code",
     "dl-libxcb",
 ] }
+# `StreamExt` for the AT-SPI event stream (batch 03); no executor of its own.
+futures-lite = { version = "2", default-features = false }
 
 # D18 / architecture.md «Поставка»: budget is 10 MB per binary.
 # `panic` stays `unwind` until `serve`/`mcp` exist and prove they survive a
