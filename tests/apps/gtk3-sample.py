@@ -93,7 +93,6 @@ class Sample:
     """Everything a selector, an action and a state check need to see."""
 
     def __init__(self, rows=3):
-        self.expression = ""
         self.rows = rows
         self.focus_cycle = []
         self.focus_index = 0
@@ -148,7 +147,6 @@ class Sample:
 
         self.display = Gtk.Entry()
         self.display.set_name("source_view")
-        self.display.set_editable(False)
         self.display.set_placeholder_text("0")
         # GTK3's bridge publishes no accessible-id, and an entry has no name
         # of its own: give the display one so a selector can address it.
@@ -208,18 +206,20 @@ class Sample:
         return False
 
     def _on_key(self, button):
+        # The entry itself is the state, so `do set_value` and a click on `=`
+        # agree on what is being evaluated.
         label = button.get_label()
+        shown = self.display.get_text()
         if label == "C":
-            self.expression = ""
+            self.display.set_text("")
         elif label == "=":
-            self.expression = self._evaluate()
+            self.display.set_text(self._evaluate(shown))
         else:
-            self.expression += label
-        self.display.set_text(self.expression)
-        self.status.push(0, self.expression or "cleared")
+            self.display.set_text(shown + label)
+        self.status.push(0, self.display.get_text() or "cleared")
 
-    def _evaluate(self):
-        expression = self.expression
+    @staticmethod
+    def _evaluate(expression):
         if not expression or not set(expression) <= set("0123456789+-*/."):
             return expression
         try:
@@ -281,7 +281,7 @@ class Sample:
         link = Gtk.LinkButton(uri="https://example.com", label="Documentation")
         grid.attach(link, 0, 4, 1, 1)
 
-        insensitive = Gtk.Button(label="Reports")
+        insensitive = Gtk.Button(label="Details")
         insensitive.set_sensitive(False)
         grid.attach(insensitive, 1, 4, 1, 1)
 

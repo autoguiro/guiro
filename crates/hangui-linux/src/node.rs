@@ -74,7 +74,7 @@ macro_rules! proxy {
         let path = $obj.object.path().clone();
         match name {
             Some(name) => {
-                let destination: zbus::names::BusName = name.into();
+                let destination: atspi::zbus::names::BusName = name.into();
                 match $ty::builder($conn)
                     .destination(destination)
                     .and_then(|builder| builder.path(path))
@@ -83,10 +83,14 @@ macro_rules! proxy {
                     Err(err) => Err(err),
                 }
             }
-            None => Err(zbus::Error::Failure("object has no bus name".to_owned())),
+            None => Err(atspi::zbus::Error::Failure(
+                "object has no bus name".to_owned(),
+            )),
         }
     }};
 }
+
+pub(crate) use proxy;
 
 /// The registry's desktop object: the parent of every application, and not
 /// part of any tree (§8 `parent` answers `None` for an application).

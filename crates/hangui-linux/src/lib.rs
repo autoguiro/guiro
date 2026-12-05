@@ -6,6 +6,7 @@
 #![cfg(target_os = "linux")]
 
 mod a11y;
+mod act;
 mod bus;
 mod doctor;
 mod events;

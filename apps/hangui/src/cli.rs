@@ -106,6 +106,20 @@ pub enum Command {
         dry_run: bool,
     },
 
+    /// Wait for a selector to match, to go away, or to reach a state
+    Wait {
+        selector: String,
+        /// Wait until nothing matches any more
+        #[arg(long)]
+        gone: bool,
+        /// Wait until the one match has this state (§1)
+        #[arg(long, value_name = "S")]
+        state: Option<String>,
+        /// How long to wait, in milliseconds
+        #[arg(long, value_name = "MS", default_value_t = 5000)]
+        timeout: u64,
+    },
+
     /// Print name, version, protocol, os and arch
     Version {
         #[arg(long, value_enum, default_value = "text")]
@@ -123,7 +137,10 @@ impl Command {
             | Command::Find { format, .. }
             | Command::Inspect { format, .. }
             | Command::Version { format } => *format,
-            Command::Do { .. } | Command::A11y { .. } | Command::Watch { .. } => Format::Text,
+            Command::Do { .. }
+            | Command::A11y { .. }
+            | Command::Watch { .. }
+            | Command::Wait { .. } => Format::Text,
         }
     }
 }
