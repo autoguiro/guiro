@@ -6,11 +6,11 @@ use clap::Parser;
 use serde::Serialize;
 use serde_json::json;
 
-use cli::{Cli, Command, Format};
+use cli::{A11yCommand, Cli, Command, Format};
 use hangui_core::{
-    Action, ActionKind, Error, FixtureProvider, Node, PROTOCOL, Provider, Result, Selector,
-    TreeOptions, error_text, find, find_one, json as to_json, node_details, node_line, read_tree,
-    tree_text,
+    Action, ActionKind, Check, CheckStatus, Error, FixtureProvider, Node, PROTOCOL, Provider,
+    Result, Selector, TreeOptions, error_text, find, find_one, json as to_json, node_details,
+    node_line, read_tree, tree_text,
 };
 
 fn main() -> ExitCode {
@@ -41,13 +41,32 @@ fn run(cli: &Cli) -> Result<()> {
     if let Command::Version { format } = &cli.command {
         return version(*format);
     }
+    // `doctor` and `a11y` report on the environment, so they must also work
+    // when there is no tree to read (D10).
+    match &cli.command {
+        Command::Doctor { app, format } => return doctor(app.as_deref(), *format),
+        Command::A11y { command } => return a11y(command),
+        _ => {}
+    }
 
     let fixture = match &cli.fixture {
         Some(path) => Some(FixtureProvider::from_file(path)?),
         None => None,
     };
+    #[cfg(target_os = "linux")]
+    let platform = match &fixture {
+        Some(_) => None,
+        None => Some(hangui_linux::AtSpiProvider::connect()?),
+    };
+    #[cfg(target_os = "linux")]
+    let provider: &dyn Provider = match (&fixture, &platform) {
+        (Some(fixture), _) => fixture,
+        (None, Some(platform)) => platform,
+        (None, None) => return Err(no_provider()),
+    };
+    #[cfg(not(target_os = "linux"))]
     let provider: &dyn Provider = match &fixture {
-        Some(provider) => provider,
+        Some(fixture) => fixture,
         None => return Err(no_provider()),
     };
 
@@ -86,6 +105,8 @@ fn run(cli: &Cli) -> Result<()> {
             *dry_run,
         ),
         Command::Version { format } => version(*format),
+        // Answered before a provider is opened: they work without a tree.
+        Command::Doctor { .. } | Command::A11y { .. } => Ok(()),
     }
 }
 
@@ -95,6 +116,97 @@ fn no_provider() -> Error {
         std::env::consts::OS
     ))
     .with_fix("pass --fixture <file.json> to work against a recorded tree")
+}
+
+fn doctor(app: Option<&str>, format: Format) -> Result<()> {
+    print_checks(&checks(app), format)
+}
+
+#[cfg(target_os = "linux")]
+fn checks(app: Option<&str>) -> Vec<Check> {
+    hangui_linux::doctor(app)
+}
+
+/// `doctor` answers everywhere (§5, D10): it says what is missing rather than
+/// failing, so the reader knows which batch brings it.
+#[cfg(not(target_os = "linux"))]
+fn checks(_app: Option<&str>) -> Vec<Check> {
+    vec![Check {
+        name: "provider".to_owned(),
+        status: CheckStatus::Missing,
+        detail: Some(format!(
+            "no provider for {} yet: the environment cannot be inspected",
+            std::env::consts::OS
+        )),
+        fix: Some(
+            "Windows arrives with batch 11, macOS with batch 13; until then \
+             pass --fixture <file.json> to work against a recorded tree"
+                .to_owned(),
+        ),
+    }]
+}
+
+fn print_checks(checks: &[Check], format: Format) -> Result<()> {
+    match format {
+        Format::Text => {
+            for check in checks {
+                println!(
+                    "{:<8}{:<24}{}",
+                    status_text(check.status),
+                    check.name,
+                    check.detail.as_deref().unwrap_or("")
+                );
+                if let Some(fix) = &check.fix {
+                    println!("  fix: {fix}");
+                }
+            }
+        }
+        Format::Json => println!("{}", to_json(&json!({ "checks": checks }))?),
+    }
+    Ok(())
+}
+
+fn status_text(status: CheckStatus) -> &'static str {
+    match status {
+        CheckStatus::Ok => "ok",
+        CheckStatus::Warning => "warning",
+        CheckStatus::Missing => "missing",
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn a11y(command: &A11yCommand) -> Result<()> {
+    match command {
+        A11yCommand::Status => {
+            println!(
+                "{}",
+                if hangui_linux::accessibility_status()? {
+                    "enabled"
+                } else {
+                    "disabled"
+                }
+            );
+        }
+        A11yCommand::Enable => {
+            let enabled = hangui_linux::enable_accessibility()?;
+            println!(
+                "{}",
+                if enabled {
+                    "enabled: restart the application, most toolkits read the flag only at startup"
+                } else {
+                    "still disabled: the desktop did not accept the change"
+                }
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn a11y(_command: &A11yCommand) -> Result<()> {
+    Err(Error::unsupported(
+        "`hangui a11y` reads the Linux accessibility flag (§5)",
+    ))
 }
 
 fn apps(provider: &dyn Provider, format: Format) -> Result<()> {
