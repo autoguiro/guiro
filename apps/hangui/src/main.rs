@@ -1,6 +1,7 @@
 mod cli;
 
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::Parser;
 use serde::Serialize;
@@ -8,9 +9,9 @@ use serde_json::json;
 
 use cli::{A11yCommand, Cli, Command, Format};
 use hangui_core::{
-    Action, ActionKind, Check, CheckStatus, Error, FixtureProvider, Node, PROTOCOL, Provider,
-    Result, Selector, TreeOptions, error_text, find, find_one, json as to_json, node_details,
-    node_line, read_tree, tree_text,
+    Action, ActionKind, Check, CheckStatus, Error, EventKind, FixtureProvider, Handle, Node,
+    PROTOCOL, Provider, Result, Selector, TreeOptions, error_text, find, find_one, json as to_json,
+    node_details, node_line, read_tree, selector_for, tree_text,
 };
 
 fn main() -> ExitCode {
@@ -89,7 +90,19 @@ fn run(cli: &Cli) -> Result<()> {
             *format,
         ),
         Command::Find { selector, format } => find_cmd(provider, selector, *format),
-        Command::Inspect { selector, format } => inspect(provider, selector, *format),
+        Command::Inspect {
+            selector,
+            at,
+            focused,
+            format,
+        } => inspect(
+            provider,
+            selector.as_deref(),
+            at.as_deref(),
+            *focused,
+            *format,
+        ),
+        Command::Watch { focus, hover } => watch(provider, *focus, *hover),
         Command::Do {
             action,
             selector,
@@ -324,15 +337,109 @@ fn find_cmd(provider: &dyn Provider, selector: &str, format: Format) -> Result<(
     Ok(())
 }
 
-fn inspect(provider: &dyn Provider, selector: &str, format: Format) -> Result<()> {
-    let parsed = Selector::parse(selector)?;
-    let matched = find_one(provider, &parsed)?;
-    let node = provider.node(&matched.handle)?;
+/// §5 `inspect (<selector> | --at X,Y | --focused)`. The selector that
+/// addresses the node is printed with it: that is what a test should use.
+fn inspect(
+    provider: &dyn Provider,
+    selector: Option<&str>,
+    at: Option<&str>,
+    focused: bool,
+    format: Format,
+) -> Result<()> {
+    let (handle, node) = if let Some(at) = at {
+        let (x, y) = parse_point(at)?;
+        match provider.at_point(x, y)? {
+            Some(found) => found,
+            None => {
+                return Err(Error::not_found(format!("no element at {x},{y}")).with_fix(
+                    "check the coordinates against `hangui tree` bounds, or use \
+                     `hangui inspect --focused`",
+                ));
+            }
+        }
+    } else if focused {
+        provider
+            .focused()?
+            .ok_or_else(|| Error::not_found("no element has the keyboard focus"))?
+    } else if let Some(selector) = selector {
+        let matched = find_one(provider, &Selector::parse(selector)?)?;
+        let node = provider.node(&matched.handle)?;
+        (matched.handle, node)
+    } else {
+        return Err(Error::usage(
+            "`inspect` needs a selector, `--at X,Y` or `--focused`",
+        ));
+    };
+
+    let address = selector_for(provider, &handle, &node)?;
     match format {
-        Format::Text => print!("{}", node_details(&node)),
+        Format::Text => {
+            print!("{}", node_details(&node));
+            println!("  {:<12} {address}", "selector");
+        }
         Format::Json => println!("{}", to_json(&node)?),
     }
     Ok(())
+}
+
+/// §5 `--at X,Y`: physical pixels on X11, points on macOS (§1).
+fn parse_point(at: &str) -> Result<(i32, i32)> {
+    let (x, y) = at
+        .split_once(',')
+        .ok_or_else(|| Error::usage(format!("`--at {at}` is not X,Y")))?;
+    let x = x
+        .trim()
+        .parse::<i32>()
+        .map_err(|_| Error::usage(format!("`{}` is not a coordinate", x.trim())))?;
+    let y = y
+        .trim()
+        .parse::<i32>()
+        .map_err(|_| Error::usage(format!("`{}` is not a coordinate", y.trim())))?;
+    Ok((x, y))
+}
+
+/// §5 `watch [--focus] [--hover]`: a stream until Ctrl+C, one line per change
+/// — the §5 line for the node plus the selector that addresses it.
+fn watch(provider: &dyn Provider, focus: bool, hover: bool) -> Result<()> {
+    if !focus && !hover {
+        return Err(Error::usage("`watch` needs `--focus`, `--hover` or both"));
+    }
+    if focus {
+        provider.subscribe(&[EventKind::Focus])?;
+    }
+    // `--hover` polls five times a second (batch 03 task 5); that also bounds
+    // how long one `next_event` may block.
+    let tick = Duration::from_millis(if hover { 200 } else { 500 });
+    let mut hovered: Option<Handle> = None;
+    loop {
+        if focus {
+            while let Some(event) = provider.next_event(tick)? {
+                println!(
+                    "{:<9}{}  ->  {}",
+                    event.kind.to_string(),
+                    node_line(&event.node, 0),
+                    selector_for(provider, &event.handle, &event.node)?
+                );
+            }
+        }
+        if hover {
+            let (x, y) = provider.pointer()?;
+            if let Some((handle, node)) = provider.at_point(x, y)?
+                && hovered.as_ref() != Some(&handle)
+            {
+                hovered = Some(handle.clone());
+                println!(
+                    "{:<9}{}  ->  {}",
+                    "hover",
+                    node_line(&node, 0),
+                    selector_for(provider, &handle, &node)?
+                );
+            }
+        }
+        if !focus {
+            std::thread::sleep(tick);
+        }
+    }
 }
 
 fn perform(

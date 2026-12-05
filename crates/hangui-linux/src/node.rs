@@ -88,6 +88,18 @@ macro_rules! proxy {
     }};
 }
 
+/// The registry's desktop object: the parent of every application, and not
+/// part of any tree (§8 `parent` answers `None` for an application).
+pub(crate) const DESKTOP_ROOT: &str = "/org/a11y/atspi/accessible/root";
+
+/// The `Component` interface of an element: geometry and hit-testing.
+pub(crate) async fn component<'a>(
+    conn: &'a zbus::Connection,
+    obj: &Obj,
+) -> Result<ComponentProxy<'a>> {
+    proxy!(ComponentProxy, conn, obj).map_err(|err| zbus_error("component", err))
+}
+
 /// Reads every §1 property of one element. Calls that AT-SPI answers
 /// per-interface are made concurrently: one node is 8-12 round trips on a
 /// Unix socket, and the bus multiplexes them.

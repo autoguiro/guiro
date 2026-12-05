@@ -15,6 +15,7 @@ hangui-core = { workspace = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 atspi = { workspace = true }
 tokio = { workspace = true }
+futures-lite = { workspace = true }
 # `doctor`: X11 windows whose process has no AT-SPI node (batch 02, task 5).
 x11rb = { workspace = true }
 

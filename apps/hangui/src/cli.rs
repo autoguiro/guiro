@@ -66,11 +66,28 @@ pub enum Command {
         format: Format,
     },
 
-    /// Print every property of the one node a selector matches
+    /// Print every property of one node
     Inspect {
-        selector: String,
+        /// The node to print; omit it with `--at` or `--focused`
+        selector: Option<String>,
+        /// Hit-test a screen position (§5 `--at X,Y`)
+        #[arg(long, value_name = "X,Y")]
+        at: Option<String>,
+        /// The element that has the keyboard focus
+        #[arg(long)]
+        focused: bool,
         #[arg(long, value_enum, default_value = "text")]
         format: Format,
+    },
+
+    /// Print events until Ctrl+C
+    Watch {
+        /// Every change of keyboard focus
+        #[arg(long)]
+        focus: bool,
+        /// The element under the pointer, polled five times a second
+        #[arg(long)]
+        hover: bool,
     },
 
     /// Perform a semantic action on the one node a selector matches
@@ -106,7 +123,7 @@ impl Command {
             | Command::Find { format, .. }
             | Command::Inspect { format, .. }
             | Command::Version { format } => *format,
-            Command::Do { .. } | Command::A11y { .. } => Format::Text,
+            Command::Do { .. } | Command::A11y { .. } | Command::Watch { .. } => Format::Text,
         }
     }
 }
