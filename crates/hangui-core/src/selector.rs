@@ -619,3 +619,96 @@ pub fn find_one(provider: &dyn Provider, selector: &Selector) -> Result<Match> {
         )),
     }
 }
+
+/// The shortest selector that addresses `node` and nothing else (batch 03):
+/// `id`, then `name`, then a path of `:nth` steps.
+///
+/// The selector is scoped to the node's application: that is how a test
+/// addresses an element (§11.3 `Locator`), and it keeps the uniqueness check
+/// to one tree instead of the whole desktop.
+pub fn selector_for(provider: &dyn Provider, handle: &Handle, node: &Node) -> Result<String> {
+    let head = app_head(provider, node)?;
+    if node.role == Role::Application {
+        return Ok(head);
+    }
+    let by_id = node
+        .native_id
+        .as_deref()
+        .filter(|id| !id.is_empty())
+        .map(|id| format!("{head} >> *[id=\"{id}\"]"));
+    let by_name = node
+        .name
+        .as_deref()
+        .filter(|name| !name.is_empty() && !name.contains('"'))
+        .map(|name| format!("{head} >> {}[name=\"{name}\"]", node.role));
+    for candidate in [by_id, by_name] {
+        if let Some(text) = candidate
+            && addresses_exactly(provider, &text, handle)?
+        {
+            return Ok(text);
+        }
+    }
+    path_selector(provider, &head, handle, node)
+}
+
+/// `application[name="…"]`, or `application[pid="…"]` when the name is not
+/// unique — a pid is stable for one run, a name is stable across runs (§11.3).
+fn app_head(provider: &dyn Provider, node: &Node) -> Result<String> {
+    if let Some(name) = node.app.as_deref().filter(|name| !name.contains('"'))
+        && provider
+            .apps()?
+            .iter()
+            .filter(|(_, app)| app.name.as_deref() == Some(name))
+            .count()
+            == 1
+    {
+        return Ok(format!("application[name=\"{name}\"]"));
+    }
+    if let Some(pid) = node.pid {
+        return Ok(format!("application[pid=\"{pid}\"]"));
+    }
+    Ok("application".to_owned())
+}
+
+/// Whether `text` matches exactly one node, and that node is `handle`.
+fn addresses_exactly(provider: &dyn Provider, text: &str, handle: &Handle) -> Result<bool> {
+    let matches = find(provider, &Selector::parse(text)?)?;
+    Ok(matches.len() == 1 && matches[0].handle == *handle)
+}
+
+/// The fallback: `application[…] > *:nth(2) > *:nth(1) > …`. `:nth` counts
+/// among the siblings a step matches (§3), and `*` matches all of them, so one
+/// index per level is enough — no sibling has to be re-read by role.
+fn path_selector(
+    provider: &dyn Provider,
+    head: &str,
+    handle: &Handle,
+    node: &Node,
+) -> Result<String> {
+    // From the node up to (but not including) the application.
+    let mut chain: Vec<(Handle, Node)> = vec![(handle.clone(), node.clone())];
+    let mut current = handle.clone();
+    while let Some(parent) = provider.parent(&current)? {
+        if parent == Handle::ROOT {
+            break;
+        }
+        let parent_node = provider.node(&parent)?;
+        chain.push((parent.clone(), parent_node));
+        current = parent;
+    }
+    chain.reverse();
+
+    let mut out = head.to_owned();
+    // `chain[0]` is the application, which `head` already names.
+    for (level, (child, _)) in chain.iter().enumerate().skip(1) {
+        let parent = &chain[level - 1].0;
+        let siblings = provider.children(parent)?;
+        let nth = siblings
+            .iter()
+            .position(|(sibling, _)| sibling == child)
+            .map(|index| index + 1)
+            .ok_or_else(|| Error::stale("the element moved while its path was built"))?;
+        out.push_str(&format!(" > *:nth({nth})"));
+    }
+    Ok(out)
+}

@@ -16,11 +16,13 @@ pub use action::{Action, ActionKind, ActionOutcome, MouseButton, Via};
 pub use error::{Error, ErrorCode, Result};
 pub use fixture::{FixtureProvider, JournalEntry};
 pub use node::{Bounds, Node, Role, Source, State};
-pub use provider::{Check, CheckStatus, Handle, Provider, TreeOptions, read_tree};
+pub use provider::{
+    Check, CheckStatus, Event, EventKind, Handle, Provider, TreeOptions, read_tree,
+};
 pub use render::{error_text, json, label, node_details, node_line, tree_text};
 pub use selector::{
     Attr, Combinator, Filter, Match, Op, ParseError, PathStep, Pseudo, Selector, Step, find,
-    find_one,
+    find_one, selector_for,
 };
 
 /// Wire version of the contracts (§10.3 `protocol`, §11.5).

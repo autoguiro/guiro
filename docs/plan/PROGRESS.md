@@ -8,7 +8,7 @@
 | 00 | Разведка стенда Linux и kesl-gui              | ✅     |
 | 01 | Скелет workspace, модель, селекторы, CLI      | ✅     |
 | 02 | Linux: чтение дерева AT-SPI                   | ✅     |
-| 03 | Linux: поиск, hit-test, фокус                 | 🟡     |
+| 03 | Linux: поиск, hit-test, фокус                 | ✅     |
 | 04 | Linux: семантические действия                 | ⬜     |
 | 05 | Зонд Qt: из PoC в продукт, kesl-gui           | ⬜     |
 | 06 | Linux: ввод и захват                          | ⬜     |
@@ -128,3 +128,23 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   `Click` vs `click`; GTK3 не отдаёт `accessible_id`; `GtkBox` = `filler` → `pane`; GTK3 на Wayland
   отдаёт в `SCREEN` оконные координаты; окно X11-клиента в XWayland `IsUnMapped`; в rootless XWayland
   нет `_NET_CLIENT_LIST`.
+
+**03 (2026-12-05)** — поиск, hit-test, фокус, события. Стенд тот же: WSL Debian 13/WSLg (VM без диска).
+- **contracts.md §8**: у `Provider` — `parent`, `subscribe(kinds)`, `next_event(timeout)`, `pointer`;
+  описаны `EventKind`/`Event` и `selector_for` (id → name → путь `*:nth`, в пределах приложения).
+- CLI: `inspect --at X,Y` (`GetAccessibleAtPoint` от окна, содержащего точку, и вниз), `inspect --focused`
+  (поиск `focused`, активное X11-окно первым), `watch --focus|--hover`, в `inspect` — селектор узла.
+- События: задача-помпа на рантайме + канал; `object:focus`, `window:activate`, `state-changed` (GTK3
+  сообщает о фокусе именно так), `property-change` (только `*name*`), `children-changed`. Потеря фокуса
+  и повторы отфильтрованы — одна строка на смену.
+- Проверено в WSL: `watch --focus` на цикле фокуса печатает 7 → + → 5 → = → C → 7; `inspect --at 285,300`
+  (центр `bounds` кнопки «7», `GDK_BACKEND=x11`) возвращает `button "7"`; `watch --hover` после варпа
+  курсора на «7» печатает её; на Wayland `--at` и `--hover` — `unsupported` с советом взять `--focused`.
+- Тест `selector_gen.rs`: для всех 20 узлов sample-app и всех 373 узлов kesl-gui-probe сгенерированный
+  селектор находит ровно этот узел (sample: 9 id / 8 name / 2 путь; probe: 25 name / 347 путь).
+- `tests/apps/gtk3-sample.py`: `--cycle-focus` и `--warp LABEL` — приёмка `watch` без человека
+  (GDK3 варпает курсор устройством `seat.get_pointer().warp(...)`, не seat).
+- platform-notes (Linux): события фокуса в GTK3, hit-test и указатель на Wayland, в rootless XWayland
+  нет `_NET_ACTIVE_WINDOW`.
+- D18: добавлен `futures-lite` (только `StreamExt`), release-бинарь Linux 2 751 456 Б → **3 025 248 Б**
+  (2.9 МБ из 10). `ldd` не изменился: libc, libm, libgcc_s, ld-linux.

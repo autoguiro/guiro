@@ -1,10 +1,14 @@
 //! The `a11y` provider: AT-SPI behind the synchronous `Provider` seam (D6).
 
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use atspi::proxy::accessible::ObjectRefExt;
-use atspi::{AtspiError, ObjectRefOwned};
-use hangui_core::{Action, ActionOutcome, Check, Error, Handle, Node, Provider, Result};
+use atspi::{AtspiError, CoordType, ObjectRefOwned};
+use hangui_core::{
+    Action, ActionOutcome, Check, Error, Event, EventKind, Handle, Node, Provider, Result, State,
+};
 use tokio::task::JoinSet;
 
 use crate::bus::{Bus, zbus_error};
@@ -16,6 +20,9 @@ type Read = (usize, Result<(Handle, Node)>);
 /// every element is addressed by bus name + object path (§8).
 pub struct AtSpiProvider {
     bus: Arc<Bus>,
+    /// The element `watch --focus` last reported: a toolkit that announces one
+    /// move twice must not print two lines (§5).
+    last_focus: Mutex<Option<Handle>>,
 }
 
 impl AtSpiProvider {
@@ -25,13 +32,17 @@ impl AtSpiProvider {
     pub fn connect() -> Result<Self> {
         Ok(Self {
             bus: Bus::connect()?,
+            last_focus: Mutex::new(None),
         })
     }
 
     /// Shares an already open bus with `doctor`, which reports on the same
     /// connection it checked.
     pub(crate) fn from_bus(bus: Arc<Bus>) -> Self {
-        Self { bus }
+        Self {
+            bus,
+            last_focus: Mutex::new(None),
+        }
     }
 
     #[must_use]
@@ -150,12 +161,88 @@ impl Provider for AtSpiProvider {
         })
     }
 
-    fn at_point(&self, _x: i32, _y: i32) -> Result<Option<(Handle, Node)>> {
-        Err(Error::unsupported("hit-testing arrives with batch 03"))
+    fn at_point(&self, x: i32, y: i32) -> Result<Option<(Handle, Node)>> {
+        // §1: a window that has no screen coordinates cannot contain a
+        // screen point, so on Wayland nothing is found — say so instead.
+        let mut found_window = false;
+        for (app, _) in self.apps()? {
+            for (window, node) in self.children(&app)? {
+                if !contains(&node, x, y) {
+                    found_window |= node.bounds.is_some();
+                    continue;
+                }
+                return self.descend(node::obj_of(&window)?, node, x, y).map(Some);
+            }
+        }
+        if !found_window {
+            return Err(Error::unsupported(
+                "no application reports screen coordinates, so nothing can be found by position",
+            )
+            .with_fix(
+                "use `hangui inspect --focused` or `hangui watch --focus`; `--at X,Y` works \
+                 for X11 clients (on X11, or through XWayland on a Wayland session)",
+            ));
+        }
+        Ok(None)
     }
 
     fn focused(&self) -> Result<Option<(Handle, Node)>> {
-        Err(Error::unsupported("focus tracking arrives with batch 03"))
+        // The application of the active X11 window first: that is where the
+        // focus is, and a search over the whole desktop is slow.
+        let mut apps = self.apps()?;
+        if let Some(pid) = crate::x11::active_window_pid() {
+            apps.sort_by_key(|(_, node)| u8::from(node.pid != Some(pid)));
+        }
+        if let Some(found) = apps.iter().find(|(_, node)| node.has_state(State::Focused)) {
+            return Ok(Some(found.clone()));
+        }
+        let mut queue: VecDeque<Handle> = apps.into_iter().map(|(handle, _)| handle).collect();
+        let mut seen = 0;
+        while let Some(handle) = queue.pop_front() {
+            if seen > FOCUS_SEARCH_LIMIT {
+                break;
+            }
+            for (child, node) in self.children(&handle)? {
+                seen += 1;
+                if node.has_state(State::Focused) {
+                    return Ok(Some((child, node)));
+                }
+                queue.push_back(child);
+            }
+        }
+        Ok(None)
+    }
+
+    /// The parent of an element. An application's parent is the desktop,
+    /// which is not part of any tree: `None` (§8).
+    fn parent(&self, handle: &Handle) -> Result<Option<Handle>> {
+        let obj = node::obj_of(handle)?;
+        let bus = self.bus.clone();
+        self.bus.block_on(async move {
+            let conn = bus.connection().connection();
+            let accessible = obj
+                .object
+                .as_accessible_proxy(conn)
+                .await
+                .map_err(|err| zbus_error("the element", into_zbus(err)))?;
+            let parent = accessible
+                .parent()
+                .await
+                .map_err(|err| zbus_error("the parent of the element", err))?;
+            if parent.is_null() || parent.path_as_str() == node::DESKTOP_ROOT {
+                return Ok(None);
+            }
+            let app = match &obj.app {
+                Some(app) => Some(app.clone()),
+                None => Some(Arc::new(
+                    node::app_info(&bus, &accessible, &obj.object).await,
+                )),
+            };
+            let Some(parent) = Obj::new(parent, app) else {
+                return Ok(None);
+            };
+            Ok(Some(parent.handle()))
+        })
     }
 
     fn perform(&self, _handle: &Handle, action: &Action) -> Result<ActionOutcome> {
@@ -166,8 +253,143 @@ impl Provider for AtSpiProvider {
         )))
     }
 
+    fn subscribe(&self, kinds: &[EventKind]) -> Result<()> {
+        let bus = self.bus.clone();
+        self.bus
+            .block_on(async move { bus.events.start(bus.connection(), kinds).await })
+    }
+
+    fn next_event(&self, timeout: Duration) -> Result<Option<Event>> {
+        // One line per change (§5 `watch`): toolkits report a focus move as
+        // several signals — the new element gaining focus, the old one losing
+        // it, and sometimes both twice — so the noise is dropped here.
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            let Some(event) = self.one_event(left)? else {
+                return Ok(None);
+            };
+            if event.kind != EventKind::Focus {
+                return Ok(Some(event));
+            }
+            if !event.node.has_state(State::Focused) {
+                continue; // the element that lost the focus
+            }
+            let mut last = self
+                .last_focus
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if last.as_ref() == Some(&event.handle) {
+                continue; // the same element, reported twice
+            }
+            *last = Some(event.handle.clone());
+            return Ok(Some(event));
+        }
+    }
+
+    fn pointer(&self) -> Result<(i32, i32)> {
+        crate::x11::pointer().ok_or_else(|| {
+            Error::unsupported("this session does not report where the pointer is").with_fix(
+                "on Wayland the compositor keeps the position to itself: use \
+                 `hangui inspect --focused` or `hangui watch --focus`",
+            )
+        })
+    }
+
     fn doctor(&self) -> Vec<Check> {
         self.doctor_checks()
+    }
+}
+
+/// How many elements a focus search walks before giving up: the whole desktop
+/// can be tens of thousands of nodes, and `focused` must still answer.
+const FOCUS_SEARCH_LIMIT: usize = 20_000;
+
+fn contains(node: &Node, x: i32, y: i32) -> bool {
+    node.bounds.is_some_and(|bounds| {
+        x >= bounds.x && y >= bounds.y && x < bounds.x + bounds.w && y < bounds.y + bounds.h
+    })
+}
+
+impl AtSpiProvider {
+    /// Waits for one event and reads the node it points at, so the caller sees
+    /// the state *after* the change (§8).
+    fn one_event(&self, timeout: Duration) -> Result<Option<Event>> {
+        let bus = self.bus.clone();
+        self.bus.block_on(async move {
+            let Some(raw) = bus.events.next(timeout).await else {
+                return Ok(None);
+            };
+            let Some(obj) = Obj::new(raw.object, None) else {
+                return Ok(None);
+            };
+            let conn = bus.connection().connection();
+            let app = {
+                let accessible = obj
+                    .object
+                    .as_accessible_proxy(conn)
+                    .await
+                    .map_err(|err| zbus_error("the element", into_zbus(err)))?;
+                Arc::new(node::app_info(&bus, &accessible, &obj.object).await)
+            };
+            let obj = Obj {
+                object: obj.object,
+                app: Some(app),
+            };
+            let handle = obj.handle();
+            match node::read(conn, &obj, bus.session()).await {
+                // The element is already gone: nothing to report, keep watching.
+                Err(err) if err.code == hangui_core::ErrorCode::Stale => Ok(None),
+                Err(err) => Err(err),
+                Ok(node) => Ok(Some(Event {
+                    kind: raw.kind,
+                    detail: raw.detail,
+                    handle,
+                    node,
+                })),
+            }
+        })
+    }
+
+    /// `Component.GetAccessibleAtPoint` from a window downwards, until the
+    /// toolkit stops naming a deeper element (batch 03 task 2).
+    fn descend(&self, obj: Obj, node: Node, x: i32, y: i32) -> Result<(Handle, Node)> {
+        let mut current = obj;
+        let mut current_node = node;
+        loop {
+            let bus = self.bus.clone();
+            let target = current.clone();
+            let child = self.bus.block_on(async move {
+                let conn = bus.connection().connection();
+                let component = node::component(conn, &target).await?;
+                component
+                    .get_accessible_at_point(x, y, CoordType::Screen)
+                    .await
+                    .map_err(|err| zbus_error("the element at the point", err))
+            });
+            let Ok(child) = child else {
+                break;
+            };
+            if child.is_null() || Obj::key(&child) == Obj::key(&current.object) {
+                break;
+            }
+            let Some(next) = Obj::new(child, current.app.clone()) else {
+                break;
+            };
+            let handle = next.handle();
+            match self.node(&handle) {
+                Ok(node) => {
+                    current = next;
+                    current_node = node;
+                }
+                // A child that cannot be read is the end of the descent.
+                Err(_) => break,
+            }
+        }
+        Ok((current.handle(), current_node))
     }
 }
 

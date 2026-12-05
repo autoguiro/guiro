@@ -60,8 +60,7 @@ pub(crate) fn windows() -> Option<Vec<XWindow>> {
     Some(out)
 }
 
-/// Pids that own a top-level X11 window. Only those processes know where on
-/// screen their windows are: a native Wayland client is never told its
+/// Pids that own a top-level X11 window. Only those processes know where on/// screen their windows are: a native Wayland client is never told its
 /// position, so the `GetExtents(Screen)` it answers with is window-relative
 /// and must not be published as `bounds` (§1). GTK4 answers `0,0` (batch 00);
 /// GTK3 answers window coordinates — both are wrong as screen coordinates.
@@ -70,6 +69,26 @@ pub(crate) fn windows() -> Option<Vec<XWindow>> {
 /// space, the same one `inspect --at` and a click address (batch 03).
 pub(crate) fn client_pids() -> Option<std::collections::HashSet<u32>> {
     Some(windows()?.into_iter().map(|window| window.pid).collect())
+}
+
+/// Where the pointer is, in X coordinates (`QueryPointer` on the root window).
+/// `watch --hover` polls this five times a second (batch 03 task 5).
+pub(crate) fn pointer() -> Option<(i32, i32)> {
+    let (connection, screen) = RustConnection::connect(None).ok()?;
+    let root = connection.setup().roots.get(screen)?.root;
+    let reply = connection.query_pointer(root).ok()?.reply().ok()?;
+    Some((i32::from(reply.root_x), i32::from(reply.root_y)))
+}
+
+/// The owner of the active window, if a window manager publishes
+/// `_NET_ACTIVE_WINDOW`: where a focus search should look first.
+pub(crate) fn active_window_pid() -> Option<u32> {
+    let (connection, screen) = RustConnection::connect(None).ok()?;
+    let root = connection.setup().roots.get(screen)?.root;
+    let active = intern(&connection, b"_NET_ACTIVE_WINDOW")?;
+    let window = window_list(&connection, root, active).first().copied()?;
+    let pid = intern(&connection, b"_NET_WM_PID")?;
+    cardinal(&connection, window, pid)
 }
 
 fn intern(connection: &RustConnection, name: &[u8]) -> Option<Atom> {
