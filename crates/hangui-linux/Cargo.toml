@@ -1,0 +1,22 @@
+[package]
+name = "hangui-linux"
+description = "Linux provider for hangui: AT-SPI tree, actions and events"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hangui-core = { workspace = true }
+
+# D3: `atspi` + `zbus` over the accessibility bus; D6: the async backend keeps
+# its own current-thread tokio runtime and `block_on`s inside the sync `Provider`.
+[target.'cfg(target_os = "linux")'.dependencies]
+atspi = { workspace = true }
+tokio = { workspace = true }
+# `doctor`: X11 windows whose process has no AT-SPI node (batch 02, task 5).
+x11rb = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -58,6 +58,12 @@ fn node_json_has_the_field_order_of_the_contract() {
             w: 80,
             h: 24,
         }),
+        window_bounds: Some(Bounds {
+            x: 24,
+            y: 428,
+            w: 56,
+            h: 40,
+        }),
         states: [State::Enabled, State::Focusable, State::Visible].into(),
         actions: vec![ActionKind::Invoke, ActionKind::Focus],
         child_count: 0,
@@ -82,6 +88,12 @@ fn node_json_has_the_field_order_of_the_contract() {
     "y": 20,
     "w": 80,
     "h": 24
+  },
+  "window_bounds": {
+    "x": 24,
+    "y": 428,
+    "w": 56,
+    "h": 40
   },
   "states": [
     "enabled",

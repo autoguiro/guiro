@@ -18,10 +18,24 @@ pub struct Cli {
     pub command: Command,
 }
 
-/// Only the subcommands of §5 that batch 01 implements; the rest arrive with
-/// their own batches.
+/// Only the subcommands of §5 that batches 01-02 implement; the rest arrive
+/// with their own batches.
 #[derive(Subcommand)]
 pub enum Command {
+    /// Check the environment; with an app, which sources it has (§5, D10)
+    Doctor {
+        /// Application to report on
+        app: Option<String>,
+        #[arg(long, value_enum, default_value = "text")]
+        format: Format,
+    },
+
+    /// Read or turn on the accessibility flag (Linux only, §5)
+    A11y {
+        #[command(subcommand)]
+        command: A11yCommand,
+    },
+
     /// List running applications
     Apps {
         #[arg(long, value_enum, default_value = "text")]
@@ -86,14 +100,23 @@ impl Command {
     /// Decides the shape of an error report: `do` has no `--format` (§5).
     pub fn format(&self) -> Format {
         match self {
-            Command::Apps { format }
+            Command::Doctor { format, .. }
+            | Command::Apps { format }
             | Command::Tree { format, .. }
             | Command::Find { format, .. }
             | Command::Inspect { format, .. }
             | Command::Version { format } => *format,
-            Command::Do { .. } => Format::Text,
+            Command::Do { .. } | Command::A11y { .. } => Format::Text,
         }
     }
+}
+
+#[derive(Subcommand)]
+pub enum A11yCommand {
+    /// Print whether the desktop reports accessibility as on
+    Status,
+    /// Ask the desktop to turn accessibility on
+    Enable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
