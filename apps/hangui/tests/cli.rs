@@ -1,0 +1,253 @@
+//! End-to-end CLI checks: the acceptance commands of batch 01 and the exit
+//! codes of §6, which an AI-written test relies on.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use serde_json::Value;
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures")
+        .join(name)
+}
+
+fn hangui(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_hangui"))
+        .args(args)
+        .output()
+        .expect("hangui runs")
+}
+
+fn with_sample(args: &[&str]) -> Output {
+    let path = fixture("sample-app.json");
+    let mut all = vec!["--fixture", path.to_str().unwrap()];
+    all.extend_from_slice(args);
+    hangui(&all)
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+#[test]
+fn tree_prints_the_format_of_section_five() {
+    let output = with_sample(&["tree"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        r#"application "sample-app" [focused]
+  window "Sample Application" #mainWindow [focused]
+    menu_bar
+      menu "File" [expandable] (expand,collapse)
+        menu_item "Open" (invoke)
+        menu_item "Quit" (invoke)
+    tab_list #tabs
+      tab "General" [focused,selected] (select,focus)
+      tab "Network" (select,focus)
+      tab "About" (select,focus)
+    tab_panel "General"
+      group "Scan settings"
+        text "Host" #hostLabel
+        edit #hostInput [editable] (set_value,focus)
+        check_box "Enable proxy" #proxyCheck [checkable] (toggle,focus)
+        button "Scan" #scanButton [default] (invoke,focus)
+        button "Scan now" #scanNowButton (invoke,focus)
+        button "Reports" #reportsButton [disabled] (invoke,focus)
+    status_bar
+      text "Ready" #statusText
+"#
+    );
+}
+
+#[test]
+fn tree_takes_a_selector_depth_all_and_json() {
+    let output = with_sample(&["tree", "tab_list", "--depth", "1", "--format", "json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let tree: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(tree["role"], "tab_list");
+    assert_eq!(tree["child_count"], 3);
+    assert_eq!(tree["children"].as_array().unwrap().len(), 3);
+    assert_eq!(tree["children"][0]["children"], Value::Array(vec![]));
+
+    let kesl = fixture("kesl-gui-probe.json");
+    let path = kesl.to_str().unwrap();
+    let hidden = hangui(&["--fixture", path, "tree"]);
+    let all = hangui(&["--fixture", path, "tree", "--all"]);
+    assert!(stdout(&all).lines().count() > stdout(&hidden).lines().count());
+}
+
+#[test]
+fn apps_lists_the_applications_of_the_fixture() {
+    let output = with_sample(&["apps"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(stdout(&output), "sample-app (pid 4242)\n");
+
+    let output = with_sample(&["apps", "--format", "json"]);
+    let apps: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(apps["apps"][0]["name"], "sample-app");
+    assert_eq!(apps["apps"][0]["role"], "application");
+}
+
+#[test]
+fn find_prints_every_match_with_its_path() {
+    let output = with_sample(&["find", r#"button[name~="scan"]"#]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        r#"1. application "sample-app" > window "Sample Application" > tab_panel "General" > group "Scan settings" > button "Scan"
+2. application "sample-app" > window "Sample Application" > tab_panel "General" > group "Scan settings" > button "Scan now"
+"#
+    );
+}
+
+#[test]
+fn inspect_shows_every_property() {
+    let output = with_sample(&["inspect", r#"*[id="scanButton"]"#, "--format", "json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let node: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(node["role"], "button");
+    assert_eq!(node["native_id"], "scanButton");
+    assert_eq!(node["bounds"]["w"], 80);
+    assert!(node.get("children").is_none());
+}
+
+#[test]
+fn toggle_changes_checked() {
+    let output = with_sample(&["do", "toggle", r#"check_box[name="Enable proxy"]"#]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).contains("checked"), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("via semantic"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn acting_on_a_disabled_node_exits_nine() {
+    let output = with_sample(&["do", "invoke", r#"button[name="Reports"]"#]);
+    assert_eq!(output.status.code(), Some(9));
+    assert!(stderr(&output).contains("disabled"), "{}", stderr(&output));
+    assert!(stdout(&output).is_empty());
+}
+
+#[test]
+fn dry_run_resolves_without_acting() {
+    let output = with_sample(&["do", "invoke", r#"button[name="Scan"]"#, "--dry-run"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).starts_with("would `invoke`"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn input_actions_are_not_part_of_do_yet() {
+    let output = with_sample(&["do", "click", r#"button[name="Scan"]"#]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("OS input"), "{}", stderr(&output));
+}
+
+#[test]
+fn every_exit_code_of_section_six_is_reachable() {
+    let cases: &[(&[&str], i32, &str)] = &[
+        (&["do", "invoke", r#"button[name="Nope"]"#], 3, "not_found"),
+        (&["do", "invoke", r#"button[name~="scan"]"#], 4, "ambiguous"),
+        (&["find", "button[name=]"], 2, "usage"),
+        (
+            &["do", "invoke", r#"button[name="Reports"]"#],
+            9,
+            "disabled",
+        ),
+        (
+            &["do", "toggle", r#"button[name="Scan"]"#],
+            5,
+            "unsupported",
+        ),
+    ];
+    for (args, code, name) in cases {
+        let output = with_sample(args);
+        assert_eq!(
+            output.status.code(),
+            Some(*code),
+            "{name}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains(name),
+            "{name}: {}",
+            stderr(&output)
+        );
+    }
+    // No provider for this OS yet (batch 02/11/13).
+    let output = hangui(&["tree"]);
+    assert_eq!(output.status.code(), Some(5));
+    assert!(stderr(&output).contains("--fixture"), "{}", stderr(&output));
+    // A fixture that is not there is a bad argument.
+    let output = hangui(&["--fixture", "no/such/file.json", "tree"]);
+    assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
+fn with_format_json_an_error_is_the_body_of_section_six() {
+    let output = with_sample(&["find", r#"button[name="Nope"]"#, "--format", "json"]);
+    assert_eq!(output.status.code(), Some(3));
+    assert!(stdout(&output).is_empty(), "stdout stays clean");
+    let err: Value = serde_json::from_str(&stderr(&output)).unwrap();
+    assert_eq!(err["error"], "not_found");
+    assert!(err["message"].as_str().unwrap().contains("Nope"));
+    assert!(err.get("fix").is_none());
+}
+
+#[test]
+fn version_reports_the_protocol_without_a_provider() {
+    let output = hangui(&["version", "--format", "json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    let info: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(info["name"], "hangui");
+    assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(info["protocol"], 1);
+    assert_eq!(info["os"], std::env::consts::OS);
+    // §5 fixes the order; parsing into a map would sort it, so read the raw text.
+    let keys: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.trim().split('"').nth(1))
+        .collect();
+    assert_eq!(keys, vec!["name", "version", "protocol", "os", "arch"]);
+
+    let output = hangui(&["version"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        stdout(&output).starts_with("hangui "),
+        "{}",
+        stdout(&output)
+    );
+    assert!(
+        stdout(&output).contains("protocol 1"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn the_probe_fixture_drives_the_same_cli() {
+    let kesl = fixture("kesl-gui-probe.json");
+    let path = kesl.to_str().unwrap();
+    let output = hangui(&["--fixture", path, "find", r#"button[name="Reports"]"#]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains(r#"button "Reports""#),
+        "{}",
+        stdout(&output)
+    );
+
+    let output = hangui(&["--fixture", path, "tree", "--source", "a11y"]);
+    assert_eq!(output.status.code(), Some(3));
+}
