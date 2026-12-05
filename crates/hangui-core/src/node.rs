@@ -125,6 +125,10 @@ pub struct Node {
     pub pid: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bounds: Option<Bounds>,
+    /// Coordinates inside the top-level window; present when the OS gave no
+    /// screen coordinates (§1, Wayland).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_bounds: Option<Bounds>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub states: BTreeSet<State>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -150,6 +154,7 @@ impl Node {
             app: None,
             pid: None,
             bounds: None,
+            window_bounds: None,
             states: BTreeSet::new(),
             actions: Vec::new(),
             child_count: 0,

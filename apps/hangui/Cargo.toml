@@ -16,3 +16,6 @@ hangui-core = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+hangui-linux = { workspace = true }
