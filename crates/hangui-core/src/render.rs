@@ -106,6 +106,15 @@ pub fn node_details(node: &Node) -> String {
             ),
         ));
     }
+    if let Some(bounds) = &node.window_bounds {
+        rows.push((
+            "window_bounds".to_owned(),
+            format!(
+                "x={} y={} w={} h={}",
+                bounds.x, bounds.y, bounds.w, bounds.h
+            ),
+        ));
+    }
     rows.push(("children".to_owned(), node.child_count.to_string()));
     for (key, value) in rows {
         out.push_str(&format!("\n  {key:<12} {value}"));

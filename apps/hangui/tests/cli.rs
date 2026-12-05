@@ -185,10 +185,22 @@ fn every_exit_code_of_section_six_is_reachable() {
             stderr(&output)
         );
     }
-    // No provider for this OS yet (batch 02/11/13).
+    // Without `--fixture` the OS provider answers. On Linux that is AT-SPI
+    // (batch 02): the exit code depends on the session the test runs in, but
+    // it is always a §6 code. Elsewhere there is no provider yet (batch 11/13).
     let output = hangui(&["tree"]);
-    assert_eq!(output.status.code(), Some(5));
-    assert!(stderr(&output).contains("--fixture"), "{}", stderr(&output));
+    #[cfg(target_os = "linux")]
+    assert!(
+        matches!(output.status.code(), Some(0 | 3 | 6)),
+        "tree without a fixture: {:?} {}",
+        output.status.code(),
+        stderr(&output)
+    );
+    #[cfg(not(target_os = "linux"))]
+    {
+        assert_eq!(output.status.code(), Some(5));
+        assert!(stderr(&output).contains("--fixture"), "{}", stderr(&output));
+    }
     // A fixture that is not there is a bad argument.
     let output = hangui(&["--fixture", "no/such/file.json", "tree"]);
     assert_eq!(output.status.code(), Some(2));

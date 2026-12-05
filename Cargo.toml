@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/hangui-core", "apps/hangui"]
+members = ["crates/hangui-core", "crates/hangui-linux", "apps/hangui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ repository = "https://github.com/insigmo/hangui"
 
 [workspace.dependencies]
 hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
+hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 clap = { version = "4.6", default-features = false, features = [
@@ -19,6 +20,27 @@ clap = { version = "4.6", default-features = false, features = [
     "help",
     "usage",
     "error-context",
+] }
+# D3 (Linux). `tokio` is the current-thread runtime the provider keeps (D6).
+# `p2p` is off: the peer listener spawns tasks hangui does not need.
+atspi = { version = "0.30", default-features = false, features = [
+    "connection",
+    "proxies",
+    "wrappers",
+    "zbus",
+    "tokio",
+] }
+tokio = { version = "1", default-features = false, features = [
+    "rt",
+    "macros",
+    "time",
+    "net",
+    "sync",
+] }
+# `dl-libxcb` keeps libxcb out of the binary (D18: `dlopen` at first use).
+x11rb = { version = "0.14", default-features = false, features = [
+    "allow-unsafe-code",
+    "dl-libxcb",
 ] }
 
 # D18 / architecture.md «Поставка»: budget is 10 MB per binary.

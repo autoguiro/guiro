@@ -1,0 +1,139 @@
+//! X11 top-level windows, for the `doctor` check «the window is there, the
+//! accessibility tree is not». libxcb is loaded at runtime (`dl-libxcb`), so
+//! a machine without X11 simply gets `None` (D18).
+
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt as _, Window};
+use x11rb::rust_connection::RustConnection;
+
+pub(crate) struct XWindow {
+    pub(crate) id: Window,
+    pub(crate) pid: u32,
+    pub(crate) name: String,
+    pub(crate) class: String,
+}
+
+/// Top-level windows of the display in `$DISPLAY`. `None` when there is no X
+/// server or no libxcb to talk to it with.
+pub(crate) fn windows() -> Option<Vec<XWindow>> {
+    let (connection, screen) = RustConnection::connect(None).ok()?;
+    let root = connection.setup().roots.get(screen)?.root;
+    let pid_atom = intern(&connection, b"_NET_WM_PID")?;
+    let wm_name = intern(&connection, b"_NET_WM_NAME");
+
+    // Rootless XWayland has no window manager, so `_NET_CLIENT_LIST` may not
+    // exist at all; the children of the root window are then the top-level
+    // windows.
+    let mut ids = intern(&connection, b"_NET_CLIENT_LIST")
+        .map(|atom| window_list(&connection, root, atom))
+        .unwrap_or_default();
+    if ids.is_empty() {
+        ids = connection.query_tree(root).ok()?.reply().ok()?.children;
+    }
+
+    let own = std::process::id();
+    let mut out = Vec::new();
+    for id in ids {
+        // No map-state filter: under XWayland the client window stays
+        // `IsUnMapped` while the compositor shows it (measured on WSLg), and
+        // `_NET_WM_PID` alone already excludes the compositor's own windows.
+        if id == root {
+            continue;
+        }
+        let Some(pid) = cardinal(&connection, id, pid_atom) else {
+            continue;
+        };
+        if pid == own {
+            continue;
+        }
+        let name = wm_name
+            .and_then(|atom| text(&connection, id, atom))
+            .or_else(|| text(&connection, id, Atom::from(AtomEnum::WM_NAME)))
+            .unwrap_or_default();
+        out.push(XWindow {
+            id,
+            pid,
+            name,
+            class: wm_class(&connection, id),
+        });
+    }
+    Some(out)
+}
+
+/// Pids that own a top-level X11 window. Only those processes know where on
+/// screen their windows are: a native Wayland client is never told its
+/// position, so the `GetExtents(Screen)` it answers with is window-relative
+/// and must not be published as `bounds` (§1). GTK4 answers `0,0` (batch 00);
+/// GTK3 answers window coordinates — both are wrong as screen coordinates.
+///
+/// An XWayland client counts as X11: its coordinates live in the X coordinate
+/// space, the same one `inspect --at` and a click address (batch 03).
+pub(crate) fn client_pids() -> Option<std::collections::HashSet<u32>> {
+    Some(windows()?.into_iter().map(|window| window.pid).collect())
+}
+
+fn intern(connection: &RustConnection, name: &[u8]) -> Option<Atom> {
+    let reply = connection.intern_atom(true, name).ok()?.reply().ok()?;
+    (reply.atom != Atom::from(AtomEnum::NONE)).then_some(reply.atom)
+}
+
+fn window_list(connection: &RustConnection, window: Window, atom: Atom) -> Vec<Window> {
+    let Ok(cookie) =
+        connection.get_property(false, window, atom, Atom::from(AtomEnum::WINDOW), 0, 4096)
+    else {
+        return Vec::new();
+    };
+    let Ok(reply) = cookie.reply() else {
+        return Vec::new();
+    };
+    reply
+        .value32()
+        .map(|values| values.collect())
+        .unwrap_or_default()
+}
+
+fn cardinal(connection: &RustConnection, window: Window, atom: Atom) -> Option<u32> {
+    let reply = connection
+        .get_property(false, window, atom, Atom::from(AtomEnum::CARDINAL), 0, 1)
+        .ok()?
+        .reply()
+        .ok()?;
+    reply.value32()?.next().filter(|pid| *pid > 0)
+}
+
+/// `ANY` as the type: `_NET_WM_NAME` is UTF-8, `WM_NAME` may be latin-1, and
+/// either way the bytes are what the window manager wrote.
+fn text(connection: &RustConnection, window: Window, atom: Atom) -> Option<String> {
+    let reply = connection
+        .get_property(false, window, atom, Atom::from(0u32), 0, 1024)
+        .ok()?
+        .reply()
+        .ok()?;
+    let value = String::from_utf8_lossy(&reply.value).trim().to_string();
+    (!value.is_empty()).then_some(value)
+}
+
+/// `WM_CLASS` is two NUL-separated strings, instance and class; the class is
+/// what a person recognises (`kesl-gui`, `XClock`).
+fn wm_class(connection: &RustConnection, window: Window) -> String {
+    let Ok(cookie) = connection.get_property(
+        false,
+        window,
+        Atom::from(AtomEnum::WM_CLASS),
+        Atom::from(0u32),
+        0,
+        256,
+    ) else {
+        return String::new();
+    };
+    let Ok(reply) = cookie.reply() else {
+        return String::new();
+    };
+    let parts: Vec<String> = reply
+        .value
+        .split(|byte| *byte == 0)
+        .map(|part| String::from_utf8_lossy(part).trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect();
+    parts.last().cloned().unwrap_or_default()
+}

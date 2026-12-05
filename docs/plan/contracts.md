@@ -22,6 +22,7 @@ JSON-вид (поле опускается, если ОС его не дала; 
   "app": "kesl-gui",
   "pid": 1234,
   "bounds": { "x": 10, "y": 20, "w": 80, "h": 24 },
+  "window_bounds": { "x": 24, "y": 428, "w": 56, "h": 40 },
   "states": ["enabled", "visible", "focusable"],
   "actions": ["invoke", "focus"],
   "child_count": 0,
@@ -39,6 +40,9 @@ JSON-вид (поле опускается, если ОС его не дала; 
 - `bounds` — экранные координаты в физических пикселях (Windows, X11) или
   точках (macOS); на Wayland — отсутствует, если ОС не дала глобальных
   координат (не подставлять оконные).
+- `window_bounds` — координаты внутри окна верхнего уровня (введено пачкой 02:
+  AT-SPI `Component.GetExtents(Window)`). Есть, когда ОС дала их, и независимо
+  от `bounds`; на Wayland это единственный источник координат.
 - `children` — только в выводе `tree`; в остальных — `child_count`.
 
 **Состояния** (`states`): `enabled`, `visible`, `showing`, `offscreen`,

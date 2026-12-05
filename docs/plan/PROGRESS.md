@@ -7,7 +7,7 @@
 |----|-----------------------------------------------|--------|
 | 00 | Разведка стенда Linux и kesl-gui              | ✅     |
 | 01 | Скелет workspace, модель, селекторы, CLI      | ✅     |
-| 02 | Linux: чтение дерева AT-SPI                   | ⬜     |
+| 02 | Linux: чтение дерева AT-SPI                   | ✅     |
 | 03 | Linux: поиск, hit-test, фокус                 | ⬜     |
 | 04 | Linux: семантические действия                 | ⬜     |
 | 05 | Зонд Qt: из PoC в продукт, kesl-gui           | ⬜     |
@@ -36,6 +36,14 @@
   sudo по паролю агент не использует — команды с root запускает владелец.
 - Сборка Linux-кода и зондов — WSL Debian 13 (g++ 14, без root); заголовки Qt —
   `.deb` из архивов, распакованные в `~/hangui-deps/` (см. `docs/research/qt-probe-poc.md`).
+- **2026-12-05: Ubuntu VM не запускается** — `Ubuntu 64-bit.vmdk` отсутствует
+  (поиск по всему `C:\` пуст, на диске свободно 9.8 ГБ), `vmrun start` отвечает
+  «A file was not found». Пока диск не восстановлен, Linux-приёмка идёт в
+  **WSL Debian 13 + WSLg**: там есть systemd, сессионная шина, at-spi2-core
+  2.56 (`at-spi-bus-launcher`, `at-spi2-registryd`), GTK3/GTK4, XWayland
+  (`DISPLAY=:0`) и Wayland (`wayland-0`) — т.е. обе сессии из пачек 02–04.
+  Цель AT-SPI — `tests/apps/gtk3-sample.py` (GTK3 + libatk-bridge, есть режим
+  `--no-a11y`: видимое окно без дерева, как kesl-gui).
 
 ## Журнал
 
@@ -95,3 +103,28 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   (пути §5) и `cause` у `timeout`; §1 — `states` в JSON в порядке списка.
 - **Стоп-и-спроси (§3):** значение фильтра не экранируется, поэтому значение с `"` невыразимо. Молча не
   расширял — предлагаю либо `\"`, либо правило «в значении не бывает `"`».
+
+**02 (2026-12-05)** — `crates/hangui-linux` (atspi 0.30 + zbus 5.19, tokio current-thread — D6),
+в CLI: `doctor`, `a11y status|enable`, на Linux вместо `unsupported` — провайдер AT-SPI.
+- **Стенд заменён:** VM не стартует (нет `.vmdk`, см. «Стенды»). Приёмка — в WSL Debian 13/WSLg на
+  `tests/apps/gtk3-sample.py` вместо gnome-calculator. Повторить на VM: diff дерева с дампом 00,
+  `edit #source_view`, замер «Параметров» глубиной 10, kesl-gui как «окно без дерева».
+- Роли AT-SPI → §2: матч исчерпывающий (новая роль AT-SPI ломает сборку) + тест-свидетель на каждую
+  из 39 ролей §2. StateSet → §1 (`offscreen` в AT-SPI отсутствует). Действия §4 — из интерфейсов и
+  имён действий, без учёта регистра (GTK3 отдаёт `Click`).
+- `bounds` публикуется только для X11-клиентов (pid — владелец окна с `_NET_WM_PID`), иначе только
+  `window_bounds` — новое поле §1 (введено этой пачкой, contracts.md §1 + рендер `inspect`).
+- pid приложения — `GetConnectionUnixProcessID` на шине доступности: `Application.Id` у GTK3 = 2, у GTK4 = 0.
+- Замер (WSL, Python/GTK3, 1262 узла): последовательно 3.3 с → параллельно 2.4 с (`tokio::join!` на
+  свойства + JoinSet на уровень); `--depth 3` — 25 мс. Узкое место — ~10 round-trip на узел в
+  однопоточное приложение; AT-SPI `Cache`/`Collection` пакетной выдачи свойств не дают.
+- Нет шины → `permission_denied` + `fix` про `DBUS_SESSION_BUS_ADDRESS` (exit 6, проверено подменой
+  адреса); приложение умерло при обходе → узел пропускается, обход продолжается.
+- D18: release-бинарь Linux 798 008 Б → **2 751 456 Б** (2.6 МБ из 10). `ldd`: libc, libm, libgcc_s,
+  ld-linux — libxcb подгружается `dlopen` (x11rb с `dl-libxcb`), AT-SPI — чистый Rust.
+- Правка чужого файла: тест 01 `every_exit_code_of_section_six_is_reachable` — на Linux случай
+  «нет провайдера» недостижим, ожидание exit 5 заменено на «0/3/6 по окружению».
+- platform-notes (Linux): GTK3 сам dlopen-ит мост и `NO_AT_BRIDGE` нужен до exec; `Application.Id` ≠ pid;
+  `Click` vs `click`; GTK3 не отдаёт `accessible_id`; `GtkBox` = `filler` → `pane`; GTK3 на Wayland
+  отдаёт в `SCREEN` оконные координаты; окно X11-клиента в XWayland `IsUnMapped`; в rootless XWayland
+  нет `_NET_CLIENT_LIST`.
