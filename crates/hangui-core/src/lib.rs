@@ -1,0 +1,27 @@
+//! OS-independent core of hangui: the node model (§1), selectors (§3),
+//! rendering (§5), error codes (§6) and the `Provider` seam (§8).
+//!
+//! Section numbers refer to `docs/plan/contracts.md`.
+
+mod action;
+mod error;
+mod fixture;
+mod node;
+mod provider;
+mod render;
+mod selector;
+mod wire;
+
+pub use action::{Action, ActionKind, ActionOutcome, MouseButton, Via};
+pub use error::{Error, ErrorCode, Result};
+pub use fixture::{FixtureProvider, JournalEntry};
+pub use node::{Bounds, Node, Role, Source, State};
+pub use provider::{Check, CheckStatus, Handle, Provider, TreeOptions, read_tree};
+pub use render::{error_text, json, label, node_details, node_line, tree_text};
+pub use selector::{
+    Attr, Combinator, Filter, Match, Op, ParseError, PathStep, Pseudo, Selector, Step, find,
+    find_one,
+};
+
+/// Wire version of the contracts (§10.3 `protocol`, §11.5).
+pub const PROTOCOL: u32 = 1;

@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/hangui-core", "apps/hangui"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+repository = "https://github.com/insigmo/hangui"
+
+[workspace.dependencies]
+hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
+serde = { version = "1", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+clap = { version = "4.6", default-features = false, features = [
+    "derive",
+    "std",
+    "help",
+    "usage",
+    "error-context",
+] }
+
+# D18 / architecture.md «Поставка»: budget is 10 MB per binary.
+# `panic` stays `unwind` until `serve`/`mcp` exist and prove they survive a
+# handler panic; `opt-level` is "s" pending the size-vs-OCR-speed measurement.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+opt-level = "s"

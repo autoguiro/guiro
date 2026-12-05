@@ -22,7 +22,7 @@ JSON-вид (поле опускается, если ОС его не дала; 
   "app": "kesl-gui",
   "pid": 1234,
   "bounds": { "x": 10, "y": 20, "w": 80, "h": 24 },
-  "states": ["enabled", "focusable", "visible"],
+  "states": ["enabled", "visible", "focusable"],
   "actions": ["invoke", "focus"],
   "child_count": 0,
   "children": []
@@ -44,7 +44,8 @@ JSON-вид (поле опускается, если ОС его не дала; 
 **Состояния** (`states`): `enabled`, `visible`, `showing`, `offscreen`,
 `focusable`, `focused`, `selectable`, `selected`, `checkable`, `checked`,
 `mixed`, `expandable`, `expanded`, `editable`, `read_only`, `modal`, `busy`,
-`default`.
+`default`. Это множество: в JSON состояния идут в порядке этого списка, а не
+в порядке источника, — вывод не зависит от ОС.
 
 ## 2. Роли (`hangui_core::Role`, snake_case)
 
@@ -142,6 +143,10 @@ window "Kaspersky Endpoint Security" [focused]
     button "Scan" #scanButton (invoke)
 ```
 `#…` — `native_id`, `[…]` — значимые состояния, `(…)` — действия.
+В `[…]` не печатаются `enabled`, `visible`, `showing`, `focusable`,
+`selectable` (они есть почти у каждого узла); если у узла **с действиями** нет
+`enabled`, вместо него печатается `disabled` — так выключенный элемент виден в
+карте, которую читает ИИ (D9).
 
 ## 6. Ошибки и коды выхода
 
@@ -161,6 +166,9 @@ window "Kaspersky Endpoint Security" [focused]
 | `forbidden` | — | только HTTP: нет токена, `Origin`, чужой `Host` (§10.2) |
 
 JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..." }`.
+Два кода несут больше полей: `ambiguous` — `candidates`, список путей к
+совпадениям в формате §5 (`window "X" > tab_list > tab "Network"`), `timeout` —
+`cause`, последняя ошибка до истечения срока (§10.4).
 
 ## 7. MCP-инструменты (`hangui mcp`)
 
@@ -182,24 +190,52 @@ JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..
 
 Ссылки живут до следующего `snapshot` в этой сессии (D7).
 
-## 8. Трейт `Provider` (форма; точные сигнатуры фиксирует пачка 01)
+## 8. Трейт `Provider` (сигнатуры зафиксированы пачкой 01)
 
 ```rust
-pub trait Provider {
-    fn apps(&self) -> Result<Vec<Node>>;
+pub trait Provider: Send + Sync {
+    fn apps(&self) -> Result<Vec<(Handle, Node)>>;
     fn children(&self, of: &Handle) -> Result<Vec<(Handle, Node)>>;
-    fn node(&self, h: &Handle) -> Result<Node>;            // перечитать
+    fn node(&self, handle: &Handle) -> Result<Node>;        // перечитать
     fn at_point(&self, x: i32, y: i32) -> Result<Option<(Handle, Node)>>;
     fn focused(&self) -> Result<Option<(Handle, Node)>>;
-    fn perform(&self, h: &Handle, action: &Action) -> Result<ActionOutcome>;
+    fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome>;
     fn doctor(&self) -> Vec<Check>;
 }
+
+pub struct Handle { /* ключ + непрозрачный платформенный объект */ }
+impl Handle {
+    pub const ROOT: Handle;                        // общий «родитель» приложений
+    pub fn opaque(key: impl Into<String>) -> Self; // ключ описывает элемент целиком
+    pub fn with_data(key: impl Into<String>, data: Arc<dyn Any + Send + Sync>) -> Self;
+    pub fn key(&self) -> &str;
+    pub fn data<T: Any>(&self) -> Option<&T>;      // живой объект платформы
+}
+
+pub struct Check {
+    pub name: String,
+    pub status: CheckStatus,                       // `ok` | `warning` | `missing`
+    pub detail: Option<String>,
+    pub fix: Option<String>,
+}
 ```
+
 `Handle` — непрозрачный платформенный указатель (AT-SPI: bus name + object
 path; UIA: элемент + RuntimeId; AX: `AXUIElementRef`; зонд: pid + id объекта;
-vision: окно + прямоугольник). События (`watch`) добавляет пачка 03
-отдельным методом. Несколько провайдеров (a11y, зонд, CDP, vision)
-объединяет `hangui-core` (пачка 05 вводит слияние).
+vision: окно + прямоугольник). Равенство, хэш и `Debug` — по ключу; ключ
+остаётся прежним между вызовами, умерший элемент → `stale`. `apps()` отдаёт
+`Handle` вместе с `Node`, иначе в приложение нельзя спуститься.
+
+Каждый `Node`, который возвращает провайдер, — без `children` и с заполненным
+`child_count` (§1); дерево собирает `hangui_core::read_tree(provider, handle,
+node, &TreeOptions { depth, all, source })` по одному вызову `children` на
+уровень. Поиск по селектору (§3) — `hangui_core::find` / `find_one`; они тоже
+читают только нужные уровни. `hangui_core::FixtureProvider` (§5 `--fixture`) —
+эталонная реализация поверх JSON-дерева: на ней тестируются ядро и CLI до
+появления платформенных крейтов.
+
+События (`watch`) добавляет пачка 03 отдельным методом. Несколько провайдеров
+(a11y, зонд, CDP, vision) объединяет `hangui-core` (пачка 05 вводит слияние).
 
 ## 9. Протокол зондов (`probes/*` ↔ `hangui-probe`)
 

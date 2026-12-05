@@ -1,0 +1,3359 @@
+{
+ "role": "application",
+ "source": "probe",
+ "name": "kesl-gui",
+ "app": "kesl-gui",
+ "pid": 13676,
+ "native_role": "qt 5.9.5",
+ "description": "no accessibility bridge in this Qt build; map comes from the in-process probe",
+ "states": [
+  "enabled"
+ ],
+ "children": [
+  {
+   "role": "window",
+   "source": "probe",
+   "class": "QQuickApplicationWindow_QML_39",
+   "states": [
+    "enabled",
+    "showing",
+    "visible"
+   ],
+   "children": [
+    {
+     "role": "pane",
+     "source": "probe",
+     "class": "QQuickItem",
+     "states": [
+      "enabled",
+      "visible"
+     ],
+     "children": [
+      {
+       "role": "pane",
+       "source": "probe",
+       "class": "QQuickItem_QML_41",
+       "states": [
+        "enabled",
+        "visible"
+       ],
+       "children": [
+        {
+         "role": "pane",
+         "source": "probe",
+         "class": "QQuickStackView_QML_42",
+         "native_role": "LayeredPane",
+         "states": [
+          "enabled",
+          "focused",
+          "visible"
+         ],
+         "bounds": {
+          "x": 173,
+          "y": 126,
+          "w": 1000,
+          "h": 580
+         },
+         "children": [
+          {
+           "role": "combo_box",
+           "source": "probe",
+           "class": "NoConnection_QMLTYPE_59",
+           "native_role": "ComboBox",
+           "states": [
+            "enabled",
+            "focusable",
+            "offscreen"
+           ],
+           "actions": [
+            "focus"
+           ],
+           "children": [
+            {
+             "role": "group",
+             "source": "probe",
+             "class": "QQuickRowLayout_QML_60",
+             "states": [
+              "enabled"
+             ],
+             "children": [
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickRectangle_QML_61",
+               "states": [
+                "enabled"
+               ],
+               "children": [
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "KLLabel_QMLTYPE_7",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "text",
+                   "source": "probe",
+                   "class": "QQuickText_QML_8",
+                   "name": "Help",
+                   "states": [
+                    "enabled"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_9",
+                   "states": [
+                    "enabled"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "enabled"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickMouseArea",
+                   "states": [
+                    "enabled"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickRectangle",
+                 "states": [
+                  "enabled"
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickItem",
+             "states": [
+              "enabled"
+             ],
+             "children": [
+              {
+               "role": "group",
+               "source": "probe",
+               "class": "QQuickColumnLayout",
+               "states": [
+                "enabled"
+               ],
+               "children": [
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "StatusIndicator_QMLTYPE_52",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_53",
+                   "states": [
+                    "enabled"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_54",
+                   "states": [
+                    "enabled"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_55",
+                   "states": [
+                    "enabled"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_56",
+                   "states": [
+                    "enabled"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "enabled"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "group",
+                   "source": "probe",
+                   "class": "QQuickColumn",
+                   "states": [
+                    "enabled"
+                   ],
+                   "children": [
+                    {
+                     "role": "text",
+                     "source": "probe",
+                     "class": "KLLabel_QMLTYPE_7",
+                     "states": [
+                      "enabled"
+                     ],
+                     "children": [
+                      {
+                       "role": "text",
+                       "source": "probe",
+                       "class": "QQuickText_QML_8",
+                       "name": "The application is currently unavailable",
+                       "states": [
+                        "enabled"
+                       ]
+                      },
+                      {
+                       "role": "image",
+                       "source": "probe",
+                       "class": "QQuickImage_QML_9",
+                       "states": [
+                        "enabled"
+                       ],
+                       "children": [
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "states": [
+                          "enabled"
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickMouseArea",
+                       "states": [
+                        "enabled"
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "role": "text",
+                     "source": "probe",
+                     "class": "KLLabel_QMLTYPE_7",
+                     "states": [
+                      "enabled"
+                     ],
+                     "children": [
+                      {
+                       "role": "text",
+                       "source": "probe",
+                       "class": "QQuickText_QML_8",
+                       "states": [
+                        "enabled"
+                       ]
+                      },
+                      {
+                       "role": "image",
+                       "source": "probe",
+                       "class": "QQuickImage_QML_9",
+                       "states": [
+                        "enabled"
+                       ],
+                       "children": [
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "states": [
+                          "enabled"
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickMouseArea",
+                       "states": [
+                        "enabled"
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "role": "button",
+                     "source": "probe",
+                     "class": "KLButton_QMLTYPE_10",
+                     "name": "View",
+                     "states": [
+                      "enabled"
+                     ],
+                     "children": [
+                      {
+                       "role": "group",
+                       "source": "probe",
+                       "class": "QQuickRowLayout_QML_11",
+                       "states": [
+                        "enabled"
+                       ],
+                       "children": [
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickItem",
+                         "states": [
+                          "enabled"
+                         ],
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "role": "text",
+                         "source": "probe",
+                         "class": "KLLabel_QMLTYPE_7_QML_12",
+                         "states": [
+                          "enabled"
+                         ],
+                         "children": [
+                          {
+                           "role": "text",
+                           "source": "probe",
+                           "class": "QQuickText_QML_8",
+                           "name": "View",
+                           "states": [
+                            "enabled"
+                           ]
+                          },
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage_QML_9",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "role": "pane",
+                           "source": "probe",
+                           "class": "QQuickMouseArea",
+                           "states": [
+                            "enabled"
+                           ]
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickMouseArea",
+                       "states": [
+                        "enabled"
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickMouseArea",
+                   "states": [
+                    "enabled"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "group",
+                 "source": "probe",
+                 "class": "QQuickRowLayout",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "tab",
+                   "source": "probe",
+                   "class": "KLInfoTab_QMLTYPE_57",
+                   "name": "Scan",
+                   "states": [
+                    "enabled"
+                   ],
+                   "children": [
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickRectangle",
+                     "states": [
+                      "enabled"
+                     ],
+                     "children": [
+                      {
+                       "role": "separator",
+                       "source": "probe",
+                       "class": "QQuickFrame",
+                       "native_role": "Separator",
+                       "states": [
+                        "enabled",
+                        "offscreen"
+                       ],
+                       "children": [
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickItem",
+                         "states": [
+                          "enabled"
+                         ],
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage_QML_58",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "role": "text",
+                           "source": "probe",
+                           "class": "KLLabel_QMLTYPE_7",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "text",
+                             "source": "probe",
+                             "class": "QQuickText_QML_8",
+                             "name": "Scan",
+                             "states": [
+                              "enabled"
+                             ]
+                            },
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage_QML_9",
+                             "states": [
+                              "enabled"
+                             ],
+                             "children": [
+                              {
+                               "role": "image",
+                               "source": "probe",
+                               "class": "QQuickImage",
+                               "states": [
+                                "enabled"
+                               ]
+                              }
+                             ]
+                            },
+                            {
+                             "role": "pane",
+                             "source": "probe",
+                             "class": "QQuickMouseArea",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "role": "group",
+                           "source": "probe",
+                           "class": "QQuickColumn",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "text",
+                             "source": "probe",
+                             "class": "KLLabel_QMLTYPE_7",
+                             "states": [
+                              "enabled"
+                             ],
+                             "children": [
+                              {
+                               "role": "text",
+                               "source": "probe",
+                               "class": "QQuickText_QML_8",
+                               "states": [
+                                "enabled"
+                               ]
+                              },
+                              {
+                               "role": "image",
+                               "source": "probe",
+                               "class": "QQuickImage_QML_9",
+                               "states": [
+                                "enabled"
+                               ],
+                               "children": [
+                                {
+                                 "role": "image",
+                                 "source": "probe",
+                                 "class": "QQuickImage",
+                                 "states": [
+                                  "enabled"
+                                 ]
+                                }
+                               ]
+                              },
+                              {
+                               "role": "pane",
+                               "source": "probe",
+                               "class": "QQuickMouseArea",
+                               "states": [
+                                "enabled"
+                               ]
+                              }
+                             ]
+                            },
+                            {
+                             "role": "text",
+                             "source": "probe",
+                             "class": "KLLabel_QMLTYPE_7",
+                             "states": [
+                              "enabled"
+                             ],
+                             "children": [
+                              {
+                               "role": "text",
+                               "source": "probe",
+                               "class": "QQuickText_QML_8",
+                               "states": [
+                                "enabled"
+                               ]
+                              },
+                              {
+                               "role": "image",
+                               "source": "probe",
+                               "class": "QQuickImage_QML_9",
+                               "states": [
+                                "enabled"
+                               ],
+                               "children": [
+                                {
+                                 "role": "image",
+                                 "source": "probe",
+                                 "class": "QQuickImage",
+                                 "states": [
+                                  "enabled"
+                                 ]
+                                }
+                               ]
+                              },
+                              {
+                               "role": "pane",
+                               "source": "probe",
+                               "class": "QQuickMouseArea",
+                               "states": [
+                                "enabled"
+                               ]
+                              }
+                             ]
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickRectangle",
+                         "states": [
+                          "enabled"
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickMouseArea",
+                       "states": [
+                        "enabled"
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "tab",
+                   "source": "probe",
+                   "class": "KLInfoTab_QMLTYPE_57",
+                   "name": "Update",
+                   "states": [
+                    "enabled"
+                   ],
+                   "children": [
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickRectangle",
+                     "states": [
+                      "enabled"
+                     ],
+                     "children": [
+                      {
+                       "role": "separator",
+                       "source": "probe",
+                       "class": "QQuickFrame",
+                       "native_role": "Separator",
+                       "states": [
+                        "enabled",
+                        "offscreen"
+                       ],
+                       "children": [
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickItem",
+                         "states": [
+                          "enabled"
+                         ],
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage_QML_58",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "role": "text",
+                           "source": "probe",
+                           "class": "KLLabel_QMLTYPE_7",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "text",
+                             "source": "probe",
+                             "class": "QQuickText_QML_8",
+                             "name": "Update",
+                             "states": [
+                              "enabled"
+                             ]
+                            },
+                            {
+                             "role": "image",
+                             "source": "probe",
+                             "class": "QQuickImage_QML_9",
+                             "states": [
+                              "enabled"
+                             ],
+                             "children": [
+                              {
+                               "role": "image",
+                               "source": "probe",
+                               "class": "QQuickImage",
+                               "states": [
+                                "enabled"
+                               ]
+                              }
+                             ]
+                            },
+                            {
+                             "role": "pane",
+                             "source": "probe",
+                             "class": "QQuickMouseArea",
+                             "states": [
+                              "enabled"
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "role": "group",
+                           "source": "probe",
+                           "class": "QQuickColumn",
+                           "states": [
+                            "enabled"
+                           ],
+                           "children": [
+                            {
+                             "role": "text",
+                             "source": "probe",
+                             "class": "KLLabel_QMLTYPE_7",
+                             "states": [
+                              "enabled"
+                             ],
+                             "children": [
+                              {
+                               "role": "text",
+                               "source": "probe",
+                               "class": "QQuickText_QML_8",
+                               "states": [
+                                "enabled"
+                               ]
+                              },
+                              {
+                               "role": "image",
+                               "source": "probe",
+                               "class": "QQuickImage_QML_9",
+                               "states": [
+                                "enabled"
+                               ],
+                               "children": [
+                                {
+                                 "role": "image",
+                                 "source": "probe",
+                                 "class": "QQuickImage",
+                                 "states": [
+                                  "enabled"
+                                 ]
+                                }
+                               ]
+                              },
+                              {
+                               "role": "pane",
+                               "source": "probe",
+                               "class": "QQuickMouseArea",
+                               "states": [
+                                "enabled"
+                               ]
+                              }
+                             ]
+                            },
+                            {
+                             "role": "text",
+                             "source": "probe",
+                             "class": "KLLabel_QMLTYPE_7",
+                             "states": [
+                              "enabled"
+                             ],
+                             "children": [
+                              {
+                               "role": "text",
+                               "source": "probe",
+                               "class": "QQuickText_QML_8",
+                               "states": [
+                                "enabled"
+                               ]
+                              },
+                              {
+                               "role": "image",
+                               "source": "probe",
+                               "class": "QQuickImage_QML_9",
+                               "states": [
+                                "enabled"
+                               ],
+                               "children": [
+                                {
+                                 "role": "image",
+                                 "source": "probe",
+                                 "class": "QQuickImage",
+                                 "states": [
+                                  "enabled"
+                                 ]
+                                }
+                               ]
+                              },
+                              {
+                               "role": "pane",
+                               "source": "probe",
+                               "class": "QQuickMouseArea",
+                               "states": [
+                                "enabled"
+                               ]
+                              }
+                             ]
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickRectangle",
+                         "states": [
+                          "enabled"
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickMouseArea",
+                       "states": [
+                        "enabled"
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "group",
+                 "source": "probe",
+                 "class": "QQuickRowLayout",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "button",
+                   "source": "probe",
+                   "class": "KLButton_QMLTYPE_10",
+                   "name": "Reports",
+                   "children": [
+                    {
+                     "role": "group",
+                     "source": "probe",
+                     "class": "QQuickRowLayout_QML_11",
+                     "children": [
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickItem",
+                       "children": [
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "text",
+                       "source": "probe",
+                       "class": "KLLabel_QMLTYPE_7_QML_12",
+                       "children": [
+                        {
+                         "role": "text",
+                         "source": "probe",
+                         "class": "QQuickText_QML_8",
+                         "name": "Reports"
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage_QML_9",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickMouseArea"
+                        }
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickMouseArea"
+                    }
+                   ]
+                  },
+                  {
+                   "role": "button",
+                   "source": "probe",
+                   "class": "KLButton_QMLTYPE_10",
+                   "name": "Backup",
+                   "children": [
+                    {
+                     "role": "group",
+                     "source": "probe",
+                     "class": "QQuickRowLayout_QML_11",
+                     "children": [
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickItem",
+                       "children": [
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "text",
+                       "source": "probe",
+                       "class": "KLLabel_QMLTYPE_7_QML_12",
+                       "children": [
+                        {
+                         "role": "text",
+                         "source": "probe",
+                         "class": "QQuickText_QML_8",
+                         "name": "Backup"
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage_QML_9",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickMouseArea"
+                        }
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickMouseArea"
+                    }
+                   ]
+                  },
+                  {
+                   "role": "button",
+                   "source": "probe",
+                   "class": "KLButton_QMLTYPE_10",
+                   "name": "Settings",
+                   "children": [
+                    {
+                     "role": "group",
+                     "source": "probe",
+                     "class": "QQuickRowLayout_QML_11",
+                     "children": [
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickItem",
+                       "children": [
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "text",
+                       "source": "probe",
+                       "class": "KLLabel_QMLTYPE_7_QML_12",
+                       "children": [
+                        {
+                         "role": "text",
+                         "source": "probe",
+                         "class": "QQuickText_QML_8",
+                         "name": "Settings"
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage_QML_9",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickMouseArea"
+                        }
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickMouseArea"
+                    }
+                   ]
+                  },
+                  {
+                   "role": "button",
+                   "source": "probe",
+                   "class": "KLButton_QMLTYPE_10",
+                   "name": "Temporary access",
+                   "children": [
+                    {
+                     "role": "group",
+                     "source": "probe",
+                     "class": "QQuickRowLayout_QML_11",
+                     "children": [
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickItem",
+                       "children": [
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "text",
+                       "source": "probe",
+                       "class": "KLLabel_QMLTYPE_7_QML_12",
+                       "children": [
+                        {
+                         "role": "text",
+                         "source": "probe",
+                         "class": "QQuickText_QML_8",
+                         "name": "Temporary access"
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage_QML_9",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickMouseArea"
+                        }
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickMouseArea"
+                    }
+                   ]
+                  },
+                  {
+                   "role": "button",
+                   "source": "probe",
+                   "class": "KLButton_QMLTYPE_10",
+                   "name": "Support",
+                   "children": [
+                    {
+                     "role": "group",
+                     "source": "probe",
+                     "class": "QQuickRowLayout_QML_11",
+                     "children": [
+                      {
+                       "role": "pane",
+                       "source": "probe",
+                       "class": "QQuickItem",
+                       "children": [
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "role": "text",
+                       "source": "probe",
+                       "class": "KLLabel_QMLTYPE_7_QML_12",
+                       "children": [
+                        {
+                         "role": "text",
+                         "source": "probe",
+                         "class": "QQuickText_QML_8",
+                         "name": "Support"
+                        },
+                        {
+                         "role": "image",
+                         "source": "probe",
+                         "class": "QQuickImage_QML_9",
+                         "children": [
+                          {
+                           "role": "image",
+                           "source": "probe",
+                           "class": "QQuickImage"
+                          }
+                         ]
+                        },
+                        {
+                         "role": "pane",
+                         "source": "probe",
+                         "class": "QQuickMouseArea"
+                        }
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickMouseArea"
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickRectangle",
+             "states": [
+              "enabled"
+             ]
+            }
+           ]
+          },
+          {
+           "role": "pane",
+           "source": "probe",
+           "class": "ProtectionState_QMLTYPE_69",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "heading",
+             "source": "probe",
+             "class": "KLPageHeader_QMLTYPE_64",
+             "name": "Protection Center",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickItem",
+               "states": [
+                "enabled",
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "button",
+                 "source": "probe",
+                 "class": "QQuickButton_QML_65",
+                 "states": [
+                  "checkable",
+                  "checked",
+                  "enabled",
+                  "visible"
+                 ],
+                 "actions": [
+                  "invoke"
+                 ],
+                 "children": [
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickRectangle",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickItem",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage_QML_66",
+                     "states": [
+                      "enabled",
+                      "visible"
+                     ]
+                    },
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage_QML_67",
+                     "states": [
+                      "enabled",
+                      "visible"
+                     ]
+                    },
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage_QML_68",
+                     "states": [
+                      "enabled",
+                      "visible"
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickMouseArea",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ]
+                },
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "KLLabel_QMLTYPE_7",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "text",
+                   "source": "probe",
+                   "class": "QQuickText_QML_8",
+                   "name": "Protection Center",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_9",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "enabled",
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickMouseArea",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "KLLabel_QMLTYPE_7",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "text",
+                   "source": "probe",
+                   "class": "QQuickText_QML_8",
+                   "name": "Help",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_9",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "enabled",
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickMouseArea",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickRectangle",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickItem",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "group",
+               "source": "probe",
+               "class": "QQuickColumnLayout",
+               "states": [
+                "enabled",
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage_QML_71",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "KLLabel_QMLTYPE_7",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "text",
+                   "source": "probe",
+                   "class": "QQuickText_QML_8",
+                   "name": "Application stopped",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_9",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "enabled",
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickMouseArea",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "role": "list",
+               "source": "probe",
+               "class": "KLScrollableListView_QMLTYPE_63",
+               "value": "-1",
+               "states": [
+                "enabled",
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickItem",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ]
+                },
+                {
+                 "role": "scroll_bar",
+                 "source": "probe",
+                 "class": "KLScrollBar_QMLTYPE_6",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickItem",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickRectangle",
+                     "states": [
+                      "enabled"
+                     ]
+                    },
+                    {
+                     "role": "pane",
+                     "source": "probe",
+                     "class": "QQuickRectangle",
+                     "states": [
+                      "enabled"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickRectangle",
+                   "states": [
+                    "enabled"
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickRectangle",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "role": "pane",
+     "source": "probe",
+     "class": "QQuickOverlay",
+     "states": [
+      "enabled"
+     ]
+    },
+    {
+     "role": "pane",
+     "source": "probe",
+     "class": "QQuickRectangle_QML_40",
+     "states": [
+      "enabled",
+      "visible"
+     ]
+    }
+   ],
+   "name": "Kaspersky Endpoint Security 12.5 for Linux",
+   "bounds": {
+    "x": 173,
+    "y": 126,
+    "w": 1000,
+    "h": 580
+   }
+  },
+  {
+   "role": "dialog",
+   "source": "probe",
+   "class": "KLConfirmationDialog_QMLTYPE_13_QML_30",
+   "states": [
+    "enabled",
+    "modal"
+   ],
+   "children": [
+    {
+     "role": "pane",
+     "source": "probe",
+     "class": "QQuickItem",
+     "states": [
+      "enabled",
+      "visible"
+     ],
+     "children": [
+      {
+       "role": "pane",
+       "source": "probe",
+       "class": "QQuickRectangle_QML_14",
+       "states": [
+        "enabled",
+        "visible"
+       ],
+       "children": [
+        {
+         "role": "group",
+         "source": "probe",
+         "class": "QQuickRowLayout",
+         "states": [
+          "enabled",
+          "visible"
+         ],
+         "children": [
+          {
+           "role": "button",
+           "source": "probe",
+           "class": "KLButton_QMLTYPE_10",
+           "states": [
+            "enabled"
+           ],
+           "children": [
+            {
+             "role": "group",
+             "source": "probe",
+             "class": "QQuickRowLayout_QML_11",
+             "states": [
+              "enabled"
+             ],
+             "children": [
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickItem",
+               "states": [
+                "enabled"
+               ],
+               "children": [
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled"
+                   ]
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "role": "text",
+               "source": "probe",
+               "class": "KLLabel_QMLTYPE_7_QML_12",
+               "states": [
+                "enabled"
+               ],
+               "children": [
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "QQuickText_QML_8",
+                 "states": [
+                  "enabled"
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage_QML_9",
+                 "states": [
+                  "enabled"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickMouseArea",
+                 "states": [
+                  "enabled"
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickMouseArea",
+             "states": [
+              "enabled"
+             ]
+            }
+           ]
+          },
+          {
+           "role": "button",
+           "source": "probe",
+           "class": "KLButton_QMLTYPE_10",
+           "name": "OK",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "actions": [
+            "invoke"
+           ],
+           "children": [
+            {
+             "role": "group",
+             "source": "probe",
+             "class": "QQuickRowLayout_QML_11",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickItem",
+               "states": [
+                "enabled",
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "role": "text",
+               "source": "probe",
+               "class": "KLLabel_QMLTYPE_7_QML_12",
+               "states": [
+                "enabled",
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "QQuickText_QML_8",
+                 "name": "OK",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage_QML_9",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickMouseArea",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickMouseArea",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "role": "pane",
+       "source": "probe",
+       "class": "QQuickRectangle",
+       "states": [
+        "enabled",
+        "visible"
+       ],
+       "children": [
+        {
+         "role": "group",
+         "source": "probe",
+         "class": "QQuickColumnLayout",
+         "states": [
+          "enabled",
+          "visible"
+         ],
+         "children": [
+          {
+           "role": "text",
+           "source": "probe",
+           "class": "KLLabel_QMLTYPE_7",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "text",
+             "source": "probe",
+             "class": "QQuickText_QML_8",
+             "name": "Request access to the device",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            },
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage_QML_9",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickMouseArea",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            }
+           ]
+          },
+          {
+           "role": "pane",
+           "source": "probe",
+           "class": "QQuickFlickable_QML_15",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickItem",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "spin_button",
+               "source": "probe",
+               "class": "QQuickTextArea_QML_16",
+               "name": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\n</style></head><body style=\" font-family:'RobotoRegular'; font-size:14px; font-weight:400; font-style:normal;\">\n<p style=\"-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;\"><br /></p></body></html>",
+               "states": [
+                "enabled",
+                "focusable",
+                "read_only",
+                "visible"
+               ],
+               "bounds": {
+                "x": 16,
+                "y": 51,
+                "w": 468,
+                "h": 185
+               },
+               "actions": [
+                "focus"
+               ],
+               "children": [
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "QQuickPlaceholderText",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "role": "scroll_bar",
+             "source": "probe",
+             "class": "KLScrollBar_QMLTYPE_6",
+             "states": [
+              "enabled",
+              "focusable",
+              "visible"
+             ],
+             "bounds": {
+              "x": 472,
+              "y": 51,
+              "w": 12,
+              "h": 185
+             },
+             "actions": [
+              "focus"
+             ],
+             "children": [
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickItem",
+               "states": [
+                "enabled",
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickRectangle",
+                 "states": [
+                  "enabled"
+                 ]
+                },
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickRectangle",
+                 "states": [
+                  "enabled"
+                 ]
+                }
+               ]
+              },
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickRectangle",
+               "states": [
+                "enabled"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "role": "text",
+           "source": "probe",
+           "class": "KLLabel_QMLTYPE_7",
+           "states": [
+            "enabled"
+           ],
+           "children": [
+            {
+             "role": "text",
+             "source": "probe",
+             "class": "QQuickText_QML_8",
+             "states": [
+              "enabled"
+             ]
+            },
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage_QML_9",
+             "states": [
+              "enabled"
+             ],
+             "children": [
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage",
+               "states": [
+                "enabled"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickMouseArea",
+             "states": [
+              "enabled"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "role": "pane",
+     "source": "probe",
+     "class": "QQuickOverlay",
+     "states": [
+      "enabled"
+     ]
+    },
+    {
+     "role": "pane",
+     "source": "probe",
+     "class": "QQuickRectangle",
+     "states": [
+      "enabled",
+      "visible"
+     ]
+    }
+   ],
+   "name": "Kaspersky Endpoint Security 12.5 for Linux",
+   "bounds": {
+    "x": 0,
+    "y": 0,
+    "w": 500,
+    "h": 300
+   }
+  },
+  {
+   "role": "window",
+   "source": "probe",
+   "class": "KLPopup_QMLTYPE_19",
+   "states": [
+    "enabled"
+   ],
+   "children": [
+    {
+     "role": "pane",
+     "source": "probe",
+     "class": "QQuickRectangle_QML_20",
+     "states": [
+      "enabled",
+      "visible"
+     ],
+     "children": [
+      {
+       "role": "group",
+       "source": "probe",
+       "class": "QQuickRowLayout",
+       "states": [
+        "enabled",
+        "visible"
+       ],
+       "children": [
+        {
+         "role": "group",
+         "source": "probe",
+         "class": "QQuickColumn",
+         "states": [
+          "enabled",
+          "visible"
+         ],
+         "children": [
+          {
+           "role": "pane",
+           "source": "probe",
+           "class": "QQuickItem",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage_QML_21",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            }
+           ]
+          },
+          {
+           "role": "pane",
+           "source": "probe",
+           "class": "QQuickItem",
+           "states": [
+            "enabled",
+            "visible"
+           ]
+          },
+          {
+           "role": "text",
+           "source": "probe",
+           "class": "KLLabel_QMLTYPE_7",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "text",
+             "source": "probe",
+             "class": "QQuickText_QML_8",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            },
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage_QML_9",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickMouseArea",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            }
+           ]
+          },
+          {
+           "role": "group",
+           "source": "probe",
+           "class": "QQuickRow",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "button",
+             "source": "probe",
+             "class": "KLButton_QMLTYPE_10",
+             "states": [
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "group",
+               "source": "probe",
+               "class": "QQuickRowLayout_QML_11",
+               "states": [
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickItem",
+                 "states": [
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "KLLabel_QMLTYPE_7_QML_12",
+                 "states": [
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "text",
+                   "source": "probe",
+                   "class": "QQuickText_QML_8",
+                   "states": [
+                    "visible"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_9",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickMouseArea",
+                   "states": [
+                    "visible"
+                   ]
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickMouseArea",
+               "states": [
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "button",
+             "source": "probe",
+             "class": "KLButton_QMLTYPE_10",
+             "states": [
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "group",
+               "source": "probe",
+               "class": "QQuickRowLayout_QML_11",
+               "states": [
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickItem",
+                 "states": [
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "KLLabel_QMLTYPE_7_QML_12",
+                 "states": [
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "text",
+                   "source": "probe",
+                   "class": "QQuickText_QML_8",
+                   "states": [
+                    "visible"
+                   ]
+                  },
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage_QML_9",
+                   "states": [
+                    "visible"
+                   ],
+                   "children": [
+                    {
+                     "role": "image",
+                     "source": "probe",
+                     "class": "QQuickImage",
+                     "states": [
+                      "visible"
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "role": "pane",
+                   "source": "probe",
+                   "class": "QQuickMouseArea",
+                   "states": [
+                    "visible"
+                   ]
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickMouseArea",
+               "states": [
+                "visible"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "role": "pane",
+         "source": "probe",
+         "class": "QQuickColumn_QML_22",
+         "states": [
+          "enabled",
+          "visible"
+         ],
+         "children": [
+          {
+           "role": "pane",
+           "source": "probe",
+           "class": "QQuickColumn_QML_23",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "text",
+             "source": "probe",
+             "class": "KLLabel_QMLTYPE_7",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "text",
+               "source": "probe",
+               "class": "QQuickText_QML_8",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              },
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage_QML_9",
+               "states": [
+                "enabled",
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ]
+                }
+               ]
+              },
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickMouseArea",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "role": "pane",
+           "source": "probe",
+           "class": "QQuickColumn_QML_24",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "group",
+             "source": "probe",
+             "class": "QQuickColumn",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "group",
+               "source": "probe",
+               "class": "QQuickRepeater_QML_25",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "group",
+             "source": "probe",
+             "class": "QQuickColumn",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "group",
+               "source": "probe",
+               "class": "QQuickRepeater_QML_27",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "role": "group",
+           "source": "probe",
+           "class": "QQuickColumn",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "KLButtonAsLink_QMLTYPE_17",
+             "states": [
+              "checkable",
+              "checked",
+              "enabled",
+              "focusable",
+              "visible"
+             ],
+             "bounds": {
+              "x": 855,
+              "y": 521,
+              "w": 0,
+              "h": 14
+             },
+             "actions": [
+              "invoke",
+              "focus"
+             ],
+             "children": [
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickMouseArea",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              },
+              {
+               "role": "pane",
+               "source": "probe",
+               "class": "QQuickItem",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              },
+              {
+               "role": "text",
+               "source": "probe",
+               "class": "KLLabel_QMLTYPE_7_QML_18",
+               "states": [
+                "enabled",
+                "visible"
+               ],
+               "children": [
+                {
+                 "role": "text",
+                 "source": "probe",
+                 "class": "QQuickText_QML_8",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ]
+                },
+                {
+                 "role": "image",
+                 "source": "probe",
+                 "class": "QQuickImage_QML_9",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ],
+                 "children": [
+                  {
+                   "role": "image",
+                   "source": "probe",
+                   "class": "QQuickImage",
+                   "states": [
+                    "enabled",
+                    "visible"
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "role": "pane",
+                 "source": "probe",
+                 "class": "QQuickMouseArea",
+                 "states": [
+                  "enabled",
+                  "visible"
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "role": "button",
+       "source": "probe",
+       "class": "KLButton_QMLTYPE_10",
+       "states": [
+        "enabled",
+        "visible"
+       ],
+       "actions": [
+        "invoke"
+       ],
+       "children": [
+        {
+         "role": "group",
+         "source": "probe",
+         "class": "QQuickRowLayout_QML_11",
+         "states": [
+          "enabled",
+          "visible"
+         ],
+         "children": [
+          {
+           "role": "pane",
+           "source": "probe",
+           "class": "QQuickItem",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "role": "text",
+           "source": "probe",
+           "class": "KLLabel_QMLTYPE_7_QML_12",
+           "states": [
+            "enabled",
+            "visible"
+           ],
+           "children": [
+            {
+             "role": "text",
+             "source": "probe",
+             "class": "QQuickText_QML_8",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            },
+            {
+             "role": "image",
+             "source": "probe",
+             "class": "QQuickImage_QML_9",
+             "states": [
+              "enabled",
+              "visible"
+             ],
+             "children": [
+              {
+               "role": "image",
+               "source": "probe",
+               "class": "QQuickImage",
+               "states": [
+                "enabled",
+                "visible"
+               ]
+              }
+             ]
+            },
+            {
+             "role": "pane",
+             "source": "probe",
+             "class": "QQuickMouseArea",
+             "states": [
+              "enabled",
+              "visible"
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "role": "pane",
+         "source": "probe",
+         "class": "QQuickMouseArea",
+         "states": [
+          "enabled",
+          "visible"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "bounds": {
+    "x": 781,
+    "y": 521,
+    "w": 400,
+    "h": 215
+   }
+  }
+ ]
+}

@@ -6,7 +6,7 @@
 | №  | Пачка                                         | Статус |
 |----|-----------------------------------------------|--------|
 | 00 | Разведка стенда Linux и kesl-gui              | ✅     |
-| 01 | Скелет workspace, модель, селекторы, CLI      | 🟡     |
+| 01 | Скелет workspace, модель, селекторы, CLI      | ✅     |
 | 02 | Linux: чтение дерева AT-SPI                   | ⬜     |
 | 03 | Linux: поиск, hit-test, фокус                 | ⬜     |
 | 04 | Linux: семантические действия                 | ⬜     |
@@ -76,3 +76,22 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 09 → 04 и 05 (вместо 03), 12 и 14 → 08, 15 → 10 и 16, 16 → 06, 17–20 → 15 (приёмка). 17–20 до релиза идут на
 локальной сборке из п. 12 пачки 16 и остаются 🟡 до шага 9. 08 идёт раньше 07, поэтому `snapshot` с PNG для
 `vision` проверяет 07. Затронуты README, пачки 05, 07–09, 12, 14–20.
+
+**01 (2026-12-05)** — workspace (resolver 3, edition 2024, stable), `crates/hangui-core`, `apps/hangui`.
+- Ядро: модель §1/§2/§4, `Error` §6, селекторы §3 (парсер с позицией и ожиданием; матчер ленивый — `>` не
+  читает глубже), рендер §5/§1, `FixtureProvider`, трейт `Provider` §8. Фикстуры: `tests/fixtures/`
+  `sample-app.json` (a11y) и `kesl-gui-probe.json` (373 узла, `source: probe`, из `kesl-gui-probe-tree.json`;
+  соответствие классов QML ролям §2 временное, настоящее — в пачке 05).
+- CLI: `apps`, `tree`, `find`, `inspect`, `do`, `version`, скрытый `--fixture`. Без `--fixture` — `unsupported`
+  (exit 5): платформенного провайдера ещё нет. `do` принимает только семантические действия §4.
+- Проверено на Windows (rustc 1.98.0) и в WSL Debian 13 (rustc 1.100.1): `cargo test --workspace` — 51 тест,
+  fmt и `clippy --all-targets -D warnings` чисты. Приёмка: `tree` печатает §5, `do toggle` меняет `checked`,
+  `do invoke` по выключенной «Reports» — exit 9; коды §6 (2/3/4/5/9) и JSON-ошибка в stderr при `--format json`.
+- Бюджет D18, точка отсчёта: release-бинарь Windows 723 456 Б (706 КиБ), Linux/glibc 798 008 Б (779 КиБ);
+  зависимости — clap 4.6 (без default-features), serde, serde_json. `ldd`: libc, libgcc_s, ld-linux —
+  `libgcc_s` от `panic = "unwind"`; станет ли `abort` — решает пачка 16 вместе с устойчивостью `serve`.
+- contracts.md: §8 — сигнатуры зафиксированы (`apps()` отдаёт `Handle`; описаны `Handle`, `Check`,
+  `read_tree`/`find`); §5 — какие состояния печатаются и откуда `disabled`; §6 — `candidates` у `ambiguous`
+  (пути §5) и `cause` у `timeout`; §1 — `states` в JSON в порядке списка.
+- **Стоп-и-спроси (§3):** значение фильтра не экранируется, поэтому значение с `"` невыразимо. Молча не
+  расширял — предлагаю либо `\"`, либо правило «в значении не бывает `"`».

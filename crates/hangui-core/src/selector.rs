@@ -1,0 +1,621 @@
+use std::collections::HashMap;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::node::{Node, Role, State};
+use crate::provider::{Handle, Provider};
+use crate::render::label;
+use crate::wire::wire_enum;
+
+/// How two steps are related (§3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Combinator {
+    /// `>` — direct child.
+    Child,
+    /// `>>` — descendant at any depth.
+    Descendant,
+}
+
+/// Node attributes a filter can compare (§3 `attr`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Attr {
+    Name,
+    Id,
+    Class,
+    Value,
+    Description,
+    NativeRole,
+    App,
+    Pid,
+    Source,
+}
+
+impl Attr {
+    fn of(self, node: &Node) -> Option<&str> {
+        match self {
+            Attr::Name => node.name.as_deref(),
+            Attr::Id => node.native_id.as_deref(),
+            Attr::Class => node.class.as_deref(),
+            Attr::Value => node.value.as_deref(),
+            Attr::Description => node.description.as_deref(),
+            Attr::NativeRole => node.native_role.as_deref(),
+            Attr::App => node.app.as_deref(),
+            // `pid` and `source` are not strings on the node; the caller
+            // renders them first.
+            Attr::Pid | Attr::Source => None,
+        }
+    }
+}
+
+wire_enum!(Attr);
+
+/// Filter comparison (§3 `op`). Only `~=` ignores case.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Op {
+    Exact,
+    Contains,
+    Prefix,
+    Suffix,
+}
+
+impl Op {
+    fn matches(self, actual: &str, expected: &str) -> bool {
+        match self {
+            Op::Exact => actual == expected,
+            Op::Contains => actual.to_lowercase().contains(&expected.to_lowercase()),
+            Op::Prefix => actual.starts_with(expected),
+            Op::Suffix => actual.ends_with(expected),
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Op::Exact => "=",
+            Op::Contains => "~=",
+            Op::Prefix => "^=",
+            Op::Suffix => "$=",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Filter {
+    pub attr: Attr,
+    pub op: Op,
+    pub value: String,
+}
+
+impl Filter {
+    fn matches(&self, node: &Node) -> bool {
+        match self.attr {
+            Attr::Pid => node
+                .pid
+                .is_some_and(|pid| self.op.matches(&pid.to_string(), &self.value)),
+            Attr::Source => self.op.matches(&node.source.to_string(), &self.value),
+            attr => match attr.of(node) {
+                Some(actual) => self.op.matches(actual, &self.value),
+                None => false,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pseudo {
+    /// 1-based, counted among the siblings that already matched (§3).
+    Nth(u32),
+    Enabled,
+    Focused,
+    Visible,
+    Checked,
+    Selected,
+}
+
+impl Pseudo {
+    fn matches(self, node: &Node) -> bool {
+        match self {
+            // Counted by the matcher, which knows the parent.
+            Pseudo::Nth(_) => true,
+            Pseudo::Enabled => node.has_state(State::Enabled),
+            Pseudo::Focused => node.has_state(State::Focused),
+            Pseudo::Visible => node.is_visible(),
+            Pseudo::Checked => node.has_state(State::Checked),
+            Pseudo::Selected => node.has_state(State::Selected),
+        }
+    }
+}
+
+/// One `step` of §3: a role (or `*`), filters, pseudo-classes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub role: Option<Role>,
+    pub filters: Vec<Filter>,
+    pub pseudos: Vec<Pseudo>,
+}
+
+impl Step {
+    /// §3: the head step addresses applications when it names the role or
+    /// filters by `app`/`pid`; otherwise the search covers every app.
+    #[must_use]
+    pub fn targets_apps(&self) -> bool {
+        self.role == Some(Role::Application)
+            || self
+                .filters
+                .iter()
+                .any(|filter| matches!(filter.attr, Attr::App | Attr::Pid))
+    }
+
+    fn matches(&self, node: &Node) -> bool {
+        self.role.is_none_or(|role| role == node.role)
+            && self.filters.iter().all(|filter| filter.matches(node))
+            && self.pseudos.iter().all(|pseudo| pseudo.matches(node))
+    }
+
+    fn nth(&self) -> Option<u32> {
+        self.pseudos.iter().find_map(|pseudo| match pseudo {
+            Pseudo::Nth(n) => Some(*n),
+            _ => None,
+        })
+    }
+}
+
+/// A parsed selector. `input` is kept so errors can quote what was written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Selector {
+    pub input: String,
+    pub head: Step,
+    pub tail: Vec<(Combinator, Step)>,
+}
+
+/// Why a selector did not parse: where, and what was expected there (§3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParseError {
+    pub input: String,
+    pub position: usize,
+    pub expected: String,
+}
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "invalid selector {:?}: at position {}: expected {}",
+            self.input, self.position, self.expected
+        )
+    }
+}
+
+impl std::error::Error for ParseError {}
+
+impl From<ParseError> for Error {
+    fn from(err: ParseError) -> Self {
+        Error::usage(err.to_string())
+    }
+}
+
+struct Parser {
+    input: String,
+    chars: Vec<char>,
+    pos: usize,
+}
+
+/// Parser results are separate from the §6 error type until the caller
+/// decides which code they deserve (the CLI maps them to `usage`).
+type Parsed<T> = std::result::Result<T, ParseError>;
+
+const ATTRS: &str = "name, id, class, value, description, native_role, app, pid, source";
+const PSEUDOS: &str = ":nth(N), :enabled, :focused, :visible, :checked, :selected";
+
+impl Parser {
+    fn new(input: &str) -> Self {
+        Self {
+            input: input.to_owned(),
+            chars: input.chars().collect(),
+            pos: 0,
+        }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
+    }
+
+    fn bump(&mut self) -> Option<char> {
+        let ch = self.peek();
+        if ch.is_some() {
+            self.pos += 1;
+        }
+        ch
+    }
+
+    fn skip_ws(&mut self) {
+        while self.peek().is_some_and(char::is_whitespace) {
+            self.pos += 1;
+        }
+    }
+
+    fn error(&self, expected: &str) -> ParseError {
+        self.error_at(self.pos, expected)
+    }
+
+    fn error_at(&self, position: usize, expected: &str) -> ParseError {
+        ParseError {
+            input: self.input.clone(),
+            position,
+            expected: expected.to_owned(),
+        }
+    }
+
+    fn expect(&mut self, ch: char) -> Parsed<()> {
+        if self.peek() == Some(ch) {
+            self.pos += 1;
+            Ok(())
+        } else {
+            Err(self.error(&format!("{ch:?}")))
+        }
+    }
+
+    fn identifier(&mut self, expected: &str) -> Parsed<String> {
+        let start = self.pos;
+        let mut text = String::new();
+        while let Some(ch) = self.peek() {
+            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+                text.push(ch);
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        if text.is_empty() {
+            return Err(self.error_at(start, expected));
+        }
+        Ok(text)
+    }
+
+    fn quoted(&mut self) -> Parsed<String> {
+        let start = self.pos;
+        self.expect('"')?;
+        let mut value = String::new();
+        loop {
+            match self.bump() {
+                Some('"') => return Ok(value),
+                Some(ch) => value.push(ch),
+                None => return Err(self.error_at(start, "a closing '\"'")),
+            }
+        }
+    }
+
+    fn combinator(&mut self) -> Option<Combinator> {
+        if self.peek() != Some('>') {
+            return None;
+        }
+        self.pos += 1;
+        if self.peek() == Some('>') {
+            self.pos += 1;
+            Some(Combinator::Descendant)
+        } else {
+            Some(Combinator::Child)
+        }
+    }
+
+    fn step(&mut self) -> Parsed<Step> {
+        let role = if self.peek() == Some('*') {
+            self.pos += 1;
+            None
+        } else {
+            let start = self.pos;
+            let name = self.identifier("a role or `*`")?;
+            Some(name.parse::<Role>().map_err(|why| {
+                self.error_at(start, &format!("a role from contracts.md §2 ({why})"))
+            })?)
+        };
+
+        let mut filters = Vec::new();
+        let mut pseudos = Vec::new();
+        loop {
+            self.skip_ws();
+            match self.peek() {
+                Some('[') => filters.push(self.filter()?),
+                Some(':') => {
+                    let start = self.pos;
+                    let pseudo = self.pseudo()?;
+                    if matches!(pseudo, Pseudo::Nth(_))
+                        && pseudos.iter().any(|p| matches!(p, Pseudo::Nth(_)))
+                    {
+                        return Err(self.error_at(start, "at most one :nth per step"));
+                    }
+                    pseudos.push(pseudo);
+                }
+                _ => break,
+            }
+        }
+        Ok(Step {
+            role,
+            filters,
+            pseudos,
+        })
+    }
+
+    fn filter(&mut self) -> Parsed<Filter> {
+        self.pos += 1; // '['
+        self.skip_ws();
+        let start = self.pos;
+        let name = self.identifier(&format!("an attribute ({ATTRS})"))?;
+        let attr = name
+            .parse::<Attr>()
+            .map_err(|_| self.error_at(start, &format!("an attribute ({ATTRS})")))?;
+        self.skip_ws();
+        let op = self.op()?;
+        self.skip_ws();
+        let value = self.quoted()?;
+        self.skip_ws();
+        self.expect(']')?;
+        Ok(Filter { attr, op, value })
+    }
+
+    fn op(&mut self) -> Parsed<Op> {
+        let expected = "one of =, ~=, ^=, $=";
+        let start = self.pos;
+        let first = match self.bump() {
+            Some(ch) => ch,
+            None => return Err(self.error_at(start, expected)),
+        };
+        let op = match first {
+            '=' => Op::Exact,
+            '~' | '^' | '$' => {
+                let second = self.bump();
+                if second != Some('=') {
+                    return Err(self.error_at(start, expected));
+                }
+                match first {
+                    '~' => Op::Contains,
+                    '^' => Op::Prefix,
+                    _ => Op::Suffix,
+                }
+            }
+            _ => return Err(self.error_at(start, expected)),
+        };
+        Ok(op)
+    }
+
+    fn pseudo(&mut self) -> Parsed<Pseudo> {
+        self.pos += 1; // ':'
+        let start = self.pos - 1;
+        let name = self.identifier(&format!("a pseudo-class ({PSEUDOS})"))?;
+        let state_pseudo = match name.as_str() {
+            "enabled" => Some(Pseudo::Enabled),
+            "focused" => Some(Pseudo::Focused),
+            "visible" => Some(Pseudo::Visible),
+            "checked" => Some(Pseudo::Checked),
+            "selected" => Some(Pseudo::Selected),
+            "nth" => None,
+            _ => return Err(self.error_at(start, &format!("a pseudo-class ({PSEUDOS})"))),
+        };
+        if let Some(pseudo) = state_pseudo {
+            return Ok(pseudo);
+        }
+        self.expect('(')?;
+        let digits_start = self.pos;
+        let mut digits = String::new();
+        while let Some(ch) = self.peek() {
+            if !ch.is_ascii_digit() {
+                break;
+            }
+            digits.push(ch);
+            self.pos += 1;
+        }
+        if digits.is_empty() {
+            return Err(self.error_at(digits_start, "a number, counting from 1"));
+        }
+        self.expect(')')?;
+        let index: u32 = digits
+            .parse()
+            .map_err(|_| self.error_at(digits_start, "a number that fits in 32 bits"))?;
+        if index == 0 {
+            return Err(self.error_at(digits_start, "a number from 1, not 0"));
+        }
+        Ok(Pseudo::Nth(index))
+    }
+}
+
+impl Selector {
+    /// Parses the §3 grammar. Whitespace around combinators is allowed;
+    /// a filter value ends at the next `"` (the grammar has no escapes).
+    pub fn parse(input: &str) -> Parsed<Self> {
+        let mut parser = Parser::new(input);
+        parser.skip_ws();
+        let head = parser.step()?;
+        let mut tail = Vec::new();
+        loop {
+            parser.skip_ws();
+            let Some(combinator) = parser.combinator() else {
+                break;
+            };
+            parser.skip_ws();
+            tail.push((combinator, parser.step()?));
+        }
+        parser.skip_ws();
+        if parser.peek().is_some() {
+            return Err(parser.error("`>`, `>>` or the end of the selector"));
+        }
+        Ok(Self {
+            input: input.to_owned(),
+            head,
+            tail,
+        })
+    }
+}
+
+/// One element of the ancestor chain, enough to tell matches apart (§6
+/// `ambiguous`) without carrying whole nodes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PathStep {
+    pub role: Role,
+    pub name: Option<String>,
+}
+
+impl PathStep {
+    fn of(node: &Node) -> Self {
+        Self {
+            role: node.role,
+            name: node.name.clone(),
+        }
+    }
+}
+
+/// A node that matched, with the handle to act on it and the path it was
+/// found by.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Match {
+    pub handle: Handle,
+    pub node: Node,
+    pub path: Vec<PathStep>,
+}
+
+impl Match {
+    /// `window "Sample" > tab_list > tab "Network"` — the §5 line format,
+    /// joined with ` > `.
+    #[must_use]
+    pub fn path_string(&self) -> String {
+        self.path
+            .iter()
+            .map(|step| label(step.role, step.name.as_deref()))
+            .collect::<Vec<_>>()
+            .join(" > ")
+    }
+}
+
+/// Matches per parent, so `:nth(N)` counts siblings only (§3).
+type Counters = HashMap<String, u32>;
+
+fn nth_ok(step: &Step, counters: &mut Counters, parent: &Handle) -> bool {
+    let Some(want) = step.nth() else {
+        return true;
+    };
+    let seen = counters.entry(parent.key().to_owned()).or_insert(0);
+    *seen += 1;
+    *seen == want
+}
+
+/// Every node `selector` matches, in document order.
+///
+/// Traversal is lazy: a provider is only asked for the children it needs, so
+/// `application[name="x"] > window` never reads below the windows.
+pub fn find(provider: &dyn Provider, selector: &Selector) -> Result<Vec<Match>> {
+    let mut matches = Vec::new();
+    let mut counters = Counters::new();
+    let apps = provider.apps()?;
+
+    if selector.head.targets_apps() {
+        for (handle, node) in apps {
+            if selector.head.matches(&node) && nth_ok(&selector.head, &mut counters, &ROOT) {
+                matches.push(Match {
+                    path: vec![PathStep::of(&node)],
+                    handle,
+                    node,
+                });
+            }
+        }
+    } else {
+        for (handle, node) in &apps {
+            let mut path = vec![PathStep::of(node)];
+            walk(
+                provider,
+                handle,
+                &mut path,
+                &selector.head,
+                &mut counters,
+                &mut matches,
+            )?;
+        }
+    }
+
+    for (combinator, step) in &selector.tail {
+        matches = expand(provider, matches, *combinator, step)?;
+    }
+    Ok(matches)
+}
+
+/// The desktop is the shared parent of every application, so `:nth` on an
+/// app-scoped head step counts applications in one group.
+static ROOT: Handle = Handle::ROOT;
+
+fn walk(
+    provider: &dyn Provider,
+    parent: &Handle,
+    path: &mut Vec<PathStep>,
+    step: &Step,
+    counters: &mut Counters,
+    out: &mut Vec<Match>,
+) -> Result<()> {
+    for (handle, node) in provider.children(parent)? {
+        path.push(PathStep::of(&node));
+        if step.matches(&node) && nth_ok(step, counters, parent) {
+            out.push(Match {
+                handle: handle.clone(),
+                node: node.clone(),
+                path: path.clone(),
+            });
+        }
+        walk(provider, &handle, path, step, counters, out)?;
+        path.pop();
+    }
+    Ok(())
+}
+
+fn expand(
+    provider: &dyn Provider,
+    current: Vec<Match>,
+    combinator: Combinator,
+    step: &Step,
+) -> Result<Vec<Match>> {
+    let mut out = Vec::new();
+    let mut counters = Counters::new();
+    for matched in current {
+        match combinator {
+            Combinator::Child => {
+                for (handle, node) in provider.children(&matched.handle)? {
+                    if step.matches(&node) && nth_ok(step, &mut counters, &matched.handle) {
+                        let mut path = matched.path.clone();
+                        path.push(PathStep::of(&node));
+                        out.push(Match { handle, node, path });
+                    }
+                }
+            }
+            Combinator::Descendant => {
+                let mut path = matched.path.clone();
+                walk(
+                    provider,
+                    &matched.handle,
+                    &mut path,
+                    step,
+                    &mut counters,
+                    &mut out,
+                )?;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Exactly one match, or `not_found` / `ambiguous` with every candidate (§3).
+pub fn find_one(provider: &dyn Provider, selector: &Selector) -> Result<Match> {
+    let matches = find(provider, selector)?;
+    match matches.len() {
+        0 => Err(
+            Error::not_found(format!("nothing matches {:?}", selector.input))
+                .with_fix("look at what is there: `hangui tree --all` or `hangui find '*'`"),
+        ),
+        1 => Ok(matches
+            .into_iter()
+            .next()
+            .expect("matches.len() == 1 was just checked")),
+        count => Err(Error::ambiguous(
+            format!("{count} nodes match {:?}", selector.input),
+            matches.iter().map(Match::path_string).collect(),
+        )),
+    }
+}
