@@ -140,10 +140,77 @@ fn acting_on_a_disabled_node_exits_nine() {
 fn dry_run_resolves_without_acting() {
     let output = with_sample(&["do", "invoke", r#"button[name="Scan"]"#, "--dry-run"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    // Batch 04: the element that was found and the call it would get.
+    assert!(text.starts_with("button \"Scan\""), "{text}");
+    assert!(text.contains("path        "), "{text}");
+    assert!(text.contains("would call  invoke"), "{text}");
+    // Nothing was performed: the fixture journal stays empty.
+    assert!(!text.contains("ok  invoke"), "{text}");
+}
+
+#[test]
+fn wait_answers_as_soon_as_the_selector_matches() {
+    let output = with_sample(&["wait", r#"button[name="Scan"]"#, "--timeout", "1000"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(
-        stdout(&output).starts_with("would `invoke`"),
+        stdout(&output).contains("button \"Scan\""),
         "{}",
         stdout(&output)
+    );
+}
+
+#[test]
+fn wait_for_a_state_the_node_already_has() {
+    let output = with_sample(&[
+        "wait",
+        r#"tab[name="General"]"#,
+        "--state",
+        "selected",
+        "--timeout",
+        "1000",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).contains("selected"), "{}", stdout(&output));
+}
+
+#[test]
+fn wait_gone_answers_for_something_that_is_not_there() {
+    let output = with_sample(&[
+        "wait",
+        r#"button[name="Nope"]"#,
+        "--gone",
+        "--timeout",
+        "1000",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output).trim(), "gone");
+}
+
+/// §6: `timeout` exits 7 and carries the last reason as `cause`.
+#[test]
+fn wait_reports_a_timeout_with_its_cause() {
+    let output = with_sample(&["wait", r#"button[name="Nope"]"#, "--timeout", "300"]);
+    assert_eq!(output.status.code(), Some(7), "{}", stderr(&output));
+    assert!(stderr(&output).contains("cause:"), "{}", stderr(&output));
+    assert!(stderr(&output).contains("not_found"), "{}", stderr(&output));
+}
+
+#[test]
+fn wait_for_a_state_that_never_arrives_times_out() {
+    let output = with_sample(&[
+        "wait",
+        r#"button[name="Scan"]"#,
+        "--state",
+        "checked",
+        "--timeout",
+        "300",
+    ]);
+    assert_eq!(output.status.code(), Some(7), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("is not `checked`"),
+        "{}",
+        stderr(&output)
     );
 }
 

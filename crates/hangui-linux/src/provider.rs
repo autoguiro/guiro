@@ -11,6 +11,7 @@ use hangui_core::{
 };
 use tokio::task::JoinSet;
 
+use crate::act;
 use crate::bus::{Bus, zbus_error};
 use crate::node::{self, AppInfo, Obj};
 
@@ -245,12 +246,18 @@ impl Provider for AtSpiProvider {
         })
     }
 
-    fn perform(&self, _handle: &Handle, action: &Action) -> Result<ActionOutcome> {
-        action.validate()?;
-        Err(Error::unsupported(format!(
-            "`{}` on Linux arrives with batch 04",
-            action.kind
-        )))
+    fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        let obj = node::obj_of(handle)?;
+        let bus = self.bus.clone();
+        self.bus
+            .block_on(async move { act::perform(&bus, &obj, action).await })
+    }
+
+    fn plan(&self, handle: &Handle, action: &Action) -> Result<String> {
+        let obj = node::obj_of(handle)?;
+        let bus = self.bus.clone();
+        self.bus
+            .block_on(async move { act::plan(&bus, &obj, action).await })
     }
 
     fn subscribe(&self, kinds: &[EventKind]) -> Result<()> {

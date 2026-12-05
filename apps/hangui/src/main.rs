@@ -1,7 +1,7 @@
 mod cli;
 
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clap::Parser;
 use serde::Serialize;
@@ -9,9 +9,9 @@ use serde_json::json;
 
 use cli::{A11yCommand, Cli, Command, Format};
 use hangui_core::{
-    Action, ActionKind, Check, CheckStatus, Error, EventKind, FixtureProvider, Handle, Node,
-    PROTOCOL, Provider, Result, Selector, TreeOptions, error_text, find, find_one, json as to_json,
-    node_details, node_line, read_tree, selector_for, tree_text,
+    Action, ActionKind, Check, CheckStatus, Error, ErrorCode, EventKind, FixtureProvider, Handle,
+    Node, PROTOCOL, Provider, Result, Selector, State, TreeOptions, error_text, find, find_one,
+    json as to_json, node_details, node_line, read_tree, selector_for, tree_text,
 };
 
 fn main() -> ExitCode {
@@ -117,6 +117,12 @@ fn run(cli: &Cli) -> Result<()> {
             *no_fallback,
             *dry_run,
         ),
+        Command::Wait {
+            selector,
+            gone,
+            state,
+            timeout,
+        } => wait_cmd(provider, selector, *gone, state.as_deref(), *timeout),
         Command::Version { format } => version(*format),
         // Answered before a provider is opened: they work without a tree.
         Command::Doctor { .. } | Command::A11y { .. } => Ok(()),
@@ -461,16 +467,23 @@ fn perform(
 
     let parsed = Selector::parse(selector)?;
     let matched = find_one(provider, &parsed)?;
-    if dry_run {
-        println!("would `{kind}` {}", matched.path_string());
-        return Ok(());
-    }
-
     let request = Action {
         value: value.map(str::to_owned),
         no_fallback,
         ..Action::new(kind)
     };
+    if dry_run {
+        // Batch 04 task 3: the element that was found and the call it will get.
+        let node = provider.node(&matched.handle)?;
+        println!("{}", node_line(&node, 0));
+        println!("  path        {}", matched.path_string());
+        println!(
+            "  would call  {}",
+            provider.plan(&matched.handle, &request)?
+        );
+        return Ok(());
+    }
+
     let outcome = provider.perform(&matched.handle, &request)?;
     println!(
         "ok  {} via {}  ->  {}",
@@ -479,6 +492,82 @@ fn perform(
         node_line(&outcome.target, 0)
     );
     Ok(())
+}
+
+/// §5 `wait <selector> [--gone] [--state S] [--timeout MS]`. Events make it
+/// answer as soon as the tree changes; polling every 250 ms is the safety net
+/// for toolkits that do not report everything (batch 04 task 4).
+fn wait_cmd(
+    provider: &dyn Provider,
+    selector: &str,
+    gone: bool,
+    state: Option<&str>,
+    timeout_ms: u64,
+) -> Result<()> {
+    let parsed = Selector::parse(selector)?;
+    let wanted = match state {
+        Some(text) => Some(
+            text.parse::<State>()
+                .map_err(|err| Error::usage(format!("unknown state {text:?}: {err}")))?,
+        ),
+        None => None,
+    };
+    // A provider without events still works: the poll below carries it.
+    let _ = provider.subscribe(&[
+        EventKind::Focus,
+        EventKind::Name,
+        EventKind::State,
+        EventKind::Children,
+    ]);
+
+    let poll = Duration::from_millis(250);
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    loop {
+        // §6: a `timeout` carries the last reason it did not succeed as `cause`.
+        let cause = match wait_once(provider, &parsed, gone, wanted) {
+            Ok(line) => {
+                println!("{line}");
+                return Ok(());
+            }
+            Err(err) => err,
+        };
+        if Instant::now() >= deadline {
+            return Err(Error::new(
+                ErrorCode::Timeout,
+                format!("`{selector}` was not reached in {timeout_ms} ms"),
+            )
+            .with_cause(cause));
+        }
+        let slice = deadline.saturating_duration_since(Instant::now()).min(poll);
+        let _ = provider.next_event(slice);
+    }
+}
+
+fn wait_once(
+    provider: &dyn Provider,
+    selector: &Selector,
+    gone: bool,
+    wanted: Option<State>,
+) -> Result<String> {
+    if gone {
+        let count = find(provider, selector)?.len();
+        return if count == 0 {
+            Ok("gone".to_owned())
+        } else {
+            Err(Error::not_found(format!("{count} node(s) still match")))
+        };
+    }
+    let matched = find_one(provider, selector)?;
+    let node = provider.node(&matched.handle)?;
+    if let Some(state) = wanted
+        && !node.has_state(state)
+    {
+        return Err(Error::not_found(format!(
+            "{} is not `{state}`",
+            hangui_core::label(node.role, node.name.as_deref())
+        )));
+    }
+    Ok(node_line(&node, 0))
 }
 
 /// §5 `hangui version --format json`. A struct, not `json!`, so the keys come

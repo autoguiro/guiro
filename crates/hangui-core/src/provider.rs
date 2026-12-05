@@ -125,6 +125,12 @@ pub trait Provider: Send + Sync {
 
     fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome>;
 
+    /// What [`Provider::perform`] would do, for `--dry-run` (§5). The default
+    /// names the action; a platform provider names the call it will make.
+    fn plan(&self, _handle: &Handle, action: &Action) -> Result<String> {
+        Ok(action.kind.to_string())
+    }
+
     /// Starts delivering `kinds`; calling it again with more kinds adds them.
     fn subscribe(&self, kinds: &[EventKind]) -> Result<()>;
 
