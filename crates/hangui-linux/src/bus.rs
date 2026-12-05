@@ -41,6 +41,7 @@ pub(crate) struct Bus {
     connection: AccessibilityConnection,
     session: Session,
     x11_pids: OnceLock<Option<HashSet<u32>>>,
+    pub(crate) events: crate::events::Events,
 }
 
 impl Bus {
@@ -60,6 +61,7 @@ impl Bus {
             connection,
             session: Session::detect(),
             x11_pids: OnceLock::new(),
+            events: crate::events::Events::new(),
         }))
     }
 

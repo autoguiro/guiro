@@ -455,6 +455,7 @@ name = "hangui-linux"
 version = "0.1.0"
 dependencies = [
  "atspi",
+ "futures-lite",
  "hangui-core",
  "serde_json",
  "tokio",

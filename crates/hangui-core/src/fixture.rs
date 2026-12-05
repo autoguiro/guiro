@@ -1,12 +1,13 @@
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::Deserialize;
 
 use crate::action::{Action, ActionKind, ActionOutcome, Via};
 use crate::error::{Error, Result};
 use crate::node::{Node, State};
-use crate::provider::{Check, CheckStatus, Handle, Provider};
+use crate::provider::{Check, CheckStatus, Event, EventKind, Handle, Provider};
 use crate::render::label;
 
 /// One action the fixture actually performed, in order.
@@ -268,6 +269,29 @@ impl Provider for FixtureProvider {
     fn focused(&self) -> Result<Option<(Handle, Node)>> {
         let fixture = self.lock();
         Ok(find_state(&fixture.apps, State::Focused))
+    }
+
+    /// The key already encodes the path (`f0/1/2`), so the parent is a prefix.
+    /// An application has no parent handle: its parent is the desktop (§8).
+    fn parent(&self, handle: &Handle) -> Result<Option<Handle>> {
+        Ok(handle
+            .key()
+            .rsplit_once('/')
+            .map(|(parent, _)| Handle::opaque(parent.to_owned())))
+    }
+
+    fn subscribe(&self, _kinds: &[EventKind]) -> Result<()> {
+        Ok(())
+    }
+
+    /// A recorded tree does not change, so there is never an event to report.
+    fn next_event(&self, _timeout: Duration) -> Result<Option<Event>> {
+        Ok(None)
+    }
+
+    fn pointer(&self) -> Result<(i32, i32)> {
+        Err(Error::unsupported("the fixture provider has no pointer")
+            .with_fix("address elements with a selector or use `inspect --focused`"))
     }
 
     fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {

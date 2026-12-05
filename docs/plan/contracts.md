@@ -203,8 +203,21 @@ pub trait Provider: Send + Sync {
     fn node(&self, handle: &Handle) -> Result<Node>;        // перечитать
     fn at_point(&self, x: i32, y: i32) -> Result<Option<(Handle, Node)>>;
     fn focused(&self) -> Result<Option<(Handle, Node)>>;
+    fn parent(&self, handle: &Handle) -> Result<Option<Handle>>;   // None у приложения
     fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome>;
+    fn subscribe(&self, kinds: &[EventKind]) -> Result<()>;        // добавить виды
+    fn next_event(&self, timeout: Duration) -> Result<Option<Event>>;  // None = срок вышел
+    fn pointer(&self) -> Result<(i32, i32)>;                  // те же координаты, что at_point
     fn doctor(&self) -> Vec<Check>;
+}
+
+pub enum EventKind { Focus, Name, State, Children }
+
+pub struct Event {
+    pub kind: EventKind,
+    pub detail: Option<String>,   // что сказал источник: имя состояния, свойство
+    pub handle: Handle,
+    pub node: Node,               // перечитана после изменения
 }
 
 pub struct Handle { /* ключ + непрозрачный платформенный объект */ }
@@ -238,8 +251,16 @@ node, &TreeOptions { depth, all, source })` по одному вызову `chil
 эталонная реализация поверх JSON-дерева: на ней тестируются ядро и CLI до
 появления платформенных крейтов.
 
-События (`watch`) добавляет пачка 03 отдельным методом. Несколько провайдеров
-(a11y, зонд, CDP, vision) объединяет `hangui-core` (пачка 05 вводит слияние).
+События (`watch`) — пачка 03: `subscribe` регистрирует виды в источнике,
+`next_event` ждёт одно событие не дольше `timeout` и перечитывает узел, поэтому
+`Event.node` показывает состояние **после** изменения. `pointer` и `at_point`
+работают в одних координатах (§1): там, где экранных координат нет (Wayland),
+оба отвечают `unsupported`. `parent` нужен генератору селекторов —
+`hangui_core::selector_for(provider, handle, node) -> Result<String>`: самый
+короткий уникальный из `application[…] >> *[id=…]`, `application[…] >>
+role[name=…]` и пути `application[…] > *:nth(N) > …`; селектор ограничен
+приложением, как в §11.3. Несколько провайдеров (a11y, зонд, CDP, vision)
+объединяет `hangui-core` (пачка 05 вводит слияние).
 
 ## 9. Протокол зондов (`probes/*` ↔ `hangui-probe`)
 
