@@ -9,7 +9,7 @@
 | 01 | Скелет workspace, модель, селекторы, CLI      | ✅     |
 | 02 | Linux: чтение дерева AT-SPI                   | ✅     |
 | 03 | Linux: поиск, hit-test, фокус                 | ✅     |
-| 04 | Linux: семантические действия                 | 🟡     |
+| 04 | Linux: семантические действия                 | ✅     |
 | 05 | Зонд Qt: из PoC в продукт, kesl-gui           | ⬜     |
 | 06 | Linux: ввод и захват                          | ⬜     |
 | 07 | Визуальный слой                               | ⬜     |
@@ -148,3 +148,24 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   нет `_NET_ACTIVE_WINDOW`.
 - D18: добавлен `futures-lite` (только `StreamExt`), release-бинарь Linux 2 751 456 Б → **3 025 248 Б**
   (2.9 МБ из 10). `ldd` не изменился: libc, libm, libgcc_s, ld-linux.
+
+**04 (2026-12-05)** — семантические действия §4 и `hangui wait`. Стенд тот же: WSL Debian 13/WSLg.
+- `crates/hangui-linux/src/act.rs`: invoke/toggle/expand/collapse — `Action.DoAction` по имени (порядок
+  `click`→`press`→`activate`→`jump` в `map::INVOKE_NAMES`; для expand/collapse впереди `expand`/`collapse`,
+  потом `activate`); focus — `Component.GrabFocus` (отказ → `unsupported`, не «ok»); set_value —
+  `EditableText.SetTextContents`, иначе `Value.SetCurrentValue`; select — `Selection.SelectChild` у
+  родителя по `GetIndexInParent`; scroll_into_view — `Component.ScrollTo`. `via` всегда `semantic`.
+- Узел перечитывается до действия (нет `enabled` → `disabled`, exit 9) и после; `verify()` даёт ошибку,
+  если `checked`/`expanded`/`value` не изменились как должны. `scroll_into_view` на уже видимом узле —
+  успех (тулкит отвечает false, когда скроллить нечего); expand/collapse идемпотентны: GTK-экспандер
+  даёт только `Activate` и уже развёрнутый элемент свернёт обратно.
+- `do --dry-run` печатает узел, путь и выбранный вызов; **contracts.md §8** — добавлен `Provider::plan`.
+- `wait <selector> [--gone] [--state S] [--timeout MS]` (5000 мс по умолчанию): события пачки 03 +
+  опрос раз в 250 мс страховкой; по истечении — exit 7 с `cause` (§6).
+- `scripts/e2e-a11y.sh`: **3 прогона подряд PASS** в WSL на `tests/apps/gtk3-sample.py` (переопределены
+  `HANGUI_E2E_APP`/`HANGUI_E2E_DISPLAY`); по умолчанию сценарий написан под gnome-calculator и
+  «Параметры» на VM. Проверено на реальных элементах: invoke (7/+/5/= → 12), set_value (`2*21` → 42),
+  focus (GTK3 `GrabFocus` работает), toggle (check_box), select (tab «Lists» → `selected`),
+  expand/collapse («Advanced»), scroll_into_view (строка списка), disabled → exit 9, `wait`/`--gone`/
+  `--state`. Шаг «Параметры» в WSL пропущен (нет gnome-control-center) — **повторить на VM**.
+- D18: новых зависимостей нет; release-бинарь Linux 3 025 248 Б → **3 136 992 Б** (3.0 МБ из 10).

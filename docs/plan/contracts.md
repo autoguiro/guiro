@@ -205,6 +205,7 @@ pub trait Provider: Send + Sync {
     fn focused(&self) -> Result<Option<(Handle, Node)>>;
     fn parent(&self, handle: &Handle) -> Result<Option<Handle>>;   // None у приложения
     fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome>;
+    fn plan(&self, handle: &Handle, action: &Action) -> Result<String>;   // для --dry-run
     fn subscribe(&self, kinds: &[EventKind]) -> Result<()>;        // добавить виды
     fn next_event(&self, timeout: Duration) -> Result<Option<Event>>;  // None = срок вышел
     fn pointer(&self) -> Result<(i32, i32)>;                  // те же координаты, что at_point
@@ -253,7 +254,9 @@ node, &TreeOptions { depth, all, source })` по одному вызову `chil
 
 События (`watch`) — пачка 03: `subscribe` регистрирует виды в источнике,
 `next_event` ждёт одно событие не дольше `timeout` и перечитывает узел, поэтому
-`Event.node` показывает состояние **после** изменения. `pointer` и `at_point`
+`Event.node` показывает состояние **после** изменения. `plan` (пачка 04)
+возвращает текст вызова, который сделает `perform`, — его печатает
+`do --dry-run`; по умолчанию это имя действия. `pointer` и `at_point`
 работают в одних координатах (§1): там, где экранных координат нет (Wayland),
 оба отвечают `unsupported`. `parent` нужен генератору селекторов —
 `hangui_core::selector_for(provider, handle, node) -> Result<String>`: самый
