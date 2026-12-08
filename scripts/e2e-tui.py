@@ -184,18 +184,24 @@ try:
     # Moving the pointer moves the selection; `c` again stops following.
     x2, y2 = centre(f'{APP} >> button[name="Reports"]')
     sh("xdotool", "mousemove", str(x2), str(y2))
-    tui.pump(1.5)
-    check("the selection follows the pointer", 'button "Reports"' in tui.status(), tui.status())
+    status = tui.wait_status('button "Reports"')
+    hit = sh(H, "inspect", "--at", f"{x2},{y2}", check=False).stdout.split("\n")[0]
+    check("the selection follows the pointer", 'button "Reports"' in status,
+          f"{status} | inspect --at {x2},{y2}: {hit}")
     tui.send("c", 0.5)
     sh("xdotool", "mousemove", str(x), str(y))
     tui.pump(1.0)
     check("c again stops following", "following nothing" in tui.status(), tui.status())
 
     # Task 2: follow the focus.
+    # GTK reports `focused` only inside the active window: activate it first.
+    sh("xdotool", "search", "--pid", str(app.pid), "windowactivate", check=False)
     tui.send("f", 0.5)
     sh(H, "do", "focus", f"{APP} >> check_box")
     status = tui.wait_status('focus: check_box "Full scan"')
-    check("focus mode selects the focused element", 'focus: check_box "Full scan"' in status, status)
+    focused = sh(H, "inspect", "--focused", check=False)
+    check("focus mode selects the focused element", 'focus: check_box "Full scan"' in status,
+          f"{status} | inspect --focused: {focused.stdout.split(chr(10))[0]}{focused.stderr.strip()}")
     tui.send("f", 0.3)
 
     # Task 3: search and refresh.
