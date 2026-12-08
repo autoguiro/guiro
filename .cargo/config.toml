@@ -1,0 +1,7 @@
+# D18: the Windows binary links the C runtime statically, so it needs no
+# VC++ Redistributable, only DLLs that ship with Windows.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
