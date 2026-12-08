@@ -252,18 +252,18 @@ fn every_exit_code_of_section_six_is_reachable() {
             stderr(&output)
         );
     }
-    // Without `--fixture` the OS provider answers. On Linux that is AT-SPI
-    // (batch 02): the exit code depends on the session the test runs in, but
-    // it is always a §6 code. Elsewhere there is no provider yet (batch 11/13).
-    let output = hangui(&["tree"]);
-    #[cfg(target_os = "linux")]
+    // Without `--fixture` the OS provider answers: AT-SPI on Linux (batch 02),
+    // UIA on Windows (batch 11). The exit code depends on the session the test
+    // runs in, but it is always a §6 code. macOS has no provider yet (batch 13).
+    let output = hangui(&["tree", "--depth", "1"]);
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     assert!(
         matches!(output.status.code(), Some(0 | 3 | 6)),
         "tree without a fixture: {:?} {}",
         output.status.code(),
         stderr(&output)
     );
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
         assert_eq!(output.status.code(), Some(5));
         assert!(stderr(&output).contains("--fixture"), "{}", stderr(&output));

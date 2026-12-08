@@ -2,8 +2,12 @@
 //! and the two errors a caller must be able to tell apart (§3, §6).
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use hangui_core::{ErrorCode, FixtureProvider, Provider, Role, Selector, find, find_in, find_one};
+use hangui_core::{
+    Action, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, FixtureProvider, Handle,
+    Node, Provider, Role, Selector, Source, find, find_in, find_one,
+};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -270,4 +274,78 @@ fn find_in_walks_only_the_applications_in_scope() {
     // A head that names applications is not scoped: it reads no deeper anyway.
     let app = Selector::parse(r#"application[name="sample-app"]"#).unwrap();
     assert_eq!(find_in(&provider, &app, &|_| false).unwrap().len(), 1);
+}
+
+/// The sample application plus one the OS refuses to read (UIPI on Windows).
+struct WithElevated(FixtureProvider);
+
+impl WithElevated {
+    fn elevated() -> (Handle, Node) {
+        let mut node = Node::new(Role::Application, Source::A11y);
+        node.name = Some("Taskmgr".to_owned());
+        node.pid = Some(7);
+        node.child_count = 1;
+        (Handle::opaque("app:7"), node)
+    }
+}
+
+impl Provider for WithElevated {
+    fn apps(&self) -> hangui_core::Result<Vec<(Handle, Node)>> {
+        let mut apps = vec![Self::elevated()];
+        apps.extend(self.0.apps()?);
+        Ok(apps)
+    }
+    fn children(&self, of: &Handle) -> hangui_core::Result<Vec<(Handle, Node)>> {
+        if of.key() == "app:7" {
+            return Err(Error::new(
+                ErrorCode::PermissionDenied,
+                "Taskmgr runs elevated",
+            ));
+        }
+        self.0.children(of)
+    }
+    fn node(&self, handle: &Handle) -> hangui_core::Result<Node> {
+        self.0.node(handle)
+    }
+    fn at_point(&self, x: i32, y: i32) -> hangui_core::Result<Option<(Handle, Node)>> {
+        self.0.at_point(x, y)
+    }
+    fn focused(&self) -> hangui_core::Result<Option<(Handle, Node)>> {
+        self.0.focused()
+    }
+    fn parent(&self, handle: &Handle) -> hangui_core::Result<Option<Handle>> {
+        self.0.parent(handle)
+    }
+    fn perform(&self, handle: &Handle, action: &Action) -> hangui_core::Result<ActionOutcome> {
+        self.0.perform(handle, action)
+    }
+    fn subscribe(&self, kinds: &[EventKind]) -> hangui_core::Result<()> {
+        self.0.subscribe(kinds)
+    }
+    fn next_event(&self, timeout: Duration) -> hangui_core::Result<Option<Event>> {
+        self.0.next_event(timeout)
+    }
+    fn pointer(&self) -> hangui_core::Result<(i32, i32)> {
+        self.0.pointer()
+    }
+    fn doctor(&self) -> Vec<Check> {
+        self.0.doctor()
+    }
+}
+
+#[test]
+fn an_application_that_refuses_to_be_read_does_not_hide_the_others() {
+    let provider = WithElevated(sample());
+    // Found elsewhere: the refusal is not an error.
+    assert_eq!(
+        names(&provider, r#"button[name="Scan"]"#),
+        [Some("Scan".to_owned())]
+    );
+    // Found nowhere: an empty answer, so `wait` keeps waiting.
+    let nothing = Selector::parse(r#"button[name="Nope"]"#).unwrap();
+    assert!(find(&provider, &nothing).unwrap().is_empty());
+    // Addressed directly: the refusal is the answer.
+    let direct = Selector::parse(r#"application[name="Taskmgr"] >> button"#).unwrap();
+    let err = find(&provider, &direct).unwrap_err();
+    assert_eq!(err.code, ErrorCode::PermissionDenied);
 }

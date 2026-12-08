@@ -1,0 +1,16 @@
+[package]
+name = "hangui-windows"
+description = "Windows provider for hangui: UI Automation tree, hit-test, focus and events"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hangui-core = { workspace = true }
+
+# D4: `windows` 0.62 directly; the UIA client lives on a dedicated MTA thread.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { workspace = true }
+windows-core = { workspace = true }
