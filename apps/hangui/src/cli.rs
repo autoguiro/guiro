@@ -177,6 +177,9 @@ pub enum Command {
         timeout: u64,
     },
 
+    /// Browse the tree interactively: properties, selector, actions (§5)
+    Tui,
+
     /// Print name, version, protocol, os and arch
     Version {
         #[arg(long, value_enum, default_value = "text")]
@@ -202,7 +205,8 @@ impl Command {
             | Command::Click { .. }
             | Command::Type { .. }
             | Command::Key { .. }
-            | Command::Screenshot { .. } => Format::Text,
+            | Command::Screenshot { .. }
+            | Command::Tui => Format::Text,
         }
     }
 

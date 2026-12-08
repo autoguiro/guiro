@@ -444,3 +444,17 @@ fn a_fixture_has_no_screen_to_send_input_to_or_capture() {
     }
     assert!(!Path::new("never-written.png").exists());
 }
+
+#[test]
+fn tui_without_a_terminal_is_a_usage_error() {
+    // `output()` pipes stdout: a script gets exit 2 and a pointer to the
+    // commands made for it, never a screen of escape sequences.
+    let output = with_sample(&["tui"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stdout(&output).is_empty());
+    assert!(
+        stderr(&output).contains("needs a terminal"),
+        "{}",
+        stderr(&output)
+    );
+}
