@@ -22,8 +22,8 @@ use state::{Effect, Inspector, Key, Mode, Prompt};
 /// `watch --hover` polls at the same rate (batch 03).
 const TICK: Duration = Duration::from_millis(200);
 
-/// Width of the name column of the properties panel.
-const NAME_WIDTH: usize = 13;
+/// Width of the name column of the properties panel: `window_bounds` and a space.
+const NAME_WIDTH: usize = 14;
 
 pub fn run(provider: &dyn Provider) -> Result<()> {
     if !std::io::stdout().is_terminal() || !std::io::stdin().is_terminal() {
@@ -306,7 +306,7 @@ mod tests {
             text.contains(r#"check_box "Enable proxy" #proxyCheck"#),
             "{text}"
         );
-        assert!(text.contains("native_id    proxyCheck"), "{text}");
+        assert!(text.contains("native_id     proxyCheck"), "{text}");
         assert!(
             text.contains(r#"application[name="sample-app"] >> *[id="proxyCheck"]"#),
             "{text}"
@@ -324,7 +324,9 @@ mod tests {
         assert!(text.contains("Perform `toggle` on"), "{text}");
 
         inspector.handle_key(&provider, Key::Esc);
-        inspector.handle_key(&provider, Key::Char('/'));
+        for key in "/check_box".chars() {
+            inspector.handle_key(&provider, Key::Char(key));
+        }
         let text = screen(&mut inspector, 200, 30);
         assert!(text.contains("/check_box"), "{text}");
 

@@ -236,6 +236,12 @@ impl Provider for AtSpiProvider {
     /// which is not part of any tree: `None` (§8).
     fn parent(&self, handle: &Handle) -> Result<Option<Handle>> {
         let obj = node::obj_of(handle)?;
+        // An application's own object has the same path as the registry's
+        // desktop (on its own bus name), so the parent's path cannot tell
+        // them apart: a window's parent at `…/root` is its application.
+        if obj.object.path_as_str() == node::DESKTOP_ROOT {
+            return Ok(None);
+        }
         let bus = self.bus.clone();
         self.bus.block_on(async move {
             let conn = bus.connection().connection();
@@ -248,7 +254,7 @@ impl Provider for AtSpiProvider {
                 .parent()
                 .await
                 .map_err(|err| zbus_error("the parent of the element", err))?;
-            if parent.is_null() || parent.path_as_str() == node::DESKTOP_ROOT {
+            if parent.is_null() {
                 return Ok(None);
             }
             let app = match &obj.app {
