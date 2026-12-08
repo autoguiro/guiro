@@ -284,14 +284,13 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - contracts §7 (формат снимка, `doctor app?`, `Host`), §8 (`wait_for`). D18: Linux 4 173 232 → **5 639 376 Б**,
   Windows 1 198 080 → **3 251 712 Б** (rmcp тянет tokio-util, schemars, jiff, sha2, uuid). Тесты: Windows 129, WSL 162.
 
-**09 (2026-12-08)** — `hangui tui` (ratatui 0.30, crossterm через `ratatui::crossterm`). Стенд: Windows + WSL Debian 13/WSLg.
-- `apps/hangui/src/tui/`: `state.rs` — дерево плоским списком с ленивым раскрытием (Enter/→/←), свойства §1 + селектор
-  (`selector_for`, считается, когда клавиш нет), режимы `f` фокус / `c` курсор (опрос 200 мс, без поддержки — выкл. с
-  причиной), `/` поиск §3 + `n`/`N`, `r` поддерево / `R` всё (открытое сохраняется), `.` скрытые, `y` OSC 52, `a` меню
-  §4 → (значение для `set_value`) → подтверждение с `plan` → `perform`; `mod.rs` — только отрисовка и клавиши.
-- Тесты на `FixtureProvider` (sample-app, kesl-gui-probe) + отрисовка на `TestBackend`; `tui` без терминала — exit 2.
-- WSL: `scripts/e2e-tui.py` (pty + разбор экрана, ловит OSC 52) на gtk3-sample/X11 — 13 проверок, **3 PASS подряд**:
-  курсор выбирает `button "Scan"`, скопированный селектор → `find` ровно одна, фокус, поиск, действие, выход.
-- Найдено и исправлено (правка 02): `hangui-linux` `parent` окна давал `None` — путь корня приложения совпадает с
-  `…/accessible/root` рабочего стола; теперь `None` только у самого приложения (§8). contracts.md не менялся.
-- Приёмка на kesl-gui — «Долг приёмки на VM». D18: Linux 4 173 232 → 4 329 408 Б, Windows 1 336 832 → 1 610 240 Б.
+**09 (2026-12-08)** — `hangui tui` (ratatui 0.30 + `ratatui::crossterm`), `apps/hangui/src/tui/`. Стенд: Windows + WSL/WSLg.
+- `state.rs` (без терминала): ленивое дерево (Enter/→/←), свойства §1 + `selector_for`, `f` фокус / `c` курсор (опрос 200 мс),
+  `/` поиск §3 + `n`/`N`, `r`/`R` обновление с сохранением открытого, `.` скрытые, `y` OSC 52, `a` меню §4 → подтверждение
+  с `plan` → `perform`. `mod.rs` — отрисовка; тесты на sample-app/kesl-gui-probe + `TestBackend`; без терминала — exit 2.
+- `scripts/e2e-tui.py` (pty, ловит OSC 52) на gtk3-sample/X11, 13 проверок (курсор → `button "Scan"`, скопированное → `find`
+  ровно одна, фокус, поиск, действие): до слияния с 08 — 3 PASS подряд; на слитом 10/15 — 3× GTK не отдал фокус (и
+  `inspect --focused` пуст), 2× hit-test в TUI дал `tab_list` вместо `Reports` (CLI в той же точке 24/24) — разобрать на VM.
+- Исправлено (правка 02): `hangui-linux` `parent` окна давал `None` (корень приложения и рабочий стол — оба `…/root`);
+  теперь `None` только у приложения (§8). contracts.md не менялся. Приёмка kesl-gui — «Долг приёмки на VM».
+- D18: 09 даёт Linux +156 176, Windows +273 408 Б; со 08 — **5 890 080** / **3 518 464 Б**. Тесты: Windows 150, WSL 183.
