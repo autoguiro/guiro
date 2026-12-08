@@ -85,7 +85,6 @@ pub enum Prompt {
 /// The last search, so that `n`/`N` walk its matches.
 #[derive(Debug, Clone)]
 struct Search {
-    text: String,
     matches: Vec<(Handle, Node)>,
     index: usize,
 }
@@ -196,14 +195,8 @@ impl Inspector {
             Key::Left | Key::Char('h') => self.collapse_or_parent(),
             Key::Char('f') => self.toggle_mode(Mode::Focus),
             Key::Char('c') => self.toggle_mode(Mode::Cursor),
-            Key::Char('/') => {
-                let text = self
-                    .search
-                    .as_ref()
-                    .map(|search| search.text.clone())
-                    .unwrap_or_default();
-                self.prompt = Prompt::Search(text);
-            }
+            // An empty line, as in `less` and vim: `n` repeats the last one.
+            Key::Char('/') => self.prompt = Prompt::Search(String::new()),
             Key::Char('n') => self.next_match(provider, 1),
             Key::Char('N') => self.next_match(provider, -1),
             Key::Char('r') => self.refresh(provider),
@@ -425,6 +418,12 @@ impl Inspector {
         self.rows.iter().position(|row| &row.handle == handle)
     }
 
+    fn is_root(&self, handle: &Handle) -> bool {
+        self.rows
+            .iter()
+            .any(|row| row.depth == 0 && &row.handle == handle)
+    }
+
     /// Opens every ancestor of `handle` and selects it: how focus, cursor and
     /// search land in a tree that is loaded only as far as it was opened.
     pub fn reveal(&mut self, provider: &dyn Provider, handle: &Handle) -> Result<()> {
@@ -441,12 +440,21 @@ impl Inspector {
         chain.reverse();
         // An application that started after the tree was read is not a row
         // yet: read the applications once more.
-        if let Some(app) = chain.first().or(Some(handle))
-            && self.position(app).is_none()
-        {
+        let top = chain.first().unwrap_or(handle);
+        if self.position(top).is_none() {
             let keep = self.status.clone();
             self.reload(provider);
             self.status = keep;
+        }
+        let top = chain.first().unwrap_or(handle);
+        if !self.is_root(top) {
+            return Err(Error::not_found(format!(
+                "{} is not under any application of the list: its chain of parents \
+                 ends at {}",
+                handle.key(),
+                top.key()
+            ))
+            .with_fix("`R` reads the applications again"));
         }
         for ancestor in &chain {
             let index = self
@@ -612,7 +620,6 @@ impl Inspector {
             }
             Ok(found) => {
                 self.search = Some(Search {
-                    text: text.to_owned(),
                     matches: found
                         .into_iter()
                         .map(|matched| (matched.handle, matched.node))
@@ -895,6 +902,9 @@ mod tests {
     struct Pointer {
         inner: FixtureProvider,
         under: Mutex<Option<Handle>>,
+        /// A provider that loses the application above a window (the AT-SPI
+        /// bug batch 09 found: the window's parent read as the desktop).
+        orphan_windows: bool,
     }
 
     impl Provider for Pointer {
@@ -918,6 +928,9 @@ mod tests {
             self.inner.focused()
         }
         fn parent(&self, handle: &Handle) -> Result<Option<Handle>> {
+            if self.orphan_windows && handle.key().matches('/').count() == 1 {
+                return Ok(None);
+            }
             self.inner.parent(handle)
         }
         fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
@@ -1115,12 +1128,9 @@ mod tests {
             Some("About")
         );
 
-        // `/` again starts from the last search; a bad selector is a status line.
+        // `/` again starts empty; a bad selector is a status line.
         keys(&mut inspector, &provider, &[Key::Char('/')]);
-        assert_eq!(
-            inspector.prompt,
-            Prompt::Search("tab_list > tab".to_owned())
-        );
+        assert_eq!(inspector.prompt, Prompt::Search(String::new()));
         keys(&mut inspector, &provider, &[Key::Esc]);
         inspector.search(&provider, "button[name=Scan]");
         assert!(inspector.status.contains("usage"), "{}", inspector.status);
@@ -1154,6 +1164,7 @@ mod tests {
         let provider = Pointer {
             inner,
             under: Mutex::new(Some(scan.clone())),
+            orphan_windows: false,
         };
         let mut inspector = Inspector::new(&provider).unwrap();
         keys(&mut inspector, &provider, &[Key::Char('c')]);
@@ -1169,6 +1180,25 @@ mod tests {
         // `f` swaps the mode, it does not add one.
         keys(&mut inspector, &provider, &[Key::Char('f')]);
         assert_eq!(inspector.mode, Mode::Focus);
+    }
+
+    #[test]
+    fn a_chain_of_parents_that_misses_the_application_is_said_so() {
+        let inner = fixture("sample-app.json");
+        let scan = handle_of(&inner, r#"button[name="Scan"]"#);
+        let provider = Pointer {
+            inner,
+            under: Mutex::new(None),
+            orphan_windows: true,
+        };
+        let mut inspector = Inspector::new(&provider).unwrap();
+        let err = inspector.reveal(&provider, &scan).unwrap_err();
+        assert!(
+            err.message.contains("not under any application"),
+            "{}",
+            err.message
+        );
+        assert_eq!(inspector.rows().len(), 1, "nothing was opened");
     }
 
     #[test]
