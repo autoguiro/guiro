@@ -1,6 +1,11 @@
 # Пачка 06 — Linux: ввод и захват X11/Wayland
 
-Зависит от: 04 | Стенд: Ubuntu VM (GNOME/Wayland; X11-сеанс — если доступен на входе, иначе другая VM в 10)
+Зависит от: 04 (готова) | Стенд: Ubuntu VM (GNOME/Wayland; X11-сеанс — если доступен на входе, иначе другая VM в 10) | Параллельно с 05, 11, 13
+
+> **Стенд (2026-12-08):** пока Ubuntu VM без диска — X11-часть (XTest, `XGetImage`, `_NET_WM_PID`,
+> `--no-fallback`, `doctor`) и юнит-тесты делаются в WSLg на `tests/apps/gtk3-sample.py`
+> (`GDK_BACKEND=x11`); сначала замерить, уходит ли XTest в WSLg в портал, как на VM (00). Портал
+> Wayland (токен, ScreenCast, п. 5) и `screenshot --app kesl-gui` — в «Долг приёмки на VM».
 
 ## Цель
 Ступень `via: input` и пиксели для визуального слоя: `click`, `type`, `key`,

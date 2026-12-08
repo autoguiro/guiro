@@ -1,6 +1,12 @@
 # Пачка 05 — Зонд Qt: из PoC в продукт, kesl-gui
 
-Зависит от: 01; пп. 5–6 — после 02 (слияние с a11y, `doctor`) | Стенд: Ubuntu VM (kesl-gui) + WSL Debian для сборки | Параллельно с 02, 03
+Зависит от: 01, 02, 03 (готовы) | Стенд: WSL Debian 13 + WSLg; kesl-gui — Ubuntu VM | Параллельно с 06, 11, 13
+
+> **Стенд (2026-12-08):** диск Ubuntu VM пропал (PROGRESS, «Стенды»), kesl-gui есть только там.
+> Всё, кроме приёмки на kesl-gui, делается в WSL: Qt 5.9.5 — runtime-`.deb` из архива Ubuntu 18.04
+> (`bionic`, та же версия, что у kesl), распакованные `dpkg -x` без root и подключённые через
+> `LD_LIBRARY_PATH`; Qt 5.15 — из Debian. Тестовое приложение п. 2 и гипотеза п. 4 проверяются
+> там. Пункты «Готово» с kesl-gui — в «Долг приёмки на VM» (PROGRESS); до их закрытия пачка 🟡.
 
 ## Цель
 `hangui launch -- kesl-gui` и дальше обычные `tree`/`find`/`do` дают карту и
@@ -41,6 +47,11 @@
    a11y пустое.
 6. `doctor kesl-gui`: «AT-SPI: нет моста (Qt 5.9.5 без atspi); зонд:
    доступен через `hangui launch`».
+7. Hit-test и фокус для зонда (перенесено из 03: у kesl-gui нет AT-SPI, его
+   кнопки видны только через зонд): `inspect --at X,Y` и `watch --hover` —
+   самый глубокий узел, чьи `bounds` содержат точку; `inspect --focused` и
+   `watch --focus` — по `focused` из дерева зонда (опрос, если события зонда
+   §9 не дают смены фокуса). Селектор — `selector_for` из 03.
 
 ## Не делать
 - `attach` к работающему процессу (ptrace) — после того как `launch` готов.
@@ -54,7 +65,10 @@
   формате §5; `hangui do invoke '*[name="View"]'` переводит на «Protection
   Center» (проверено новым `tree`); `hangui do invoke '*[name="Reports"]'`
   при выключенной кнопке → exit 9 `disabled`.
-- Тестовое Widgets-приложение: `tree`, `invoke`, `type` в `QLineEdit`.
+- Тестовое Widgets-приложение: `tree`, `invoke`, `type` в `QLineEdit`;
+  `inspect --at` по центру `bounds` кнопки возвращает её, `watch --focus` на
+  Tab печатает последовательность элементов (вывод в PROGRESS).
+- На VM (п. 7, из 03): `watch --hover` над кнопкой kesl-gui показывает её.
 - `cargo test` покрывает клиент протокола на записанных ответах зонда.
 
 ## Стоп-и-спроси
