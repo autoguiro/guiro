@@ -54,6 +54,14 @@ impl Input {
         }
     }
 
+    /// Activates the window under `x,y` before keys are sent to it (X11;
+    /// the portal sends to whatever the compositor focused).
+    pub(crate) fn activate_at(&self, x: i32, y: i32) {
+        if let Self::X(x11) = self {
+            x11.activate_at(x, y);
+        }
+    }
+
     pub(crate) fn type_text(&self, text: &str) -> Result<()> {
         match self {
             Self::X(x11) => x11.type_text(text),
@@ -75,6 +83,16 @@ pub(crate) fn backend_name() -> &'static str {
 
 /// `click --at`, `type`, `key` without an element (§4, §8 `input`).
 pub(crate) fn input(action: &Action, at: Option<(i32, i32)>) -> Result<()> {
+    input_into(action, at, None)
+}
+
+/// [`input`]; keys go to the window under `window_at` first, when given
+/// (`type --into`, `key` on an element).
+pub(crate) fn input_into(
+    action: &Action,
+    at: Option<(i32, i32)>,
+    window_at: Option<(i32, i32)>,
+) -> Result<()> {
     action.validate()?;
     // Parse before anything opens: a typo must not raise a portal dialog.
     let chord = match action.kind {
@@ -90,6 +108,9 @@ pub(crate) fn input(action: &Action, at: Option<(i32, i32)>) -> Result<()> {
         }
     };
     let backend = Input::open()?;
+    if let Some((x, y)) = window_at {
+        backend.activate_at(x, y);
+    }
     match (action.kind, at, chord) {
         (ActionKind::Click, Some((x, y)), _) => backend.click(x, y, action.button, action.count),
         (ActionKind::Key, _, Some(chord)) => backend.chord(&chord),
