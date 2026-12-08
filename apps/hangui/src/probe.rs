@@ -36,6 +36,23 @@ pub fn linux_provider(
     ))
 }
 
+/// What `launch` started: printed by the CLI, reported by MCP's `launch`.
+pub struct Started {
+    /// The process that answered (a launcher that forks is not the one started).
+    pub pid: u32,
+    pub program: std::path::PathBuf,
+    /// `qt5 5.9.5 build for Qt 5.9 (<path>)`, when a probe answered.
+    pub probe: Option<String>,
+    /// The application's name as the probe says it.
+    pub app_name: Option<String>,
+    /// The application as `tree` shows it.
+    pub app: Option<hangui_core::Node>,
+    pub sources: Vec<&'static str>,
+    pub log: std::path::PathBuf,
+    /// Why there is no probe, when `auto` decided to start without one.
+    pub note: Option<String>,
+}
+
 /// §5 `hangui launch [--probe auto|qt5|qt6|none] [--cdp] -- <cmd> [args]`.
 pub fn launch(
     command: &[String],
@@ -49,16 +66,41 @@ pub fn launch(
             "`--cdp` arrives with batch 10 (CDP and the Linux matrix)",
         ));
     }
-    launch_platform(command, probe, timeout_ms, format)
+    let started = start(command, probe, timeout_ms)?;
+    if let Some(note) = &started.note {
+        eprintln!("hangui: {note}");
+    }
+    match format {
+        Format::Text => {
+            println!(
+                "launched {} (pid {})",
+                started.program.display(),
+                started.pid
+            );
+            if let Some(probe) = &started.probe {
+                println!("  probe   {probe}");
+            }
+            if let Some(app) = &started.app_name {
+                println!("  app     {app}");
+            }
+            println!("  output  {}", started.log.display());
+        }
+        Format::Json => println!(
+            "{}",
+            hangui_core::json(&json!({
+                "pid": started.pid,
+                "app": started.app,
+                "sources": started.sources,
+                "log": started.log,
+            }))?
+        ),
+    }
+    Ok(())
 }
 
+/// Starts `command` with the probe `probe` asks for and waits for it.
 #[cfg(target_os = "linux")]
-fn launch_platform(
-    command: &[String],
-    probe: ProbeArg,
-    timeout_ms: u64,
-    format: Format,
-) -> Result<()> {
+pub fn start(command: &[String], probe: ProbeArg, timeout_ms: u64) -> Result<Started> {
     use hangui_core::Provider;
     use hangui_probe::ProbeChoice;
 
@@ -73,9 +115,6 @@ fn launch_platform(
         choice,
         std::time::Duration::from_millis(timeout_ms),
     )?;
-    if let Some(note) = &launched.note {
-        eprintln!("hangui: {note}");
-    }
     // The application as `tree` shows it: the probe's node of the process
     // that answered.
     let answered = launched
@@ -91,48 +130,35 @@ fn launch_platform(
     } else {
         None
     };
-    let sources: Vec<&str> = if launched.hello.is_some() {
-        vec!["probe"]
-    } else {
-        Vec::new()
+    let probe = match (&launched.probe, &launched.hello) {
+        (Some(build), Some(hello)) => Some(format!(
+            "{} {} build for Qt {}.{} ({})",
+            hello.toolkit,
+            hello.version,
+            build.version.0,
+            build.version.1,
+            build.path.display()
+        )),
+        _ => None,
     };
-    match format {
-        Format::Text => {
-            println!("launched {} (pid {answered})", launched.program.display());
-            if let (Some(build), Some(hello)) = (&launched.probe, &launched.hello) {
-                println!(
-                    "  probe   {} {} build for Qt {}.{} ({})",
-                    hello.toolkit,
-                    hello.version,
-                    build.version.0,
-                    build.version.1,
-                    build.path.display()
-                );
-                println!("  app     {}", hello.app);
-            }
-            println!("  output  {}", launched.log.display());
-        }
-        Format::Json => println!(
-            "{}",
-            hangui_core::json(&json!({
-                "pid": answered,
-                "app": app,
-                "sources": sources,
-                "log": launched.log,
-            }))?
-        ),
-    }
-    Ok(())
+    Ok(Started {
+        pid: answered,
+        program: launched.program,
+        probe,
+        app_name: launched.hello.as_ref().map(|hello| hello.app.clone()),
+        app,
+        sources: if launched.hello.is_some() {
+            vec!["probe"]
+        } else {
+            Vec::new()
+        },
+        log: launched.log,
+        note: launched.note,
+    })
 }
 
 #[cfg(not(target_os = "linux"))]
-fn launch_platform(
-    _command: &[String],
-    _probe: ProbeArg,
-    _timeout_ms: u64,
-    _format: Format,
-) -> Result<()> {
-    let _ = json!(null);
+pub fn start(_command: &[String], _probe: ProbeArg, _timeout_ms: u64) -> Result<Started> {
     Err(Error::unsupported(format!(
         "`launch` injects probes on Linux so far; {} arrives with its own batch (Windows: 12)",
         std::env::consts::OS

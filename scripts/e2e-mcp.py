@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Acceptance for batch 08: the calculator scenario through `hangui mcp`.
+
+An MCP client on the standard library only: it starts `hangui mcp`, calls
+`list_apps`, `snapshot`, `act` on the refs of the keys and `inspect` on the
+display, the way a model does, and prints every call and answer (the log goes
+into PROGRESS.md).
+
+Defaults address gnome-calculator on the Ubuntu VM (17 × 23 = 391). Where the
+VM is not available the GTK3 gallery stands in:
+
+    python3 tests/apps/gtk3-sample.py &
+    HANGUI=target/debug/hangui HANGUI_E2E_APP=hangui-sample \
+    HANGUI_E2E_KEYS='7 + 5 =' HANGUI_E2E_EXPECT=12 \
+    HANGUI_E2E_PID=$! HANGUI_E2E_DISPLAY='*[name="display"]' python3 scripts/e2e-mcp.py
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HANGUI = os.environ.get("HANGUI", "hangui")
+APP = os.environ.get("HANGUI_E2E_APP", "gnome-calculator")
+KEYS = os.environ.get("HANGUI_E2E_KEYS", "1 7 × 2 3 =").split()
+EXPECT = os.environ.get("HANGUI_E2E_EXPECT", "391")
+DISPLAY = os.environ.get("HANGUI_E2E_DISPLAY", "edit")
+
+
+class Client:
+    def __init__(self):
+        self.proc = subprocess.Popen(
+            [HANGUI, "mcp"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        self.next_id = 0
+
+    def send(self, method, params=None, notify=False):
+        message = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            message["params"] = params
+        if not notify:
+            self.next_id += 1
+            message["id"] = self.next_id
+        self.proc.stdin.write(json.dumps(message) + "\n")
+        self.proc.stdin.flush()
+        if notify:
+            return None
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise SystemExit("hangui mcp closed its stdout")
+            reply = json.loads(line)
+            if reply.get("id") == self.next_id:
+                return reply
+
+    def call(self, name, **arguments):
+        print(f"> {name} {json.dumps(arguments, ensure_ascii=False)}")
+        reply = self.send("tools/call", {"name": name, "arguments": arguments})
+        result = reply["result"]
+        text = "\n".join(c["text"] for c in result["content"] if c["type"] == "text")
+        images = sum(1 for c in result["content"] if c["type"] == "image")
+        shown = text if len(text) < 1500 else text[:1500] + "\n…"
+        print("< " + shown.replace("\n", "\n  ") + (f"\n  (+{images} image)" if images else ""))
+        if result.get("isError"):
+            raise SystemExit(f"FAIL: {name} answered an error")
+        return text
+
+    def close(self):
+        self.proc.stdin.close()
+        self.proc.wait(timeout=10)
+
+
+def refs_by_label(snapshot):
+    """`[e7] button "7" (invoke)` -> {"7": "e7"}."""
+    found = {}
+    for line in snapshot.splitlines():
+        match = re.match(r'\s*\[(e\d+)\] (?:button|toggle_button) "([^"]*)"', line)
+        if match:
+            found.setdefault(match.group(2), match.group(1))
+    return found
+
+
+def main():
+    client = Client()
+    init = client.send(
+        "initialize",
+        {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "e2e-mcp", "version": "0"},
+        },
+    )
+    print(f"initialize: {init['result']['serverInfo']}")
+    client.send("notifications/initialized", notify=True)
+
+    apps = client.call("list_apps")
+    # Address the application by pid: another copy with the same name (a
+    # parallel test run on the same desktop) must not make a step ambiguous.
+    pids = re.findall(rf'^"{re.escape(APP)}" pid (\d+)', apps, re.MULTILINE)
+    if not pids:
+        raise SystemExit(f"FAIL: {APP} is not running")
+    pid = os.environ.get("HANGUI_E2E_PID", pids[0])
+    snapshot = client.call("snapshot", app=pid)
+    keys = refs_by_label(snapshot)
+    for key in KEYS:
+        if key not in keys:
+            raise SystemExit(f"FAIL: no button {key!r} in the snapshot")
+        client.call("act", ref=keys[key], action="invoke")
+
+    selector = f'application[pid="{pid}"] >> {DISPLAY}'
+    deadline = time.monotonic() + 3
+    while True:
+        details = client.call("inspect", selector=selector)
+        value = re.search(r"^\s+value\s+(.*)$", details, re.MULTILINE)
+        if value and EXPECT in value.group(1):
+            break
+        if time.monotonic() > deadline:
+            raise SystemExit(f"FAIL: the display does not show {EXPECT}")
+        time.sleep(0.25)
+    client.close()
+    print(f"PASS: {' '.join(KEYS)} -> {EXPECT}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

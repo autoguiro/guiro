@@ -1,0 +1,632 @@
+//! Batch 08 task 6: every tool of §7 on `FixtureProvider` — refs, `stale`,
+//! `disabled`, the cut of a large snapshot, the PNG of a `vision` map.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use hangui_core::{
+    Action, ActionKind, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, FixtureProvider,
+    Handle, Image, Node, Provider, Result, Shot,
+};
+use hangui_mcp::{
+    ActArgs, ClickAtArgs, DoctorArgs, FindArgs, Host, LaunchArgs, Launched, PressKeyArgs, RefArgs,
+    ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs, WaitForArgs,
+};
+
+type Inputs = Arc<Mutex<Vec<(ActionKind, Option<String>, Option<(i32, i32)>)>>>;
+
+/// The fixture plus what a desktop adds: OS input (recorded) and capture
+/// (a 2×2 image). `gone` makes every element vanish, as a closed window does.
+#[derive(Clone)]
+struct Desk {
+    fixture: Arc<FixtureProvider>,
+    inputs: Inputs,
+    gone: Arc<AtomicBool>,
+}
+
+impl Desk {
+    fn new(fixture: FixtureProvider) -> Self {
+        Self {
+            fixture: Arc::new(fixture),
+            inputs: Arc::default(),
+            gone: Arc::default(),
+        }
+    }
+
+    fn check(&self) -> Result<()> {
+        if self.gone.load(Ordering::SeqCst) {
+            Err(Error::stale("the element no longer exists"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl Provider for Desk {
+    fn apps(&self) -> Result<Vec<(Handle, Node)>> {
+        self.fixture.apps()
+    }
+    fn children(&self, of: &Handle) -> Result<Vec<(Handle, Node)>> {
+        self.fixture.children(of)
+    }
+    fn node(&self, handle: &Handle) -> Result<Node> {
+        self.check()?;
+        self.fixture.node(handle)
+    }
+    fn at_point(&self, x: i32, y: i32) -> Result<Option<(Handle, Node)>> {
+        self.fixture.at_point(x, y)
+    }
+    fn focused(&self) -> Result<Option<(Handle, Node)>> {
+        self.fixture.focused()
+    }
+    fn parent(&self, handle: &Handle) -> Result<Option<Handle>> {
+        self.fixture.parent(handle)
+    }
+    fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        self.check()?;
+        self.fixture.perform(handle, action)
+    }
+    fn subscribe(&self, kinds: &[EventKind]) -> Result<()> {
+        self.fixture.subscribe(kinds)
+    }
+    fn next_event(&self, timeout: Duration) -> Result<Option<Event>> {
+        self.fixture.next_event(timeout)
+    }
+    fn pointer(&self) -> Result<(i32, i32)> {
+        self.fixture.pointer()
+    }
+    fn doctor(&self) -> Vec<Check> {
+        self.fixture.doctor()
+    }
+    fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()> {
+        let detail = action.text.clone().or_else(|| action.chord.clone());
+        self.inputs.lock().unwrap().push((action.kind, detail, at));
+        Ok(())
+    }
+    fn screenshot(&self, _shot: &Shot) -> Result<Image> {
+        Image::new(2, 2, vec![255; 16])
+    }
+}
+
+struct TestHost(Desk);
+
+impl Host for TestHost {
+    fn open(&self) -> Result<Box<dyn Provider>> {
+        Ok(Box::new(self.0.clone()))
+    }
+    fn launch(&self, command: &[String], probe: &str) -> Result<Launched> {
+        assert_eq!(probe, "auto");
+        assert_eq!(command, ["/opt/app/bin/app", "--flag"]);
+        let app = self.0.fixture.apps()?.remove(0).1;
+        Ok(Launched {
+            pid: 4242,
+            app: Some(app),
+            log: Some("/tmp/launch.log".to_owned()),
+            note: None,
+        })
+    }
+    fn doctor(&self, app: Option<&str>) -> Vec<Check> {
+        let mut checks = self.0.fixture.doctor();
+        checks[0].fix = app.map(|app| format!("fix for {app}"));
+        checks
+    }
+}
+
+fn sample() -> (Session, Desk) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/sample-app.json");
+    from(FixtureProvider::from_file(&path).unwrap())
+}
+
+fn from(fixture: FixtureProvider) -> (Session, Desk) {
+    let desk = Desk::new(fixture);
+    (Session::new(Box::new(TestHost(desk.clone()))), desk)
+}
+
+/// What the model sees for an error.
+fn fails<T: std::fmt::Debug>(result: Result<T>) -> Error {
+    result.expect_err("the tool should fail")
+}
+
+/// The ref the snapshot gave the line containing `needle`.
+fn ref_of(text: &str, needle: &str) -> String {
+    let line = text
+        .lines()
+        .find(|line| line.contains(needle))
+        .unwrap_or_else(|| panic!("no line with {needle:?} in\n{text}"));
+    let start = line.find("[e").unwrap() + 1;
+    let end = line[start..].find(']').unwrap() + start;
+    line[start..end].to_owned()
+}
+
+fn snapshot(session: &mut Session, app: &str) -> String {
+    session
+        .call(|s| {
+            s.snapshot(&SnapshotArgs {
+                app: Some(app.to_owned()),
+                ..SnapshotArgs::default()
+            })
+        })
+        .unwrap()
+        .text
+}
+
+fn act(session: &mut Session, reference: &str, action: &str) -> Result<String> {
+    session
+        .call(|s| {
+            s.act(&ActArgs {
+                target: Some(reference.to_owned()),
+                selector: None,
+                action: action.to_owned(),
+                value: None,
+            })
+        })
+        .map(|reply| reply.text)
+}
+
+#[test]
+fn list_apps_names_pid_and_source() {
+    let (mut session, _) = sample();
+    let text = session.call(Session::list_apps).unwrap().text;
+    assert_eq!(
+        text.trim(),
+        r#""sample-app" pid 4242 source a11y [focused]"#
+    );
+}
+
+#[test]
+fn snapshot_prefixes_every_line_with_a_ref() {
+    let (mut session, _) = sample();
+    let text = snapshot(&mut session, "sample-app");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[0], r#"[e1] application "sample-app" [focused]"#);
+    assert_eq!(
+        lines[1],
+        r##"  [e2] window "Sample Application" #mainWindow [focused]"##
+    );
+    assert!(
+        text.contains(r##"[e16] button "Scan" #scanButton [default] (invoke,focus)"##),
+        "{text}"
+    );
+    // Hidden nodes stay out, as in `tree` without `--all`.
+    assert_eq!(lines.len(), 20, "{text}");
+}
+
+#[test]
+fn act_by_ref_reaches_the_element_and_reports_section_four() {
+    let (mut session, desk) = sample();
+    let text = snapshot(&mut session, "sample-app");
+    let scan = ref_of(&text, r#"button "Scan" #"#);
+    let reply = act(&mut session, &scan, "invoke").unwrap();
+    assert_eq!(
+        reply,
+        format!(
+            r##"ok  invoke via semantic  ->  [{scan}] button "Scan" #scanButton [default] (invoke,focus)"##
+        )
+    );
+    let journal = desk.fixture.journal();
+    assert_eq!(journal.len(), 1);
+    assert_eq!(journal[0].action.kind, ActionKind::Invoke);
+
+    // `set_value` carries its value; the node is read back.
+    let host = ref_of(&text, "#hostInput");
+    let reply = session
+        .call(|s| {
+            s.act(&ActArgs {
+                target: Some(host.clone()),
+                selector: None,
+                action: "set_value".to_owned(),
+                value: Some("example.org".to_owned()),
+            })
+        })
+        .unwrap();
+    assert!(
+        reply.text.starts_with("ok  set_value via semantic"),
+        "{}",
+        reply.text
+    );
+    let journal = desk.fixture.journal();
+    assert_eq!(journal[1].action.value.as_deref(), Some("example.org"));
+}
+
+#[test]
+fn act_by_selector_needs_exactly_one_match() {
+    let (mut session, desk) = sample();
+    let reply = session
+        .call(|s| {
+            s.act(&ActArgs {
+                target: None,
+                selector: Some(r#"check_box[name="Enable proxy"]"#.to_owned()),
+                action: "toggle".to_owned(),
+                value: None,
+            })
+        })
+        .unwrap();
+    assert!(reply.text.contains("[checkable,checked]"), "{}", reply.text);
+    assert_eq!(desk.fixture.journal().len(), 1);
+
+    let err = fails(session.call(|s| {
+        s.act(&ActArgs {
+            target: None,
+            selector: Some("button".to_owned()),
+            action: "invoke".to_owned(),
+            value: None,
+        })
+    }));
+    assert_eq!(err.code, ErrorCode::Ambiguous);
+    assert_eq!(err.candidates.as_ref().map(Vec::len), Some(3));
+    assert!(err.fix.unwrap().contains("ref"));
+}
+
+#[test]
+fn a_disabled_element_is_an_error_with_a_fix() {
+    let (mut session, desk) = sample();
+    let text = snapshot(&mut session, "sample-app");
+    let reports = ref_of(&text, r#"button "Reports""#);
+    let err = fails(act(&mut session, &reports, "invoke"));
+    assert_eq!(err.code, ErrorCode::Disabled);
+    assert!(err.fix.is_some());
+    assert!(desk.fixture.journal().is_empty());
+}
+
+#[test]
+fn refs_live_until_the_next_snapshot() {
+    let (mut session, _) = sample();
+    // `find` hands out refs too.
+    let found = session
+        .call(|s| {
+            s.find(&FindArgs {
+                selector: r#"tab[name="Network"]"#.to_owned(),
+            })
+        })
+        .unwrap()
+        .text;
+    assert!(
+        found.starts_with(r#"[e1] tab "Network" (select,focus)"#),
+        "{found}"
+    );
+    assert!(
+        found.contains(r#"in application "sample-app" > window"#),
+        "{found}"
+    );
+
+    let text = snapshot(&mut session, "sample-app");
+    let last = text.lines().count();
+    let beyond = format!("e{}", last + 1);
+    let err = fails(act(&mut session, &beyond, "invoke"));
+    assert_eq!(err.code, ErrorCode::Stale);
+    assert!(err.fix.unwrap().contains("snapshot"));
+
+    // Something that is not a ref at all is a usage error, not `stale`.
+    let err = fails(act(&mut session, "Scan", "invoke"));
+    assert_eq!(err.code, ErrorCode::Usage);
+}
+
+#[test]
+fn an_element_that_went_away_is_stale_and_says_to_look_again() {
+    let (mut session, desk) = sample();
+    let text = snapshot(&mut session, "sample-app");
+    let scan = ref_of(&text, r#"button "Scan" #"#);
+    desk.gone.store(true, Ordering::SeqCst);
+    let err = fails(act(&mut session, &scan, "invoke"));
+    assert_eq!(err.code, ErrorCode::Stale);
+    assert!(err.fix.unwrap().contains("call `snapshot` again"));
+}
+
+#[test]
+fn inspect_and_selector_for_give_the_stable_selector() {
+    let (mut session, _) = sample();
+    let text = snapshot(&mut session, "sample-app");
+    let scan = ref_of(&text, r#"button "Scan" #"#);
+    let details = session
+        .call(|s| {
+            s.inspect(&TargetArgs {
+                target: Some(scan.clone()),
+                selector: None,
+            })
+        })
+        .unwrap()
+        .text;
+    assert!(
+        details.starts_with(&format!("[{scan}] button \"Scan\"")),
+        "{details}"
+    );
+    assert!(
+        details.contains(r#"selector     application[name="sample-app"] >> *[id="scanButton"]"#),
+        "{details}"
+    );
+    let selector = session
+        .call(|s| {
+            s.selector_for(&RefArgs {
+                target: scan.clone(),
+            })
+        })
+        .unwrap()
+        .text;
+    assert_eq!(
+        selector,
+        r#"application[name="sample-app"] >> *[id="scanButton"]"#
+    );
+
+    let err = fails(session.call(|s| s.inspect(&TargetArgs::default())));
+    assert_eq!(err.code, ErrorCode::Usage);
+}
+
+#[test]
+fn a_large_tree_is_cut_breadth_first_with_a_hint() {
+    let (session, _) = sample();
+    let mut session = session.with_budget(6);
+    let text = snapshot(&mut session, "sample-app");
+    // The upper levels are complete; what was not read is marked.
+    assert!(text.contains("[e3] menu_bar …"), "{text}");
+    assert!(
+        text.contains(r#"tab_panel "General" … 1 children"#),
+        "{text}"
+    );
+    assert!(text.contains("(cut at 6 nodes:"), "{text}");
+
+    // An explicit depth is the model asking for exactly that much.
+    let text = session
+        .call(|s| {
+            s.snapshot(&SnapshotArgs {
+                app: Some("sample-app".to_owned()),
+                depth: Some(1),
+                ..SnapshotArgs::default()
+            })
+        })
+        .unwrap()
+        .text;
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(!text.contains("cut at"), "{text}");
+}
+
+#[test]
+fn snapshot_of_a_part_and_of_a_source() {
+    let (mut session, _) = sample();
+    let text = session
+        .call(|s| {
+            s.snapshot(&SnapshotArgs {
+                app: Some("4242".to_owned()),
+                selector: Some("group".to_owned()),
+                ..SnapshotArgs::default()
+            })
+        })
+        .unwrap()
+        .text;
+    assert!(text.starts_with(r#"[e1] group "Scan settings""#), "{text}");
+    assert_eq!(text.lines().count(), 7, "{text}");
+
+    let err = fails(session.call(|s| {
+        s.snapshot(&SnapshotArgs {
+            source: Some("probe".to_owned()),
+            ..SnapshotArgs::default()
+        })
+    }));
+    assert_eq!(err.code, ErrorCode::NotFound);
+    let err = fails(session.call(|s| {
+        s.snapshot(&SnapshotArgs {
+            app: Some("nope".to_owned()),
+            ..SnapshotArgs::default()
+        })
+    }));
+    assert!(err.fix.unwrap().contains("list_apps"));
+}
+
+#[test]
+fn an_application_without_a_tree_points_at_launch() {
+    let (mut session, _) = from(
+        FixtureProvider::from_json(
+            r#"{"role":"application","name":"kesl-gui","pid":7,"source":"a11y","states":["enabled"]}"#,
+        )
+        .unwrap(),
+    );
+    let text = snapshot(&mut session, "kesl-gui");
+    assert!(text.contains("shows no tree"), "{text}");
+    assert!(text.contains("`launch`"), "{text}");
+    let apps = session.call(Session::list_apps).unwrap().text;
+    assert!(apps.contains("no tree: `launch` it with a probe"), "{apps}");
+}
+
+#[test]
+fn a_vision_map_comes_with_its_image() {
+    let (mut session, _) = from(
+        FixtureProvider::from_json(
+            r#"{"role":"application","name":"game","pid":9,"source":"vision","states":["enabled"],
+                "children":[{"role":"button","name":"Play","confidence":0.9,
+                             "states":["enabled","visible"]}]}"#,
+        )
+        .unwrap(),
+    );
+    let reply = session
+        .call(|s| {
+            s.snapshot(&SnapshotArgs {
+                app: Some("game".to_owned()),
+                ..SnapshotArgs::default()
+            })
+        })
+        .unwrap();
+    assert!(
+        reply.text.contains(r#"[e2] button "Play""#),
+        "{}",
+        reply.text
+    );
+    let png = reply.png.expect("a vision snapshot carries a PNG");
+    assert_eq!(&png[1..4], b"PNG");
+
+    // An a11y map does not.
+    let (mut session, _) = sample();
+    let reply = session
+        .call(|s| s.snapshot(&SnapshotArgs::default()))
+        .unwrap();
+    assert!(reply.png.is_none());
+}
+
+#[test]
+fn input_tools_go_through_the_desktop() {
+    let (mut session, desk) = sample();
+    // The window of sample-app is at 100,100.
+    let reply = session
+        .call(|s| {
+            s.click_at(&ClickAtArgs {
+                app: "sample-app".to_owned(),
+                x: 10,
+                y: 20,
+            })
+        })
+        .unwrap();
+    assert!(
+        reply.text.contains("(110,120 on the screen)"),
+        "{}",
+        reply.text
+    );
+
+    session
+        .call(|s| {
+            s.type_text(&TypeTextArgs {
+                text: "hello".to_owned(),
+                target: None,
+            })
+        })
+        .unwrap();
+    session
+        .call(|s| {
+            s.press_key(&PressKeyArgs {
+                chord: "ctrl+a".to_owned(),
+            })
+        })
+        .unwrap();
+    let err = fails(session.call(|s| {
+        s.press_key(&PressKeyArgs {
+            chord: "ctrl+nope".to_owned(),
+        })
+    }));
+    assert_eq!(err.code, ErrorCode::Usage);
+
+    let inputs = desk.inputs.lock().unwrap().clone();
+    assert_eq!(
+        inputs,
+        vec![
+            (ActionKind::Click, None, Some((110, 120))),
+            (ActionKind::Type, Some("hello".to_owned()), None),
+            (ActionKind::Key, Some("ctrl+a".to_owned()), None),
+        ]
+    );
+
+    // Typing and keys are their own tools, not `act` actions.
+    let text = snapshot(&mut session, "sample-app");
+    let host = ref_of(&text, "#hostInput");
+    let err = fails(act(&mut session, &host, "type"));
+    assert!(err.fix.unwrap().contains("type_text"));
+
+    // Typing into a ref goes to that element (§4, the node is re-read).
+    let reply = session
+        .call(|s| {
+            s.type_text(&TypeTextArgs {
+                text: "x".to_owned(),
+                target: Some(host.clone()),
+            })
+        })
+        .unwrap();
+    assert!(
+        reply.text.starts_with("ok  type via input  ->  ["),
+        "{}",
+        reply.text
+    );
+}
+
+#[test]
+fn wait_for_reports_the_node_or_gone() {
+    let (mut session, _) = sample();
+    let text = session
+        .call(|s| {
+            s.wait_for(&WaitForArgs {
+                selector: r#"button[name="Scan"]"#.to_owned(),
+                gone: false,
+                timeout_ms: Some(0),
+            })
+        })
+        .unwrap()
+        .text;
+    assert_eq!(
+        text,
+        r##"[e1] button "Scan" #scanButton [default] (invoke,focus)"##
+    );
+    let text = session
+        .call(|s| {
+            s.wait_for(&WaitForArgs {
+                selector: r#"dialog[name="Save"]"#.to_owned(),
+                gone: true,
+                timeout_ms: Some(0),
+            })
+        })
+        .unwrap()
+        .text;
+    assert_eq!(text, "gone");
+    let err = fails(session.call(|s| {
+        s.wait_for(&WaitForArgs {
+            selector: r#"dialog[name="Save"]"#.to_owned(),
+            gone: false,
+            timeout_ms: Some(0),
+        })
+    }));
+    assert_eq!(err.code, ErrorCode::Timeout);
+}
+
+#[test]
+fn screenshot_launch_and_doctor() {
+    let (mut session, _) = sample();
+    let reply = session
+        .call(|s| {
+            s.screenshot(&ScreenshotArgs {
+                app: Some("sample-app".to_owned()),
+                target: None,
+            })
+        })
+        .unwrap();
+    assert_eq!(reply.text, "2x2 PNG");
+    assert!(reply.png.is_some());
+    let err = fails(session.call(|s| s.screenshot(&ScreenshotArgs::default())));
+    assert_eq!(err.code, ErrorCode::Usage);
+
+    let text = session
+        .call(|s| {
+            s.launch(&LaunchArgs {
+                command: "/opt/app/bin/app".to_owned(),
+                args: vec!["--flag".to_owned()],
+                probe: None,
+            })
+        })
+        .unwrap()
+        .text;
+    assert!(
+        text.starts_with("launched /opt/app/bin/app (pid 4242)"),
+        "{text}"
+    );
+    assert!(
+        text.contains(r#"next `snapshot` with app="sample-app""#),
+        "{text}"
+    );
+
+    let text = session
+        .call(|s| {
+            s.doctor(&DoctorArgs {
+                app: Some("sample-app".to_owned()),
+            })
+        })
+        .unwrap()
+        .text;
+    assert!(text.starts_with("ok      fixture"), "{text}");
+    assert!(text.contains("fix: fix for sample-app"), "{text}");
+}
+
+#[test]
+fn a_closed_session_forgets_its_refs_and_opens_again() {
+    let (mut session, _) = sample();
+    let text = snapshot(&mut session, "sample-app");
+    let scan = ref_of(&text, r#"button "Scan" #"#);
+    session.close();
+    let err = fails(act(&mut session, &scan, "invoke"));
+    assert_eq!(err.code, ErrorCode::Stale);
+    assert!(session.call(Session::list_apps).is_ok());
+}
