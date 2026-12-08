@@ -10,10 +10,10 @@ use serde_json::json;
 
 use cli::{A11yCommand, Cli, Command, Format};
 use hangui_core::{
-    Action, ActionKind, Check, CheckStatus, Error, ErrorCode, EventKind, FixtureProvider, Handle,
-    Match, Node, PROTOCOL, Provider, Result, Selector, State, TreeOptions, error_text, exactly_one,
-    find, find_in, find_one, json as to_json, node_details, node_line, read_tree, selector_for,
-    tree_text,
+    Action, ActionKind, Check, CheckStatus, Chord, Error, ErrorCode, EventKind, FixtureProvider,
+    Handle, Match, MouseButton, Node, PROTOCOL, Provider, Result, Selector, Shot, State,
+    TreeOptions, error_text, exactly_one, find, find_in, find_one, json as to_json, node_details,
+    node_line, read_tree, selector_for, tree_text,
 };
 
 fn main() -> ExitCode {
@@ -59,12 +59,12 @@ fn run(cli: &Cli) -> Result<()> {
     #[cfg(target_os = "linux")]
     let platform = match &fixture {
         Some(_) => None,
-        None => Some(hangui_linux::AtSpiProvider::connect()?),
+        None => Some(hangui_linux::connect(cli.command.needs_tree())?),
     };
     #[cfg(target_os = "linux")]
     let provider: &dyn Provider = match (&fixture, &platform) {
         (Some(fixture), _) => fixture,
-        (None, Some(platform)) => platform,
+        (None, Some(platform)) => platform.as_ref(),
         (None, None) => return Err(no_provider()),
     };
     #[cfg(not(target_os = "linux"))]
@@ -125,6 +125,32 @@ fn run(cli: &Cli) -> Result<()> {
             state,
             timeout,
         } => wait_cmd(provider, selector, *gone, state.as_deref(), *timeout),
+        Command::Click {
+            selector,
+            at,
+            button,
+            count,
+        } => click(
+            provider,
+            selector.as_deref(),
+            at.as_deref(),
+            (*button).into(),
+            *count,
+        ),
+        Command::Type { text, into } => type_cmd(provider, text, into.as_deref()),
+        Command::Key { chord } => key_cmd(provider, chord),
+        Command::Screenshot {
+            selector,
+            app,
+            screen,
+            output,
+        } => screenshot(
+            provider,
+            selector.as_deref(),
+            app.as_deref(),
+            *screen,
+            output,
+        ),
         Command::Version { format } => version(*format),
         // Answered before a provider is opened: they work without a tree.
         Command::Doctor { .. } | Command::A11y { .. } => Ok(()),
@@ -470,7 +496,7 @@ fn perform(
         .map_err(|why| Error::usage(format!("unknown action {action:?}: {why}")))?;
     if kind.is_input() {
         return Err(Error::usage(format!(
-            "`{kind}` is OS input, not a semantic action; `hangui {kind}` arrives with the platform batches"
+            "`{kind}` is OS input, not a semantic action: use `hangui {kind}`"
         )));
     }
 
@@ -500,6 +526,101 @@ fn perform(
         outcome.via,
         node_line(&outcome.target, 0)
     );
+    Ok(())
+}
+
+/// §5 `click (<selector> | --at X,Y) [--button B] [--count N]`.
+fn click(
+    provider: &dyn Provider,
+    selector: Option<&str>,
+    at: Option<&str>,
+    button: MouseButton,
+    count: u32,
+) -> Result<()> {
+    let action = Action {
+        button,
+        count,
+        ..Action::new(ActionKind::Click)
+    };
+    match (selector, at) {
+        (Some(selector), None) => act_on(provider, selector, &action),
+        (None, Some(at)) => {
+            let (x, y) = parse_point(at)?;
+            provider.input(&action, Some((x, y)))?;
+            println!("ok  click via input  ->  {x},{y}");
+            Ok(())
+        }
+        _ => Err(Error::usage(
+            "`click` needs a selector or `--at X,Y` (one of them)",
+        )),
+    }
+}
+
+/// §5 `type <text> [--into <selector>]`.
+fn type_cmd(provider: &dyn Provider, text: &str, into: Option<&str>) -> Result<()> {
+    let action = Action {
+        text: Some(text.to_owned()),
+        ..Action::new(ActionKind::Type)
+    };
+    match into {
+        Some(selector) => act_on(provider, selector, &action),
+        None => {
+            provider.input(&action, None)?;
+            println!("ok  type via input");
+            Ok(())
+        }
+    }
+}
+
+/// §5 `key <chord>`. The chord is checked before anything is opened.
+fn key_cmd(provider: &dyn Provider, chord: &str) -> Result<()> {
+    Chord::parse(chord)?;
+    let action = Action {
+        chord: Some(chord.to_owned()),
+        ..Action::new(ActionKind::Key)
+    };
+    provider.input(&action, None)?;
+    println!("ok  key {chord} via input");
+    Ok(())
+}
+
+/// Input aimed at the one element a selector matches (§4).
+fn act_on(provider: &dyn Provider, selector: &str, action: &Action) -> Result<()> {
+    let matched = find_one(provider, &Selector::parse(selector)?)?;
+    let outcome = provider.perform(&matched.handle, action)?;
+    println!(
+        "ok  {} via {}  ->  {}",
+        outcome.action,
+        outcome.via,
+        node_line(&outcome.target, 0)
+    );
+    Ok(())
+}
+
+/// §5 `screenshot (<selector> | --app A | --screen) -o <file.png>`.
+fn screenshot(
+    provider: &dyn Provider,
+    selector: Option<&str>,
+    app: Option<&str>,
+    screen: bool,
+    output: &std::path::Path,
+) -> Result<()> {
+    let shot = match (selector, app, screen) {
+        (Some(selector), None, false) => {
+            Shot::Element(find_one(provider, &Selector::parse(selector)?)?.handle)
+        }
+        (None, Some(app), false) => Shot::App(app.to_owned()),
+        (None, None, true) => Shot::Screen,
+        _ => {
+            return Err(Error::usage(
+                "`screenshot` needs one of: a selector, `--app A`, `--screen`",
+            ));
+        }
+    };
+    let image = provider.screenshot(&shot)?;
+    std::fs::write(output, image.to_png()?)
+        .map_err(|err| Error::usage(format!("cannot write {}: {err}", output.display())))?;
+    println!("{}  {}x{}", output.display(), image.width, image.height);
     Ok(())
 }
 

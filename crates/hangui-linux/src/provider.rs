@@ -7,13 +7,14 @@ use std::time::{Duration, Instant};
 use atspi::proxy::accessible::ObjectRefExt;
 use atspi::{AtspiError, CoordType, ObjectRefOwned};
 use hangui_core::{
-    Action, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, Handle, Node, Provider,
-    Result, State,
+    Action, ActionKind, ActionOutcome, Check, Chord, Error, ErrorCode, Event, EventKind, Handle,
+    Image, MouseButton, Node, Provider, Result, Shot, State, Via, label,
 };
 use tokio::task::JoinSet;
 
 use crate::act;
 use crate::bus::{Bus, zbus_error};
+use crate::desktop::{self, Input};
 use crate::node::{self, AppInfo, Obj};
 
 type Read = (usize, Result<(Handle, Node)>);
@@ -263,18 +264,78 @@ impl Provider for AtSpiProvider {
         })
     }
 
+    /// §4 ladder: semantic first; `invoke` and `set_value` of an element
+    /// that has no such action fall back to input at its centre (`via:
+    /// input`) unless `no_fallback`. `click`/`type`/`key` are input.
     fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        action.validate()?;
+        if action.kind.is_input() {
+            return self.input_on(handle, action);
+        }
         let obj = node::obj_of(handle)?;
         let bus = self.bus.clone();
-        self.bus
-            .block_on(async move { act::perform(&bus, &obj, action).await })
+        let semantic = self
+            .bus
+            .block_on(async move { act::perform(&bus, &obj, action).await });
+        match semantic {
+            Err(err) if falls_back(&err, action) => match self.fallback(handle, action) {
+                Ok(outcome) => Ok(outcome),
+                // No coordinates either: the semantic reason is the one to tell.
+                Err(fallback) if fallback.code == ErrorCode::Unsupported => Err(err),
+                Err(fallback) => Err(fallback),
+            },
+            other => other,
+        }
     }
 
     fn plan(&self, handle: &Handle, action: &Action) -> Result<String> {
+        action.validate()?;
+        let backend = desktop::backend_name();
+        if action.kind.is_input() {
+            let node = self.node(handle)?;
+            return Ok(match action.kind {
+                ActionKind::Click => {
+                    let (x, y) = desktop::center(&node)?;
+                    format!("{backend}: click at {x},{y}")
+                }
+                ActionKind::Type => format!(
+                    "Component.GrabFocus (else a click), then {backend}: type {:?}",
+                    action.text.as_deref().unwrap_or_default()
+                ),
+                _ => format!(
+                    "Component.GrabFocus (else a click), then {backend}: key {}",
+                    action.chord.as_deref().unwrap_or_default()
+                ),
+            });
+        }
         let obj = node::obj_of(handle)?;
         let bus = self.bus.clone();
-        self.bus
-            .block_on(async move { act::plan(&bus, &obj, action).await })
+        let semantic = self
+            .bus
+            .block_on(async move { act::plan(&bus, &obj, action).await });
+        match semantic {
+            Err(err) if falls_back(&err, action) => {
+                let Some((x, y)) = self
+                    .node(handle)
+                    .ok()
+                    .and_then(|n| desktop::center(&n).ok())
+                else {
+                    return Err(err);
+                };
+                let then = match action.kind {
+                    ActionKind::SetValue => format!(
+                        ", ctrl+a, type {:?}",
+                        action.value.as_deref().unwrap_or_default()
+                    ),
+                    _ => String::new(),
+                };
+                Ok(format!(
+                    "no semantic action ({}); fallback {backend}: click at {x},{y}{then}",
+                    err.message
+                ))
+            }
+            other => other,
+        }
     }
 
     fn subscribe(&self, kinds: &[EventKind]) -> Result<()> {
@@ -326,6 +387,57 @@ impl Provider for AtSpiProvider {
     fn doctor(&self) -> Vec<Check> {
         self.doctor_checks()
     }
+
+    fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()> {
+        desktop::input(action, at)
+    }
+
+    fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        match shot {
+            Shot::Screen => desktop::shoot_screen(),
+            Shot::App(name) => {
+                let mut pids: Vec<u32> = self
+                    .apps()?
+                    .into_iter()
+                    .filter(|(_, app)| {
+                        app.name
+                            .as_deref()
+                            .is_some_and(|have| have.eq_ignore_ascii_case(name))
+                    })
+                    .filter_map(|(_, app)| app.pid)
+                    .collect();
+                pids.extend(desktop::x11_pids_named(name));
+                pids.sort_unstable();
+                pids.dedup();
+                if pids.is_empty() {
+                    return Err(Error::not_found(format!(
+                        "no application or window named {name:?}"
+                    ))
+                    .with_fix(
+                        "`hangui apps` lists accessible applications; X11 windows are matched \
+                         by class, title and process name",
+                    ));
+                }
+                desktop::shoot_pids(&pids, None, None, name)
+            }
+            Shot::Element(handle) => {
+                let node = self.node(handle)?;
+                let what = label(node.role, node.name.as_deref());
+                let pid = node.pid.ok_or_else(|| {
+                    Error::unsupported(format!("{what} reports no process to find its window by"))
+                })?;
+                desktop::shoot_pids(&[pid], node.bounds, node.window_bounds, &what)
+            }
+        }
+    }
+}
+
+/// §4: only `invoke` and `set_value` have an input path, only when the
+/// element offered no semantic one, and never under `--no-fallback`.
+fn falls_back(err: &Error, action: &Action) -> bool {
+    err.code == ErrorCode::Unsupported
+        && !action.no_fallback
+        && matches!(action.kind, ActionKind::Invoke | ActionKind::SetValue)
 }
 
 /// How many elements a focus search walks before giving up: the whole desktop
@@ -414,6 +526,91 @@ impl AtSpiProvider {
             }
         }
         Ok((current.handle(), current_node))
+    }
+}
+
+impl AtSpiProvider {
+    /// `click`, `type`, `key` aimed at an element: re-read it (§4), then
+    /// input at its centre, or into it once it has the focus.
+    fn input_on(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        let node = self.node(handle)?;
+        if !node.is_enabled() {
+            return Err(Error::disabled(&node, &action.kind.to_string()));
+        }
+        if action.kind == ActionKind::Click {
+            desktop::input(action, Some(desktop::center(&node)?))?;
+        } else {
+            // A typo in the chord must not move the focus first.
+            if action.kind == ActionKind::Key {
+                Chord::parse(action.chord.as_deref().unwrap_or_default())?;
+            }
+            self.focus_for_input(handle, &node)?;
+            desktop::input(action, None)?;
+        }
+        self.outcome(handle, action.kind)
+    }
+
+    /// The keyboard goes where the focus is: `Component.GrabFocus` first;
+    /// a toolkit that refuses it (GTK4, batch 00) or a window the server has
+    /// not focused gets a click at the element's centre.
+    fn focus_for_input(&self, handle: &Handle, node: &Node) -> Result<()> {
+        if node.has_state(State::Focused) {
+            return Ok(());
+        }
+        let obj = node::obj_of(handle)?;
+        let bus = self.bus.clone();
+        let focus = Action::new(ActionKind::Focus);
+        let grabbed = self
+            .bus
+            .block_on(async move { act::perform(&bus, &obj, &focus).await });
+        if grabbed.is_ok_and(|outcome| outcome.target.has_state(State::Focused)) {
+            return Ok(());
+        }
+        desktop::input(
+            &Action::new(ActionKind::Click),
+            Some(desktop::center(node)?),
+        )
+    }
+
+    /// Input in place of a missing semantic action (§4 `via: input`).
+    fn fallback(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        let node = self.node(handle)?;
+        let (x, y) = desktop::center(&node)?;
+        let input = Input::open()?;
+        input.click(x, y, MouseButton::Left, 1)?;
+        if action.kind == ActionKind::SetValue {
+            let value = action.value.as_deref().unwrap_or_default();
+            input.chord(&Chord::parse("ctrl+a")?)?;
+            input.type_text(value)?;
+            // The toolkit applies the keys on its own main loop.
+            let deadline = Instant::now() + Duration::from_millis(1000);
+            loop {
+                let after = self.node(handle)?;
+                if after.value.as_deref() == Some(value) {
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    return Err(Error::internal(format!(
+                        "`set_value` by input left {} at {:?}, not {value:?}",
+                        label(after.role, after.name.as_deref()),
+                        after.value.unwrap_or_default()
+                    )));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        self.outcome(handle, action.kind)
+    }
+
+    fn outcome(&self, handle: &Handle, kind: ActionKind) -> Result<ActionOutcome> {
+        // Let the application handle the events before reading it back.
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(ActionOutcome {
+            ok: true,
+            action: kind,
+            via: Via::Input,
+            target: self.node(handle)?,
+        })
     }
 }
 
