@@ -64,21 +64,18 @@ fn run(cli: &Cli) -> Result<()> {
         Some(path) => Some(FixtureProvider::from_file(path)?),
         None => None,
     };
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let platform = match &fixture {
         Some(_) => None,
-        None => Some(probe::linux_provider(
-            probe::prefer(&cli.command),
-            cli.command.needs_tree(),
-        )?),
+        None => Some(platform_provider(&cli.command)?),
     };
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let provider: &dyn Provider = match (&fixture, &platform) {
         (Some(fixture), _) => fixture,
         (None, Some(platform)) => platform,
         (None, None) => return Err(no_provider()),
     };
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     let provider: &dyn Provider = match &fixture {
         Some(fixture) => fixture,
         None => return Err(no_provider()),
@@ -168,6 +165,18 @@ fn run(cli: &Cli) -> Result<()> {
     }
 }
 
+/// AT-SPI merged with the probes (batch 05).
+#[cfg(target_os = "linux")]
+fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
+    probe::linux_provider(probe::prefer(command), command.needs_tree())
+}
+
+/// `tree --all` walks the UIA RawView, everything else the ControlView (batch 11).
+#[cfg(target_os = "windows")]
+fn platform_provider(command: &Command) -> Result<hangui_windows::UiaProvider> {
+    hangui_windows::UiaProvider::connect(matches!(command, Command::Tree { all: true, .. }))
+}
+
 fn no_provider() -> Error {
     Error::unsupported(format!(
         "this build has no provider for {}",
@@ -187,9 +196,14 @@ fn checks(app: Option<&str>) -> Vec<Check> {
     checks
 }
 
+#[cfg(target_os = "windows")]
+fn checks(app: Option<&str>) -> Vec<Check> {
+    hangui_windows::doctor(app)
+}
+
 /// `doctor` answers everywhere (§5, D10): it says what is missing rather than
 /// failing, so the reader knows which batch brings it.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn checks(_app: Option<&str>) -> Vec<Check> {
     vec![Check {
         name: "provider".to_owned(),
@@ -199,7 +213,7 @@ fn checks(_app: Option<&str>) -> Vec<Check> {
             std::env::consts::OS
         )),
         fix: Some(
-            "Windows arrives with batch 11, macOS with batch 13; until then \
+            "macOS arrives with batch 13; until then \
              pass --fixture <file.json> to work against a recorded tree"
                 .to_owned(),
         ),
@@ -292,10 +306,16 @@ fn app_line(node: &Node) -> String {
         .as_deref()
         .filter(|name| !name.is_empty())
         .unwrap_or(&role);
-    match node.pid {
-        Some(pid) => format!("{name} (pid {pid})"),
-        None => name.to_owned(),
+    // Windows names an application by its executable and puts the title of
+    // its first window in `description` (batch 11).
+    let mut line = name.to_owned();
+    if let Some(title) = node.description.as_deref().filter(|title| *title != name) {
+        line.push_str(&format!(" \"{title}\""));
     }
+    if let Some(pid) = node.pid {
+        line.push_str(&format!(" (pid {pid})"));
+    }
+    line
 }
 
 fn tree(
@@ -338,7 +358,17 @@ fn tree(
 
     let mut trees = Vec::with_capacity(roots.len());
     for (handle, node) in roots {
-        trees.push(read_tree(provider, &handle, node, options)?);
+        match read_tree(provider, &handle, node.clone(), options) {
+            Ok(tree) => trees.push(tree),
+            // The whole desktop must not fail because one application refuses
+            // to be read (UIPI on Windows): it is listed without a subtree,
+            // and why goes to stderr.
+            Err(err) if selector.is_none() && err.code == ErrorCode::PermissionDenied => {
+                eprintln!("{}", error_text(&err));
+                trees.push(node);
+            }
+            Err(err) => return Err(err),
+        }
     }
 
     match format {
@@ -474,11 +504,23 @@ fn watch(provider: &dyn Provider, focus: bool, hover: bool) -> Result<()> {
         }
         if hover {
             let (x, y) = provider.pointer()?;
-            if let Some((handle, node)) = provider.at_point(x, y)?
-                && hovered.as_ref() != Some(&handle)
-            {
-                hovered = Some(handle.clone());
-                println!("{}", watch_line(provider, "hover", &handle, &node));
+            match provider.at_point(x, y) {
+                Ok(Some((handle, node))) if hovered.as_ref() != Some(&handle) => {
+                    hovered = Some(handle.clone());
+                    println!("{}", watch_line(provider, "hover", &handle, &node));
+                }
+                Ok(_) => {}
+                // The pointer is over a window hangui may not read (UIPI on
+                // Windows) or one that just closed: one line, and the stream
+                // goes on.
+                Err(err) if matches!(err.code, ErrorCode::PermissionDenied | ErrorCode::Stale) => {
+                    let marker = Handle::opaque(format!("!{}", err.code));
+                    if hovered.as_ref() != Some(&marker) {
+                        hovered = Some(marker);
+                        println!("{:<9}({}: {})", "hover", err.code, err.message);
+                    }
+                }
+                Err(err) => return Err(err),
             }
         }
         if !focus {

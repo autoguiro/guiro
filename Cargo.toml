@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/hangui-core", "crates/hangui-linux", "crates/hangui-probe", "apps/hangui"]
+members = [
+    "crates/hangui-core",
+    "crates/hangui-linux",
+    "crates/hangui-probe",
+    "crates/hangui-windows",
+    "apps/hangui",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +19,7 @@ repository = "https://github.com/insigmo/hangui"
 hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
 hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
 hangui-probe = { path = "crates/hangui-probe", version = "0.1.0" }
+hangui-windows = { path = "crates/hangui-windows", version = "0.1.0" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 clap = { version = "4.6", default-features = false, features = [
@@ -56,6 +63,20 @@ ashpd = { version = "0.13", default-features = false, features = [
 libloading = "0.9"
 # `StreamExt` for the AT-SPI event stream (batch 03); no executor of its own.
 futures-lite = { version = "2", default-features = false }
+# D4 (Windows): the `windows` crate directly, only the API families hangui calls.
+windows = { version = "0.62", default-features = false, features = [
+    "std",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = { version = "0.62", default-features = false, features = ["std"] }
 
 # D18 / architecture.md «Поставка»: budget is 10 MB per binary.
 # `panic` stays `unwind` until `serve`/`mcp` exist and prove they survive a

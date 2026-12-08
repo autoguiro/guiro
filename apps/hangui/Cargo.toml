@@ -20,3 +20,6 @@ serde_json = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 hangui-linux = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+hangui-windows = { workspace = true }
