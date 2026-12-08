@@ -177,6 +177,9 @@ pub enum Command {
         timeout: u64,
     },
 
+    /// MCP server on stdin/stdout for an AI agent (§7, batch 08)
+    Mcp,
+
     /// Print name, version, protocol, os and arch
     Version {
         #[arg(long, value_enum, default_value = "text")]
@@ -202,6 +205,7 @@ impl Command {
             | Command::Click { .. }
             | Command::Type { .. }
             | Command::Key { .. }
+            | Command::Mcp
             | Command::Screenshot { .. } => Format::Text,
         }
     }

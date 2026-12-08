@@ -13,6 +13,7 @@ mod node;
 mod provider;
 mod render;
 mod selector;
+mod wait;
 mod wire;
 
 pub use action::{Action, ActionKind, ActionOutcome, MouseButton, Via};
@@ -30,6 +31,7 @@ pub use selector::{
     Attr, Combinator, Filter, Match, Op, ParseError, PathStep, Pseudo, Selector, Step, exactly_one,
     find, find_in, find_one, selector_for,
 };
+pub use wait::{WaitOptions, wait_for, worth_waiting};
 
 /// Wire version of the contracts (§10.3 `protocol`, §11.5).
 pub const PROTOCOL: u32 = 1;

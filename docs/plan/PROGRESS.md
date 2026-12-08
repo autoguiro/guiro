@@ -13,7 +13,7 @@
 | 05 | Зонд Qt: из PoC в продукт, kesl-gui           | 🟡 код готов, ждёт VM |
 | 06 | Linux: ввод и захват                          | 🟡 код готов, ждёт VM |
 | 07 | Визуальный слой                               | ⬜     |
-| 08 | MCP-сервер                                    | 🟡     |
+| 08 | MCP-сервер                                    | 🟡 код готов, ждёт VM |
 | 09 | TUI-инспектор                                 | 🟡     |
 | 10 | CDP и матрица Linux                           | ⬜     |
 | 11 | Windows: чтение                               | ✅     |
@@ -69,6 +69,10 @@
   `screenshot --screen` (ScreenCast + PipeWire); п. 5 — совпадают ли координаты XWayland-окна с кадром
   монитора (масштаб, два монитора) → способ и результат в platform-notes; X11-сеанс с `us,ru` — `type`
   кириллицы отвечает «на другой раскладке».
+- **08:** Claude Code с `hangui mcp` (конфиг — `docs/mcp.md`) без подсказок: (а) «посчитай 17*23 в калькуляторе» на
+  gnome-calculator, (б) «запусти kesl-gui и скажи статус Protection Center» (зонд); лог вызовов сюда.
+  `scripts/e2e-mcp.py` с умолчаниями (gnome-calculator, `1 7 × 2 3 =` → 391). Подобрать `SNAPSHOT_BUDGET` (сейчас 400)
+  на «Параметрах» GNOME.
 
 ## Открытые вопросы владельцу
 
@@ -261,3 +265,18 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   приложению его пропускает, `tree` без селектора печатает без поддерева, `watch --hover` над ним не обрывается.
 - D18: `.cargo/config.toml` с `+crt-static`; бинарь Windows 723 456 → **1 198 080 Б** (~99 КБ — статический CRT),
   `dumpbin /dependents` — только системные DLL. После слияния с 05/06: тесты Windows 111, WSL 144; fmt/clippy чисты.
+
+**08 (2026-12-08)** — `crates/hangui-mcp` (`rmcp` 3.12, stdio, tokio current-thread + `spawn_blocking`), `hangui mcp`,
+`docs/mcp.md`. Стенд: Windows + WSL Debian 13/WSLg (VM без диска).
+- 13 инструментов §7 поверх `Session` (синхронна, тестируется без транспорта); платформа — трейт `Host` в `apps/hangui`
+  (`mcp.rs`: провайдер открывается лениво, на Linux — без обязательной шины AT-SPI; `launch` — общий с CLI `probe::start`).
+- Ссылки `[eN]`: `snapshot` обнуляет, `find`/`inspect`/`wait_for`/действия добавляют; чужая ссылка — `stale` с `fix`.
+  Снимок без `depth` — обход по уровням до 400 узлов, `… N children` и подсказка. Ошибки — §6-текст с `fix` (`isError`).
+  `vision` — плюс PNG; приложение без дерева — подсказка `launch`. Ожидание вынесено в ядро: `hangui_core::wait_for`.
+- Найдено: провайдер со своим tokio (AT-SPI, зонд) ронял процесс паникой при выходе (drop внутри `block_on`) —
+  `Session::close` после `block_on`. Два `hangui-sample` от параллельной сессии 09 в одном WSLg → `ambiguous`; e2e — по pid.
+- Приёмка в WSL: `scripts/e2e-mcp.py` (gtk3-sample, `C 7 + 5 =` → `12`) **3 PASS подряд**; через MCP `launch` тестового
+  Qt-приложения с зондом 5.9 → `snapshot` → `act` «Greet» → `find` «Hello» — PASS. Claude Code на VM — в долг.
+- contracts §7 (формат снимка, `doctor app?`, `Host`), §8 (`wait_for`). D18: Linux 4 173 232 → **5 639 376 Б**,
+  Windows 1 198 080 → **3 251 712 Б** (rmcp тянет tokio-util, schemars, jiff, sha2, uuid). Тесты: Windows 129, WSL 162.
+
