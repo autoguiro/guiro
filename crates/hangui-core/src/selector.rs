@@ -3,7 +3,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, ErrorCode, Result};
 use crate::node::{Node, Role, State};
 use crate::provider::{Handle, Provider};
 use crate::render::label;
@@ -538,7 +538,7 @@ pub fn find_in(
         let mut seen = HashSet::new();
         for (handle, node) in apps.iter().filter(|(_, node)| scope(node)) {
             let mut path = vec![PathStep::of(node)];
-            walk(
+            let walked = walk(
                 provider,
                 handle,
                 &mut path,
@@ -546,7 +546,15 @@ pub fn find_in(
                 &mut counters,
                 &mut seen,
                 &mut matches,
-            )?;
+            );
+            // An application the OS will not let us read (UIPI on Windows)
+            // is skipped by a search that did not name it: it must not hide
+            // the others, and `wait` must keep waiting through it. Naming it
+            // (`application[…] >> …`) reports `permission_denied`.
+            match walked {
+                Err(err) if err.code == ErrorCode::PermissionDenied => {}
+                other => other?,
+            }
         }
     }
 
