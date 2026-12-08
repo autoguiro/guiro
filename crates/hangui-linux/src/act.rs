@@ -50,9 +50,7 @@ pub(crate) async fn perform(bus: &Bus, obj: &Obj, action: &Action) -> Result<Act
         kind => {
             return Err(
                 Error::unsupported(format!("`{kind}` is OS input, not a semantic action"))
-                    .with_fix(
-                        "batch 06 adds X11 and portal input; until then use the semantic actions",
-                    ),
+                    .with_fix("OS input is `hangui click`, `hangui type` and `hangui key`"),
             );
         }
     }
@@ -313,7 +311,7 @@ pub(crate) async fn plan(bus: &Bus, obj: &Obj, action: &Action) -> Result<String
         ActionKind::ScrollIntoView => "Component.ScrollTo(anywhere)".to_owned(),
         kind => {
             return Err(Error::unsupported(format!(
-                "`{kind}` is OS input and arrives with batch 06"
+                "`{kind}` is OS input, not a semantic action"
             )));
         }
     })

@@ -7,7 +7,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::action::{Action, ActionOutcome};
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::image::Image;
 use crate::node::{Node, Source};
 use crate::wire::wire_enum;
 
@@ -143,6 +144,37 @@ pub trait Provider: Send + Sync {
     fn pointer(&self) -> Result<(i32, i32)>;
 
     fn doctor(&self) -> Vec<Check>;
+
+    /// OS input that no element carries (§4, batch 06): `click --at X,Y`
+    /// (`at` in the coordinates of [`Provider::at_point`]), `type` without
+    /// `--into`, `key`. Input aimed at an element goes through
+    /// [`Provider::perform`], which re-reads the element first.
+    fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()> {
+        let _ = at;
+        Err(Error::unsupported(format!(
+            "this provider cannot send `{}` as OS input",
+            action.kind
+        )))
+    }
+
+    /// Pixels of an application window, of one element, or of the screen
+    /// (§5 `screenshot`, batch 06).
+    fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        let _ = shot;
+        Err(Error::unsupported("this provider cannot capture pixels"))
+    }
+}
+
+/// What `screenshot` captures (§5).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Shot {
+    /// The main window of the application with this name (`--app A`): the
+    /// accessible name, the X11 `WM_CLASS` or the process name.
+    App(String),
+    /// One element, cut out of its window by `bounds` (or `window_bounds`).
+    Element(Handle),
+    /// The whole screen (`--screen`).
+    Screen,
 }
 
 /// What `watch` reports on (§8, added by batch 03).

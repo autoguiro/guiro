@@ -8,13 +8,35 @@
 mod a11y;
 mod act;
 mod bus;
+mod capture;
+mod desktop;
 mod doctor;
 mod events;
+mod keysym;
 mod map;
 mod node;
+mod pipewire;
+mod portal;
 mod provider;
 mod x11;
+mod xtest;
 
 pub use a11y::{enable as enable_accessibility, status as accessibility_status};
+pub use desktop::Desktop;
 pub use doctor::checks as doctor;
 pub use provider::AtSpiProvider;
+
+/// The OS provider. When the accessibility bus cannot be reached and the
+/// command needs no tree (`click --at`, `key`, `type`, `screenshot --app`),
+/// a [`Desktop`] still sends input and captures pixels — kesl-gui has no
+/// tree at all (batch 00).
+///
+/// # Errors
+/// The bus error (§6 `permission_denied` with a `fix`) when a tree is needed.
+pub fn connect(needs_tree: bool) -> hangui_core::Result<Box<dyn hangui_core::Provider>> {
+    match AtSpiProvider::connect() {
+        Ok(provider) => Ok(Box::new(provider)),
+        Err(err) if !needs_tree => Ok(Box::new(Desktop::new(err))),
+        Err(err) => Err(err),
+    }
+}
