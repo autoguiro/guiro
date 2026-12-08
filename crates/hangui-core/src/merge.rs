@@ -1,0 +1,368 @@
+//! Several providers as one (batch 05 task 5): `apps` lists the applications
+//! of every source; an application that two sources know (the same pid)
+//! appears once — the a11y tree, unless it is empty and another source has
+//! one (the probe), or the caller asked for a source (`--source`).
+
+use std::any::Any;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::action::{Action, ActionOutcome};
+use crate::error::{Error, ErrorCode, Result};
+use crate::node::{Node, Source};
+use crate::provider::{Check, Event, EventKind, Handle, Provider};
+
+/// The provider a handle came from, and the handle that provider gave.
+struct Routed {
+    index: usize,
+    inner: Handle,
+}
+
+pub struct MergedProvider {
+    providers: Vec<Box<dyn Provider>>,
+    prefer: Option<Source>,
+}
+
+impl MergedProvider {
+    /// `providers` in ladder order (a11y first); `prefer` is the source to
+    /// show for an application that has several (`tree --source`).
+    #[must_use]
+    pub fn new(providers: Vec<Box<dyn Provider>>, prefer: Option<Source>) -> Self {
+        Self { providers, prefer }
+    }
+
+    fn wrap(index: usize, (handle, node): (Handle, Node)) -> (Handle, Node) {
+        (Self::wrap_handle(index, handle), node)
+    }
+
+    fn wrap_handle(index: usize, handle: Handle) -> Handle {
+        let key = format!("{index}|{}", handle.key());
+        let data: Arc<dyn Any + Send + Sync> = Arc::new(Routed {
+            index,
+            inner: handle,
+        });
+        Handle::with_data(key, data)
+    }
+
+    /// The provider and its own handle. A handle that lost its data (built
+    /// from a key alone) is routed by the key's prefix.
+    fn route(&self, handle: &Handle) -> Result<(&dyn Provider, Handle)> {
+        let (index, inner) = match handle.data::<Routed>() {
+            Some(routed) => (routed.index, routed.inner.clone()),
+            None => {
+                let (index, key) = handle
+                    .key()
+                    .split_once('|')
+                    .and_then(|(index, key)| Some((index.parse::<usize>().ok()?, key)))
+                    .ok_or_else(|| Error::stale(format!("{handle:?} belongs to no source")))?;
+                (index, Handle::opaque(key))
+            }
+        };
+        let provider = self
+            .providers
+            .get(index)
+            .ok_or_else(|| Error::stale(format!("{handle:?} belongs to no source")))?;
+        Ok((provider.as_ref(), inner))
+    }
+
+    /// Which of several nodes of one application to show.
+    fn choose(&self, candidates: &[(usize, Handle, Node)]) -> usize {
+        if let Some(wanted) = self.prefer
+            && let Some(at) = candidates
+                .iter()
+                .position(|(_, _, node)| node.source == wanted)
+        {
+            return at;
+        }
+        // The first source (a11y) unless its tree is empty and a later one
+        // has a tree.
+        candidates
+            .iter()
+            .position(|(_, _, node)| node.child_count > 0)
+            .unwrap_or(0)
+    }
+
+    /// Asks every provider in turn; the first answer wins, `None` goes on to
+    /// the next, and errors are returned only when nobody answered.
+    fn first<T>(
+        &self,
+        order: &[usize],
+        mut ask: impl FnMut(&dyn Provider) -> Result<Option<T>>,
+    ) -> Result<Option<(usize, T)>> {
+        let mut error = None;
+        let mut answered = false;
+        for &index in order {
+            match ask(self.providers[index].as_ref()) {
+                Ok(Some(found)) => return Ok(Some((index, found))),
+                Ok(None) => answered = true,
+                Err(err) => {
+                    error.get_or_insert(err);
+                }
+            }
+        }
+        match error {
+            Some(err) if !answered => Err(err),
+            _ => Ok(None),
+        }
+    }
+
+    /// Later sources first: the probe answers only for applications started
+    /// with it, and those are the ones a user points at; a11y hit-testing
+    /// does not follow the stacking order either.
+    fn probe_first(&self) -> Vec<usize> {
+        (0..self.providers.len()).rev().collect()
+    }
+}
+
+impl Provider for MergedProvider {
+    fn apps(&self) -> Result<Vec<(Handle, Node)>> {
+        let mut order: Vec<Option<u32>> = Vec::new();
+        let mut by_pid: HashMap<u32, Vec<(usize, Handle, Node)>> = HashMap::new();
+        let mut without_pid = Vec::new();
+        let mut errors = Vec::new();
+        for (index, provider) in self.providers.iter().enumerate() {
+            let apps = match provider.apps() {
+                Ok(apps) => apps,
+                Err(err) => {
+                    errors.push(err);
+                    continue;
+                }
+            };
+            for (handle, node) in apps {
+                match node.pid {
+                    Some(pid) => {
+                        let entry = by_pid.entry(pid).or_default();
+                        if entry.is_empty() {
+                            order.push(Some(pid));
+                        }
+                        entry.push((index, handle, node));
+                    }
+                    None => {
+                        order.push(None);
+                        without_pid.push((index, handle, node));
+                    }
+                }
+            }
+        }
+        if errors.len() == self.providers.len()
+            && let Some(err) = errors.into_iter().next()
+        {
+            return Err(err);
+        }
+        let mut without_pid = without_pid.into_iter();
+        let mut out = Vec::new();
+        for slot in order {
+            let (index, handle, node) = match slot {
+                Some(pid) => {
+                    let mut candidates = by_pid.remove(&pid).unwrap_or_default();
+                    if candidates.is_empty() {
+                        continue;
+                    }
+                    let at = self.choose(&candidates);
+                    candidates.swap_remove(at)
+                }
+                None => match without_pid.next() {
+                    Some(found) => found,
+                    None => continue,
+                },
+            };
+            out.push(Self::wrap(index, (handle, node)));
+        }
+        Ok(out)
+    }
+
+    fn children(&self, of: &Handle) -> Result<Vec<(Handle, Node)>> {
+        if of.key().is_empty() {
+            return self.apps();
+        }
+        let (provider, inner) = self.route(of)?;
+        let index = self.index_of(of)?;
+        Ok(provider
+            .children(&inner)?
+            .into_iter()
+            .map(|found| Self::wrap(index, found))
+            .collect())
+    }
+
+    fn node(&self, handle: &Handle) -> Result<Node> {
+        let (provider, inner) = self.route(handle)?;
+        provider.node(&inner)
+    }
+
+    fn at_point(&self, x: i32, y: i32) -> Result<Option<(Handle, Node)>> {
+        Ok(self
+            .first(&self.probe_first(), |provider| provider.at_point(x, y))?
+            .map(|(index, found)| Self::wrap(index, found)))
+    }
+
+    fn focused(&self) -> Result<Option<(Handle, Node)>> {
+        // The probe reports a focus only while a window of its application is
+        // active, so asking it first cannot hide another application's focus.
+        Ok(self
+            .first(&self.probe_first(), |provider| provider.focused())?
+            .map(|(index, found)| Self::wrap(index, found)))
+    }
+
+    fn parent(&self, handle: &Handle) -> Result<Option<Handle>> {
+        let (provider, inner) = self.route(handle)?;
+        let index = self.index_of(handle)?;
+        Ok(provider
+            .parent(&inner)?
+            .map(|parent| Self::wrap_handle(index, parent)))
+    }
+
+    fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        let (provider, inner) = self.route(handle)?;
+        provider.perform(&inner, action)
+    }
+
+    fn plan(&self, handle: &Handle, action: &Action) -> Result<String> {
+        let (provider, inner) = self.route(handle)?;
+        provider.plan(&inner, action)
+    }
+
+    fn subscribe(&self, kinds: &[EventKind]) -> Result<()> {
+        let mut first_error = None;
+        let mut any = false;
+        for provider in &self.providers {
+            match provider.subscribe(kinds) {
+                Ok(()) => any = true,
+                Err(err) => {
+                    first_error.get_or_insert(err);
+                }
+            }
+        }
+        match first_error {
+            Some(err) if !any => Err(err),
+            _ => Ok(()),
+        }
+    }
+
+    fn next_event(&self, timeout: Duration) -> Result<Option<Event>> {
+        if self.providers.len() == 1 {
+            return self.providers[0].next_event(timeout);
+        }
+        // Each source gets a short turn until the time is up.
+        let slice = Duration::from_millis(50);
+        let deadline = Instant::now() + timeout;
+        loop {
+            for (index, provider) in self.providers.iter().enumerate() {
+                let left = deadline.saturating_duration_since(Instant::now());
+                match provider.next_event(left.min(slice)) {
+                    Ok(Some(mut event)) => {
+                        event.handle = Self::wrap_handle(index, event.handle);
+                        return Ok(Some(event));
+                    }
+                    Ok(None) => {}
+                    // A source without events must not end `watch` for the others.
+                    Err(err) if err.code == ErrorCode::Unsupported => {}
+                    Err(err) => return Err(err),
+                }
+            }
+            if Instant::now() >= deadline {
+                return Ok(None);
+            }
+        }
+    }
+
+    fn pointer(&self) -> Result<(i32, i32)> {
+        let mut first_error = None;
+        for provider in &self.providers {
+            match provider.pointer() {
+                Ok(point) => return Ok(point),
+                Err(err) => {
+                    first_error.get_or_insert(err);
+                }
+            }
+        }
+        Err(first_error.unwrap_or_else(|| Error::unsupported("no source reports the pointer")))
+    }
+
+    fn doctor(&self) -> Vec<Check> {
+        self.providers
+            .iter()
+            .flat_map(|provider| provider.doctor())
+            .collect()
+    }
+}
+
+impl MergedProvider {
+    fn index_of(&self, handle: &Handle) -> Result<usize> {
+        match handle.data::<Routed>() {
+            Some(routed) => Ok(routed.index),
+            None => handle
+                .key()
+                .split_once('|')
+                .and_then(|(index, _)| index.parse().ok())
+                .ok_or_else(|| Error::stale(format!("{handle:?} belongs to no source"))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::FixtureProvider;
+    use crate::selector::{Selector, find_one};
+
+    fn fixture(json: &str) -> Box<dyn Provider> {
+        Box::new(FixtureProvider::from_json(json).unwrap())
+    }
+
+    const A11Y: &str =
+        r#"{"role":"application","source":"a11y","name":"kesl-gui","pid":7,"children":[]}"#;
+    const A11Y_FULL: &str = r#"{"role":"application","source":"a11y","name":"calc","pid":8,"children":[
+        {"role":"window","source":"a11y","name":"Calc","states":["enabled","visible"],"children":[]}]}"#;
+    const PROBE: &str = r#"{"role":"application","source":"probe","name":"kesl-gui","pid":7,"children":[
+        {"role":"window","source":"probe","name":"KESL","states":["enabled","visible"],"children":[
+          {"role":"button","source":"probe","name":"View","states":["enabled","visible"],"actions":["invoke"]}]}]}"#;
+
+    #[test]
+    fn an_empty_a11y_tree_gives_way_to_the_probe() {
+        let merged = MergedProvider::new(vec![fixture(A11Y), fixture(PROBE)], None);
+        let apps = merged.apps().unwrap();
+        assert_eq!(apps.len(), 1);
+        assert_eq!(apps[0].1.source, Source::Probe);
+
+        let view = find_one(
+            &merged,
+            &Selector::parse(r#"application[name="kesl-gui"] >> button[name="View"]"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(view.node.source, Source::Probe);
+        // The handle routes back to the probe: re-reading and parents work.
+        assert_eq!(
+            merged.node(&view.handle).unwrap().name.as_deref(),
+            Some("View")
+        );
+        assert!(merged.parent(&view.handle).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_full_a11y_tree_stays_unless_a_source_is_asked_for() {
+        let probe_calc = PROBE
+            .replace("kesl-gui", "calc")
+            .replace("\"pid\":7", "\"pid\":8");
+        let both = || vec![fixture(A11Y_FULL), fixture(&probe_calc)];
+        let apps = MergedProvider::new(both(), None).apps().unwrap();
+        assert_eq!(apps.len(), 1);
+        assert_eq!(apps[0].1.source, Source::A11y);
+        let apps = MergedProvider::new(both(), Some(Source::Probe))
+            .apps()
+            .unwrap();
+        assert_eq!(apps[0].1.source, Source::Probe);
+    }
+
+    #[test]
+    fn applications_of_different_sources_are_all_listed() {
+        let merged = MergedProvider::new(vec![fixture(A11Y_FULL), fixture(PROBE)], None);
+        let names: Vec<_> = merged
+            .apps()
+            .unwrap()
+            .into_iter()
+            .filter_map(|(_, node)| node.name)
+            .collect();
+        assert_eq!(names, ["calc", "kesl-gui"]);
+    }
+}

@@ -115,8 +115,9 @@ window[name~="kaspersky"] >> tab_list > tab:nth(2)
 
 ```
 hangui doctor [<app>]                       окружение; для app — доступные ступени
-hangui launch [--probe auto|qt5|qt6|none] [--cdp] -- <cmd> [args]
-                                            запуск приложения с зондом/CDP
+hangui launch [--probe auto|qt5|qt6|none] [--cdp] [--timeout MS] -- <cmd> [args]
+                                            запуск приложения с зондом/CDP;
+                                            ждёт `hello` (10000 мс), json: {pid,app,sources,log}
 hangui apps                                 [--format text|json]
 hangui tree [<selector>] [--depth N] [--all] [--source S] [--format text|json]
 hangui screenshot (<selector> | --app A) -o <file.png>
@@ -263,7 +264,12 @@ node, &TreeOptions { depth, all, source })` по одному вызову `chil
 короткий уникальный из `application[…] >> *[id=…]`, `application[…] >>
 role[name=…]` и пути `application[…] > *:nth(N) > …`; селектор ограничен
 приложением, как в §11.3. Несколько провайдеров (a11y, зонд, CDP, vision)
-объединяет `hangui-core` (пачка 05 вводит слияние).
+объединяет `hangui_core::MergedProvider::new(providers, prefer: Option<Source>)`
+(пачка 05): ключи оборачиваются как `"<номер провайдера>|<ключ>"`; на один
+pid — одно приложение: первый провайдер (a11y), у чьего узла есть дети
+(`child_count > 0`), иначе первый; `prefer` (`tree --source`) выбирает
+источник явно. `at_point` и `focused` спрашивают провайдеры с последнего
+(зонд раньше a11y) и берут первый непустой ответ.
 
 ## 9. Протокол зондов (`probes/*` ↔ `hangui-probe`)
 
@@ -273,13 +279,16 @@ role[name=…]` и пути `application[…] > *:nth(N) > …`; селекто�
 
 | Запрос | Ответ |
 |---|---|
-| `{"cmd":"hello"}` | `{"toolkit":"qt5","version":"5.9.5","pid":…,"app":"…","protocol":1}` |
-| `{"cmd":"tree","depth":N?}` | `{"windows":[{id,class,title,visible,geometry,root}]}`; узел: `id`, `class`, `objectName?`, `visible`, `enabled`, `rect` (в окне), `props{}`, `acc{role,name,description?,value?,states[],actions[]}?`, `children[]?` |
-| `{"cmd":"act","id":…,"action":"invoke"\|"focus"\|"set_value"\|"toggle",…}` | `{"ok":true,"via":"semantic"\|"in_process"}` или ошибка §6 |
+| `{"cmd":"hello"}` | `{"toolkit":"qt5","version":"5.9.5","pid":…,"app":"…","platform":"xcb","protocol":1}` |
+| `{"cmd":"tree","depth":N?}` | `{…заголовок hello…,"windows":[{id,class,title,visible,active,geometry,root}]}`; узел: `id`, `class`, `objectName?`, `visible`, `enabled`, `focused?`, `rect` (в окне), `props{}`, `writable[]` (`text`/`value`/`checked`), `methods[]` (`click`/`clicked`/`toggle`), `acc{role,name,description?,value?,states[],actions[]}?`, `children[]?`, `child_count` |
+| `{"cmd":"act","id":…,"action":"invoke"\|"focus"\|"set_value"\|"toggle","value"?:…,"no_fallback"?:true}` | `{"ok":true,"via":"semantic"\|"in_process"}` или ошибка §6 |
 | `{"cmd":"key","id"?:…,"chord":"ctrl+a"}`, `{"cmd":"type","id"?:…,"text":"…"}` | как `act` |
 
-`id` живёт, пока жив объект; мёртвый → `stale`. PoC (`probes/qt5`, команды
-`tree`/`click`) — предшественник; пачка 05 приводит его к этой таблице.
+Qt 5: сокет `qt5-<pid>.sock`; ответ уходит до действия (действие —
+`QTimer::singleShot(0)`), поэтому клиент ждёт ~150 мс перед проверкой.
+`focused` есть только у узла с фокусом в активном окне приложения.
+`no_fallback` запрещает синтетический `QMouseEvent` (`via: in_process`).
+`id` живёт, пока жив объект; мёртвый → `stale`.
 
 ## 10. HTTP API (`hangui serve`, пачка 16)
 

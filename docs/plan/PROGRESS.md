@@ -10,7 +10,7 @@
 | 02 | Linux: чтение дерева AT-SPI                   | ✅     |
 | 03 | Linux: поиск, hit-test, фокус                 | ✅     |
 | 04 | Linux: семантические действия                 | ✅     |
-| 05 | Зонд Qt: из PoC в продукт, kesl-gui           | 🟡     |
+| 05 | Зонд Qt: из PoC в продукт, kesl-gui           | 🟡 код готов, ждёт VM |
 | 06 | Linux: ввод и захват                          | 🟡     |
 | 07 | Визуальный слой                               | ⬜     |
 | 08 | MCP-сервер                                    | ⬜     |
@@ -58,7 +58,11 @@
   (пункты с kesl-gui перенесены в 05, п. 7).
 - **04:** `scripts/e2e-a11y.sh` с умолчаниями (gnome-calculator + «Параметры») 3 раза подряд;
   `focus` на GTK4 → `unsupported`.
-- **05, 06** (когда дойдут): всё с kesl-gui и порталом Wayland — см. врезки в их файлах.
+- **05:** `hangui launch -- /opt/kaspersky/kesl/libexec/kesl-gui` (зонд `qt5/5.9` из `HANGUI_PROBE_DIR`),
+  `tree 'application[name="kesl-gui"]'` = карта PoC; `do invoke '*[name="View"]'` → «Protection Center»;
+  `do invoke '*[name="Reports"]'` выключенной → exit 9; `watch --hover` над кнопкой kesl-gui; `doctor kesl-gui`
+  без моста; `scripts/e2e-probe.sh` на VM; `type --into` в тестовом приложении — после слияния 06.
+- **06** (когда дойдёт): всё с порталом Wayland — см. врезку в файле пачки.
 
 ## Открытые вопросы владельцу
 
@@ -213,3 +217,15 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   вызова (раньше молча терялись и сдвигали `:nth`). Подписка на сигнал запоминается только после успеха.
 - `selector_for`: id с `"` больше не роняет генерацию — переход к имени/пути.
 - Проверено: fmt/clippy/test на Windows (70 тестов) и в WSL (89); `scripts/e2e-a11y.sh` на gtk3-sample — 3 PASS подряд.
+
+**05 (2026-12-08)** — зонд Qt 5 по §9, `crates/hangui-probe`, `hangui launch`, слияние источников. Стенд: WSL Debian 13/WSLg.
+- Зонд: `hello`/`tree`/`act`/`key`/`type`, деревья QWidget и Quick, JSON вручную; invoke — press → `click()` → `clicked()` →
+  `QMouseEvent`. `probes/qt5/fetch-qt.sh 5.9.5|5.15` (bionic/Debian `.deb`, без root), `probes/qt5/testapp/`.
+- **Гипотеза п. 4 подтверждена в одну сторону:** сборка против 5.9 работает в приложении на 5.15.15 (дерево и все
+  действия); сборка 5.15 в приложении на 5.9.5 — `version 'Qt_5.15' not found`, приложение не стартует. Правило выбора
+  в `hangui-probe`: самая новая сборка с минорной ≤ минорной цели (architecture «Зонды»).
+- `scripts/e2e-probe.sh` PASS на 5.9.5 и 5.15: launch, doctor, tree, set_value/invoke/toggle, disabled → exit 9, Quick
+  `clicked()`, `inspect --at` центр «Greet» → он, `watch --focus` по циклу: #nameEdit → Greet → Remember → #count → Quit → #nameEdit.
+- contracts: §5 `launch --timeout`, §8 `MergedProvider`, §9 поля `focused`/`writable`/`methods`/`child_count`/`active`/`platform`,
+  `no_fallback`. Тесты клиента — на записанных ответах (kesl PoC + testapp). Вшивание зондов (D18) — пачка 15.
+- D18: новых зависимостей нет; release-бинарь Linux 3 136 992 Б → **3 417 440 Б**. Тесты: Windows 92, WSL 115.

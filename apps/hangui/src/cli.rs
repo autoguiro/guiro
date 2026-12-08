@@ -36,6 +36,24 @@ pub enum Command {
         command: A11yCommand,
     },
 
+    /// Start an application with a probe in it (§5, batch 05)
+    Launch {
+        /// Which probe: `auto` picks one by the Qt the binary links
+        #[arg(long, value_enum, default_value = "auto")]
+        probe: ProbeArg,
+        /// Start Chromium/Electron with CDP (batch 10)
+        #[arg(long)]
+        cdp: bool,
+        /// How long to wait for the probe to answer, in milliseconds
+        #[arg(long, value_name = "MS", default_value_t = 10000)]
+        timeout: u64,
+        #[arg(long, value_enum, default_value = "text")]
+        format: Format,
+        /// The command and its arguments, after `--`
+        #[arg(last = true, required = true, value_name = "CMD")]
+        command: Vec<String>,
+    },
+
     /// List running applications
     Apps {
         #[arg(long, value_enum, default_value = "text")]
@@ -136,6 +154,7 @@ impl Command {
             | Command::Tree { format, .. }
             | Command::Find { format, .. }
             | Command::Inspect { format, .. }
+            | Command::Launch { format, .. }
             | Command::Version { format } => *format,
             Command::Do { .. }
             | Command::A11y { .. }
@@ -157,6 +176,14 @@ pub enum A11yCommand {
 pub enum Format {
     Text,
     Json,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ProbeArg {
+    Auto,
+    Qt5,
+    Qt6,
+    None,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]

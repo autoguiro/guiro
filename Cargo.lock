@@ -438,6 +438,7 @@ dependencies = [
  "clap",
  "hangui-core",
  "hangui-linux",
+ "hangui-probe",
  "serde",
  "serde_json",
 ]
@@ -460,6 +461,15 @@ dependencies = [
  "serde_json",
  "tokio",
  "x11rb",
+]
+
+[[package]]
+name = "hangui-probe"
+version = "0.1.0"
+dependencies = [
+ "hangui-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
