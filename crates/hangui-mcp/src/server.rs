@@ -1,0 +1,210 @@
+//! The tools of §7 over MCP (`rmcp`, stdio). Each call runs on tokio's
+//! blocking pool (D6): providers are synchronous, and one session is used by
+//! one call at a time.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+// `Result` keeps its std meaning here: the rmcp macros spell it unqualified.
+use hangui_core::{Error, error_text};
+use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
+use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
+
+use crate::session::{
+    ActArgs, ClickAtArgs, DoctorArgs, FindArgs, LaunchArgs, PressKeyArgs, RefArgs, Reply,
+    ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs, WaitForArgs,
+};
+
+/// What the model is told once, at `initialize`.
+pub const INSTRUCTIONS: &str = "hangui maps and drives the GUI of any application. \
+Start with `list_apps`, then `snapshot` with `app`: one line per element, \
+`[e12] role \"name\" #id [states] (actions)`. Act on a ref: `act` ref=\"e12\" action=\"invoke\". \
+Refs live until the next `snapshot`; after an action that changes the window, take a new one. \
+Selectors (for `find`, `wait_for` and tests): `application[name=\"App\"] >> button[name=\"OK\"]`; \
+`>>` any descendant, `>` child, `[name~=\"part\"]` substring, `[id=\"x\"]` the `#x`, `:nth(2)`. \
+An application that shows no tree: `launch` it (a probe reads its toolkit) or ask `doctor`. \
+Errors end with `fix:` — follow it.";
+
+#[derive(Clone)]
+pub struct Server {
+    session: Arc<Mutex<Session>>,
+    tool_router: ToolRouter<Self>,
+}
+
+#[tool_router]
+impl Server {
+    #[must_use]
+    pub fn new(session: Session) -> Self {
+        Self::shared(Arc::new(Mutex::new(session)))
+    }
+
+    /// A server over a session the caller keeps a hold of, to close it
+    /// outside the runtime (see `serve_stdio`).
+    #[must_use]
+    pub fn shared(session: Arc<Mutex<Session>>) -> Self {
+        Self {
+            session,
+            tool_router: Self::tool_router(),
+        }
+    }
+
+    async fn run<F>(&self, tool: F) -> CallToolResult
+    where
+        F: FnOnce(&mut Session) -> hangui_core::Result<Reply> + Send + 'static,
+    {
+        let session = self.session.clone();
+        let done = tokio::task::spawn_blocking(move || {
+            // A tool that panicked leaves the table of refs as it was; the
+            // session goes on rather than refusing every later call.
+            let mut session = session.lock().unwrap_or_else(PoisonError::into_inner);
+            session.call(tool)
+        })
+        .await;
+        match done {
+            Ok(Ok(reply)) => into_result(reply),
+            Ok(Err(err)) => error_result(&err),
+            Err(join) => error_result(&Error::internal(format!("the tool failed: {join}"))),
+        }
+    }
+
+    #[tool(description = "Running applications: name, pid, source of the map (a11y/probe/…).")]
+    async fn list_apps(&self) -> CallToolResult {
+        self.run(Session::list_apps).await
+    }
+
+    #[tool(
+        description = "Start an application with a probe, so even a toolkit without an \
+                       accessibility bridge (Qt, kesl-gui) gets a map. E.g. command=\"/usr/bin/app\"."
+    )]
+    async fn launch(&self, Parameters(args): Parameters<LaunchArgs>) -> CallToolResult {
+        self.run(move |session| session.launch(&args)).await
+    }
+
+    #[tool(
+        description = "The map: one line per element with a ref, `[e3] button \"OK\" (invoke)`. \
+                       E.g. app=\"gnome-calculator\", or selector=\"window >> tab_panel\" for a part. \
+                       A large tree is cut unless `depth` is given. Resets the refs."
+    )]
+    async fn snapshot(&self, Parameters(args): Parameters<SnapshotArgs>) -> CallToolResult {
+        self.run(move |session| session.snapshot(&args)).await
+    }
+
+    #[tool(description = "PNG of an application's window (`app`) or of one element (`ref`).")]
+    async fn screenshot(&self, Parameters(args): Parameters<ScreenshotArgs>) -> CallToolResult {
+        self.run(move |session| session.screenshot(&args)).await
+    }
+
+    #[tool(
+        description = "Click at x,y inside an application's window, as seen in its image. \
+                       Prefer `act` on a ref when the element is in the map."
+    )]
+    async fn click_at(&self, Parameters(args): Parameters<ClickAtArgs>) -> CallToolResult {
+        self.run(move |session| session.click_at(&args)).await
+    }
+
+    #[tool(description = "Every element a selector matches, with refs. \
+                       E.g. selector=\"application[name=\\\"gnome-calculator\\\"] >> button[name~=\\\"7\\\"]\".")]
+    async fn find(&self, Parameters(args): Parameters<FindArgs>) -> CallToolResult {
+        self.run(move |session| session.find(&args)).await
+    }
+
+    #[tool(
+        description = "All properties of one element (`ref` or `selector`) and the stable \
+                       selector a test should use for it."
+    )]
+    async fn inspect(&self, Parameters(args): Parameters<TargetArgs>) -> CallToolResult {
+        self.run(move |session| session.inspect(&args)).await
+    }
+
+    #[tool(
+        description = "Act on one element: ref=\"e12\" action=\"invoke\". Actions: invoke, focus, \
+                       set_value (with `value`), toggle, expand, collapse, select, scroll_into_view, click."
+    )]
+    async fn act(&self, Parameters(args): Parameters<ActArgs>) -> CallToolResult {
+        self.run(move |session| session.act(&args)).await
+    }
+
+    #[tool(description = "Type text into an element (`ref`) or into the focused one.")]
+    async fn type_text(&self, Parameters(args): Parameters<TypeTextArgs>) -> CallToolResult {
+        self.run(move |session| session.type_text(&args)).await
+    }
+
+    #[tool(description = "Press a key or chord: chord=\"enter\", \"ctrl+a\", \"alt+f4\".")]
+    async fn press_key(&self, Parameters(args): Parameters<PressKeyArgs>) -> CallToolResult {
+        self.run(move |session| session.press_key(&args)).await
+    }
+
+    #[tool(
+        description = "Wait until exactly one element matches the selector (or none, with \
+                       gone=true). E.g. selector=\"dialog[name=\\\"Save\\\"]\" timeout_ms=5000."
+    )]
+    async fn wait_for(&self, Parameters(args): Parameters<WaitForArgs>) -> CallToolResult {
+        self.run(move |session| session.wait_for(&args)).await
+    }
+
+    #[tool(
+        description = "Check the environment; with `app`, which sources it has and how to \
+                       enable the next one."
+    )]
+    async fn doctor(&self, Parameters(args): Parameters<DoctorArgs>) -> CallToolResult {
+        self.run(move |session| session.doctor(&args)).await
+    }
+
+    #[tool(description = "The stable selector for a ref, to put in a test.")]
+    async fn selector_for(&self, Parameters(args): Parameters<RefArgs>) -> CallToolResult {
+        self.run(move |session| session.selector_for(&args)).await
+    }
+}
+
+#[tool_handler(router = self.tool_router)]
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("hangui", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS)
+    }
+}
+
+fn into_result(reply: Reply) -> CallToolResult {
+    let mut content = vec![ContentBlock::text(reply.text)];
+    if let Some(png) = reply.png {
+        content.push(ContentBlock::image(STANDARD.encode(png), "image/png"));
+    }
+    CallToolResult::success(content)
+}
+
+/// §6 as text, `fix` included: the model reads it and corrects itself.
+fn error_result(err: &Error) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(error_text(err))])
+}
+
+/// `hangui mcp`: serves `session` on stdin/stdout until the client closes it.
+pub fn serve_stdio(session: Session) -> hangui_core::Result<()> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|err| Error::internal(format!("cannot start the runtime: {err}")))?;
+    let session = Arc::new(Mutex::new(session));
+    let served = runtime.block_on(async {
+        let service = Server::shared(session.clone())
+            .serve(rmcp::transport::stdio())
+            .await
+            .map_err(|err| Error::internal(format!("MCP initialize failed: {err}")))?;
+        service
+            .waiting()
+            .await
+            .map_err(|err| Error::internal(format!("MCP session ended: {err}")))?;
+        Ok(())
+    });
+    // The platform provider may own a tokio runtime of its own (AT-SPI, the
+    // probes: D6), and a runtime must not be dropped inside `block_on`: the
+    // provider and the handles of the refs go here, where blocking is allowed.
+    session
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .close();
+    served
+}

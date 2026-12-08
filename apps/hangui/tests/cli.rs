@@ -458,3 +458,91 @@ fn tui_without_a_terminal_is_a_usage_error() {
         stderr(&output)
     );
 }
+
+/// Batch 08: `hangui mcp` speaks MCP on stdin/stdout — `initialize`, the
+/// tools of §7, a snapshot with refs, an error with `fix` — and nothing else
+/// reaches stdout.
+#[test]
+fn mcp_serves_the_tools_of_section_seven_over_stdio() {
+    use std::io::{BufRead, Write};
+    use std::process::Stdio;
+
+    let path = fixture("sample-app.json");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hangui"))
+        .args(["--fixture", path.to_str().unwrap(), "mcp"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("hangui mcp starts");
+    let requests = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cli-test","version":"0"}}}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"snapshot","arguments":{"app":"sample-app","depth":1}}}"#,
+        r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"act","arguments":{"ref":"e9","action":"invoke"}}}"#,
+    ];
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        for request in requests {
+            writeln!(stdin, "{request}").unwrap();
+        }
+    }
+    let mut replies = std::collections::HashMap::new();
+    let stdout = std::io::BufReader::new(child.stdout.take().unwrap());
+    for line in stdout.lines() {
+        let line = line.unwrap();
+        let message: Value = serde_json::from_str(&line)
+            .unwrap_or_else(|err| panic!("stdout carries only JSON-RPC: {err}: {line}"));
+        if let Some(id) = message["id"].as_u64() {
+            replies.insert(id, message);
+        }
+        if replies.len() == 4 {
+            break;
+        }
+    }
+    // The server ends when its stdin closes.
+    drop(child.stdin.take());
+    let status = child.wait().unwrap();
+    assert!(status.success(), "exit {status}");
+
+    assert_eq!(replies[&1]["result"]["serverInfo"]["name"], "hangui");
+    let tools: Vec<&str> = replies[&2]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    for wanted in [
+        "list_apps",
+        "launch",
+        "snapshot",
+        "screenshot",
+        "click_at",
+        "find",
+        "inspect",
+        "act",
+        "type_text",
+        "press_key",
+        "wait_for",
+        "doctor",
+        "selector_for",
+    ] {
+        assert!(tools.contains(&wanted), "{wanted} missing from {tools:?}");
+    }
+    let snapshot = replies[&3]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        snapshot,
+        "[e1] application \"sample-app\" [focused]\n  [e2] window \"Sample Application\" #mainWindow [focused]\n"
+    );
+    let act = &replies[&4]["result"];
+    assert_eq!(act["isError"], true);
+    let text = act["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("hangui: stale: e9 is not from the latest snapshot"),
+        "{text}"
+    );
+    assert!(text.contains("fix: "), "{text}");
+}

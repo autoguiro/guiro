@@ -1,10 +1,10 @@
 mod cli;
+mod mcp;
 mod probe;
 mod tui;
 
-use std::collections::HashSet;
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use clap::Parser;
 use serde::Serialize;
@@ -13,9 +13,9 @@ use serde_json::json;
 use cli::{A11yCommand, Cli, Command, Format};
 use hangui_core::{
     Action, ActionKind, Check, CheckStatus, Chord, Error, ErrorCode, EventKind, FixtureProvider,
-    Handle, Match, MouseButton, Node, PROTOCOL, Provider, Result, Selector, Shot, State,
-    TreeOptions, error_text, exactly_one, find, find_in, find_one, json as to_json, node_details,
-    node_line, read_tree, selector_for, tree_text,
+    Handle, MouseButton, Node, PROTOCOL, Provider, Result, Selector, Shot, State, TreeOptions,
+    WaitOptions, error_text, find, find_one, json as to_json, node_details, node_line, read_tree,
+    selector_for, tree_text, wait_for,
 };
 
 fn main() -> ExitCode {
@@ -58,6 +58,8 @@ fn run(cli: &Cli) -> Result<()> {
             format,
             command,
         } => return probe::launch(command, *probe, *cdp, *timeout, *format),
+        // The session opens its provider at the first tool that needs one.
+        Command::Mcp => return mcp::serve(cli.fixture.clone()),
         _ => {}
     }
 
@@ -163,7 +165,9 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Tui => tui::run(provider),
         Command::Version { format } => version(*format),
         // Answered before a provider is opened: they work without a tree.
-        Command::Doctor { .. } | Command::A11y { .. } | Command::Launch { .. } => Ok(()),
+        Command::Doctor { .. } | Command::A11y { .. } | Command::Launch { .. } | Command::Mcp => {
+            Ok(())
+        }
     }
 }
 
@@ -681,9 +685,7 @@ fn screenshot(
     Ok(())
 }
 
-/// §5 `wait <selector> [--gone] [--state S] [--timeout MS]`. Events make it
-/// answer as soon as the tree changes; polling every 250 ms is the safety net
-/// for toolkits that do not report everything (batch 04 task 4).
+/// §5 `wait <selector> [--gone] [--state S] [--timeout MS]`.
 fn wait_cmd(
     provider: &dyn Provider,
     selector: &str,
@@ -692,127 +694,23 @@ fn wait_cmd(
     timeout_ms: u64,
 ) -> Result<()> {
     let parsed = Selector::parse(selector)?;
-    let wanted = match state {
+    let state = match state {
         Some(text) => Some(
             text.parse::<State>()
                 .map_err(|err| Error::usage(format!("unknown state {text:?}: {err}")))?,
         ),
         None => None,
     };
-    // A provider without events still works: the poll below carries it.
-    let _ = provider.subscribe(&[
-        EventKind::Focus,
-        EventKind::Name,
-        EventKind::State,
-        EventKind::Children,
-    ]);
-
-    let poll = Duration::from_millis(250);
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-    let mut scope = Scope::Desktop;
-    loop {
-        // §6: a `timeout` carries the last reason it did not succeed as `cause`.
-        let cause = match wait_once(provider, &parsed, gone, wanted, &mut scope) {
-            Ok(line) => {
-                println!("{line}");
-                return Ok(());
-            }
-            Err(err) if !worth_waiting(&err) => return Err(err),
-            Err(err) => err,
-        };
-        if Instant::now() >= deadline {
-            let mut err = Error::new(
-                ErrorCode::Timeout,
-                format!("`{selector}` was not reached in {timeout_ms} ms"),
-            )
-            .with_cause(cause);
-            if !parsed.head.targets_apps() {
-                err = err.with_fix(
-                    "start the selector with `application[name=\"…\"]`: until the element \
-                     appears, every check reads the tree of every application",
-                );
-            }
-            return Err(err);
-        }
-        let slice = deadline.saturating_duration_since(Instant::now()).min(poll);
-        let _ = provider.next_event(slice);
+    let options = WaitOptions {
+        gone,
+        state,
+        timeout: Duration::from_millis(timeout_ms),
+    };
+    match wait_for(provider, &parsed, &options)? {
+        Some((_, node)) => println!("{}", node_line(&node, 0)),
+        None => println!("gone"),
     }
-}
-
-fn wait_once(
-    provider: &dyn Provider,
-    selector: &Selector,
-    gone: bool,
-    wanted: Option<State>,
-    scope: &mut Scope,
-) -> Result<String> {
-    let matches = scope.find(provider, selector)?;
-    if gone {
-        return if matches.is_empty() {
-            Ok("gone".to_owned())
-        } else {
-            Err(Error::not_found(format!(
-                "{} node(s) still match",
-                matches.len()
-            )))
-        };
-    }
-    let matched = exactly_one(selector, matches)?;
-    let node = provider.node(&matched.handle)?;
-    if let Some(state) = wanted
-        && !node.has_state(state)
-    {
-        return Err(Error::not_found(format!(
-            "{} is not `{state}`",
-            hangui_core::label(node.role, node.name.as_deref())
-        )));
-    }
-    Ok(node_line(&node, 0))
-}
-
-/// Errors `wait` keeps waiting through: the element is not there yet (or not
-/// in the state yet), or it went away while it was being read. Anything else
-/// — an ambiguous selector, a bus that cannot be reached, a toolkit that
-/// cannot answer — does not get better with time, so `wait` ends at once with
-/// that error's own §6 code instead of a `timeout` five seconds later.
-fn worth_waiting(err: &Error) -> bool {
-    matches!(err.code, ErrorCode::NotFound | ErrorCode::Stale)
-}
-
-/// Where `wait` looks. A selector whose head does not name an application
-/// searches every application's tree, which on a desktop takes seconds; once
-/// it has matched, the next checks read only the applications it matched in.
-/// An empty answer there is confirmed over the whole desktop, since the
-/// element may have moved or its application restarted under a new pid.
-enum Scope {
-    Desktop,
-    Apps(HashSet<u32>),
-}
-
-impl Scope {
-    fn find(&mut self, provider: &dyn Provider, selector: &Selector) -> Result<Vec<Match>> {
-        if let Scope::Apps(pids) = self {
-            let pids = pids.clone();
-            let found = find_in(provider, selector, &|app| {
-                app.pid.is_some_and(|pid| pids.contains(&pid))
-            })?;
-            if !found.is_empty() {
-                return Ok(found);
-            }
-            *self = Scope::Desktop;
-        }
-        let found = find(provider, selector)?;
-        // Scoping needs a pid on every match; a provider without pids keeps
-        // searching everything.
-        let pids: Option<HashSet<u32>> = found.iter().map(|matched| matched.node.pid).collect();
-        if let Some(pids) = pids
-            && !pids.is_empty()
-            && !selector.head.targets_apps()
-        {
-            *self = Scope::Apps(pids);
-        }
-        Ok(found)
-    }
+    Ok(())
 }
 
 /// §5 `hangui version --format json`. A struct, not `json!`, so the keys come
@@ -878,39 +776,5 @@ mod tests {
         let line = watch_line(&provider, "focus", &gone, &matched.node);
         assert!(line.starts_with(r#"focus    button "Scan""#), "{line}");
         assert!(line.contains("(no selector: "), "{line}");
-    }
-
-    #[test]
-    fn only_absence_is_worth_waiting_for() {
-        assert!(worth_waiting(&Error::not_found("x")));
-        assert!(worth_waiting(&Error::stale("x")));
-        assert!(!worth_waiting(&Error::ambiguous("x", Vec::new())));
-        assert!(!worth_waiting(&Error::unsupported("x")));
-        assert!(!worth_waiting(&Error::internal("x")));
-        assert!(!worth_waiting(&Error::new(
-            ErrorCode::PermissionDenied,
-            "x"
-        )));
-    }
-
-    #[test]
-    fn wait_narrows_to_the_application_it_matched_in() {
-        let provider = sample();
-        let selector = Selector::parse(r#"button[name="Scan"]"#).unwrap();
-        let mut scope = Scope::Desktop;
-        assert_eq!(scope.find(&provider, &selector).unwrap().len(), 1);
-        assert!(matches!(&scope, Scope::Apps(pids) if pids.contains(&4242)));
-
-        // A stale pid finds nothing in scope and falls back to the desktop.
-        let mut scope = Scope::Apps(HashSet::from([1]));
-        assert_eq!(scope.find(&provider, &selector).unwrap().len(), 1);
-        assert!(matches!(&scope, Scope::Apps(pids) if pids.contains(&4242)));
-
-        // A head that names the application is never narrowed further.
-        let app =
-            Selector::parse(r#"application[name="sample-app"] >> button[name="Scan"]"#).unwrap();
-        let mut scope = Scope::Desktop;
-        assert_eq!(scope.find(&provider, &app).unwrap().len(), 1);
-        assert!(matches!(scope, Scope::Desktop));
     }
 }

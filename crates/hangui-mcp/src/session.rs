@@ -1,0 +1,830 @@
+//! One MCP session (contracts.md §7): the tools as plain synchronous calls on
+//! a provider, and the table of refs `[eN]` that `snapshot` hands out (D7).
+//!
+//! Everything here is testable without a transport; `server.rs` only wraps
+//! each call in `spawn_blocking` (D6).
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::time::Duration;
+
+use hangui_core::{
+    Action, ActionKind, Check, CheckStatus, Chord, Error, ErrorCode, Handle, Node, Provider,
+    Result, Role, Selector, Shot, Source, State, WaitOptions, find, find_in, find_one, label,
+    node_details, node_line, selector_for, wait_for,
+};
+use rmcp::schemars::JsonSchema;
+use serde::Deserialize;
+
+/// Nodes a `snapshot` without `depth` reads before it stops (batch 08 task 4).
+/// Provisional: 400 keeps the whole visible kesl-gui map (41 nodes) and a
+/// typical dialog; the value is to be tuned on GNOME «Settings» on the VM.
+pub const SNAPSHOT_BUDGET: usize = 400;
+
+/// What the session needs from the binary it runs in: the platform provider,
+/// `launch` and `doctor` stay in `apps/hangui`, where the `cfg`s are.
+pub trait Host: Send + 'static {
+    /// The provider for this session. Opened at the first tool that needs a
+    /// tree, so the server answers `initialize` even where there is none.
+    fn open(&self) -> Result<Box<dyn Provider>>;
+    /// §5 `launch`: start `command` (program and arguments) with a probe.
+    fn launch(&self, command: &[String], probe: &str) -> Result<Launched>;
+    /// §5 `doctor [app]`.
+    fn doctor(&self, app: Option<&str>) -> Vec<Check>;
+}
+
+/// What `launch` reports.
+#[derive(Debug, Clone)]
+pub struct Launched {
+    /// The process that answered (a launcher may fork).
+    pub pid: u32,
+    /// The application as `snapshot` will show it, when a probe answered.
+    pub app: Option<Node>,
+    /// Where the application's stdout and stderr go.
+    pub log: Option<String>,
+    /// Why there is no probe, when `auto` decided to start without one.
+    pub note: Option<String>,
+}
+
+/// A tool's answer: text for the model and, for `vision` maps and
+/// `screenshot`, the PNG it can look at itself (D11).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reply {
+    pub text: String,
+    pub png: Option<Vec<u8>>,
+}
+
+impl Reply {
+    fn text(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            png: None,
+        }
+    }
+}
+
+// ---- arguments (§7) -------------------------------------------------------
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct SnapshotArgs {
+    /// Application name (as `list_apps` shows it) or pid.
+    #[serde(default)]
+    pub app: Option<String>,
+    /// Only the subtree(s) this selector matches, e.g. `window >> tab_panel`.
+    #[serde(default)]
+    pub selector: Option<String>,
+    /// Levels below each root; without it a large tree is cut.
+    #[serde(default)]
+    pub depth: Option<usize>,
+    /// Only nodes from this source: `a11y`, `probe`, `cdp` or `vision`.
+    #[serde(default)]
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct LaunchArgs {
+    /// Program to start: a path or a name on `PATH`.
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// `auto` (default), `qt5`, `qt6` or `none`.
+    #[serde(default)]
+    pub probe: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct ScreenshotArgs {
+    /// Application name: its window.
+    #[serde(default)]
+    pub app: Option<String>,
+    /// Element ref from the latest `snapshot`, e.g. `e12`.
+    #[serde(default, rename = "ref")]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct ClickAtArgs {
+    /// Application name: the point is inside its window.
+    pub app: String,
+    /// Pixels from the window's left edge.
+    pub x: i32,
+    /// Pixels from the window's top edge.
+    pub y: i32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct FindArgs {
+    /// E.g. `application[name="gnome-calculator"] >> button[name="7"]`.
+    pub selector: String,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct TargetArgs {
+    /// Element ref from the latest `snapshot`, e.g. `e12`.
+    #[serde(default, rename = "ref")]
+    pub target: Option<String>,
+    /// Selector matching exactly one element, instead of a ref.
+    #[serde(default)]
+    pub selector: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct ActArgs {
+    /// Element ref from the latest `snapshot`, e.g. `e12`.
+    #[serde(default, rename = "ref")]
+    pub target: Option<String>,
+    /// Selector matching exactly one element, instead of a ref.
+    #[serde(default)]
+    pub selector: Option<String>,
+    /// `invoke`, `focus`, `set_value`, `toggle`, `expand`, `collapse`,
+    /// `select`, `scroll_into_view` or `click`.
+    pub action: String,
+    /// Text for `set_value`.
+    #[serde(default)]
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct TypeTextArgs {
+    pub text: String,
+    /// Element to type into; without it the text goes to the focused one.
+    #[serde(default, rename = "ref")]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct PressKeyArgs {
+    /// E.g. `enter`, `ctrl+s`, `alt+f4`.
+    pub chord: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct WaitForArgs {
+    pub selector: String,
+    /// Wait until nothing matches.
+    #[serde(default)]
+    pub gone: bool,
+    /// Default 5000.
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct DoctorArgs {
+    /// Application name: which sources it has and how to enable the next.
+    #[serde(default)]
+    pub app: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct RefArgs {
+    /// Element ref from the latest `snapshot`, e.g. `e12`.
+    #[serde(rename = "ref")]
+    pub target: String,
+}
+
+// ---- refs (D7) ------------------------------------------------------------
+
+/// `e1`, `e2`, … for the handles of this session. `snapshot` starts the table
+/// over; `find`, `inspect` and `wait_for` add to it.
+#[derive(Default)]
+struct Refs {
+    handles: Vec<Handle>,
+    by_key: HashMap<String, usize>,
+}
+
+impl Refs {
+    fn clear(&mut self) {
+        self.handles.clear();
+        self.by_key.clear();
+    }
+
+    fn add(&mut self, handle: &Handle) -> String {
+        let index = *self
+            .by_key
+            .entry(handle.key().to_owned())
+            .or_insert_with(|| {
+                self.handles.push(handle.clone());
+                self.handles.len() - 1
+            });
+        format!("e{}", index + 1)
+    }
+
+    fn get(&self, text: &str) -> Result<Handle> {
+        let name = text.trim().trim_start_matches('[').trim_end_matches(']');
+        let index = name
+            .strip_prefix('e')
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .ok_or_else(|| {
+                Error::usage(format!("{text:?} is not a ref")).with_fix(
+                    "a ref is the `eN` in front of a `snapshot` line, e.g. `e12`; \
+                     to address by selector pass `selector` instead",
+                )
+            })?;
+        index
+            .checked_sub(1)
+            .and_then(|index| self.handles.get(index))
+            .cloned()
+            .ok_or_else(|| {
+                Error::stale(format!("{name} is not from the latest snapshot")).with_fix(
+                    "refs live until the next `snapshot`: call `snapshot` and use a ref from it",
+                )
+            })
+    }
+}
+
+// ---- the session ----------------------------------------------------------
+
+pub struct Session {
+    host: Box<dyn Host>,
+    provider: Option<Arc<dyn Provider>>,
+    refs: Refs,
+    budget: usize,
+}
+
+impl Session {
+    pub fn new(host: Box<dyn Host>) -> Self {
+        Self {
+            host,
+            provider: None,
+            refs: Refs::default(),
+            budget: SNAPSHOT_BUDGET,
+        }
+    }
+
+    /// Nodes a `snapshot` without `depth` reads (task 4).
+    #[must_use]
+    pub fn with_budget(mut self, budget: usize) -> Self {
+        self.budget = budget;
+        self
+    }
+
+    /// Drops the provider and every handle the refs hold; the next tool
+    /// opens the provider again.
+    pub fn close(&mut self) {
+        self.refs.clear();
+        self.provider = None;
+    }
+
+    fn provider(&mut self) -> Result<Arc<dyn Provider>> {
+        if let Some(provider) = &self.provider {
+            return Ok(provider.clone());
+        }
+        let provider: Arc<dyn Provider> = Arc::from(self.host.open()?);
+        self.provider = Some(provider.clone());
+        Ok(provider)
+    }
+
+    /// Runs one tool and makes its error say how to recover (task 3): the
+    /// model reads `fix` and corrects itself.
+    pub fn call<T>(&mut self, tool: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        tool(self).map_err(with_recovery)
+    }
+
+    // -- list_apps -----------------------------------------------------------
+
+    pub fn list_apps(&mut self) -> Result<Reply> {
+        let provider = self.provider()?;
+        let apps = provider.apps()?;
+        if apps.is_empty() {
+            return Err(
+                Error::not_found("no applications are running").with_fix("start one with `launch`")
+            );
+        }
+        let mut out = String::new();
+        for (_, node) in &apps {
+            out.push_str(&app_line(node));
+            out.push('\n');
+        }
+        Ok(Reply::text(out))
+    }
+
+    // -- launch --------------------------------------------------------------
+
+    pub fn launch(&mut self, args: &LaunchArgs) -> Result<Reply> {
+        let mut command = vec![args.command.clone()];
+        command.extend(args.args.iter().cloned());
+        let probe = args.probe.as_deref().unwrap_or("auto");
+        let launched = self.host.launch(&command, probe)?;
+        let mut out = format!("launched {} (pid {})\n", args.command, launched.pid);
+        if let Some(note) = &launched.note {
+            out.push_str(&format!("note: {note}\n"));
+        }
+        match &launched.app {
+            Some(app) => {
+                let name = app.name.as_deref().unwrap_or_default();
+                out.push_str(&format!(
+                    "app {:?} source {}: next `snapshot` with app={name:?}\n",
+                    name, app.source
+                ));
+            }
+            None => out.push_str(&format!(
+                "no probe answered: `snapshot` with app=\"{}\" shows what its \
+                 accessibility tree has\n",
+                launched.pid
+            )),
+        }
+        if let Some(log) = &launched.log {
+            out.push_str(&format!("output: {log}\n"));
+        }
+        Ok(Reply::text(out))
+    }
+
+    // -- snapshot ------------------------------------------------------------
+
+    pub fn snapshot(&mut self, args: &SnapshotArgs) -> Result<Reply> {
+        let provider = self.provider()?;
+        let source = args.source.as_deref().map(parse_source).transpose()?;
+        let mut roots = self.roots(&*provider, args.app.as_deref(), args.selector.as_deref())?;
+        if let Some(wanted) = source {
+            roots.retain(|(_, node)| node.source == wanted);
+            if roots.is_empty() {
+                return Err(Error::not_found(format!("no {wanted} tree here"))
+                    .with_fix("`doctor` with `app` says which sources the application has"));
+            }
+        }
+
+        let budget = if args.depth.is_some() {
+            usize::MAX
+        } else {
+            self.budget
+        };
+        let walk = Walk::read(&*provider, roots, args.depth, source, budget)?;
+
+        // D7: a new snapshot starts the table over.
+        self.refs.clear();
+        let mut out = String::new();
+        for &root in &walk.roots {
+            walk.render(root, 0, &mut self.refs, &mut out);
+        }
+        if walk.truncated {
+            out.push_str(&format!(
+                "(cut at {budget} nodes: `…` marks what was not read. Pass `depth`, or a \
+                 `selector` for one part, e.g. `window >> tab_panel`)\n"
+            ));
+        }
+        for &root in &walk.roots {
+            let node = &walk.items[root].node;
+            if node.role == Role::Application && node.child_count == 0 {
+                let name = node.name.as_deref().unwrap_or_default();
+                out.push_str(&format!(
+                    "({name:?} shows no tree: its toolkit has no accessibility bridge. \
+                     Start it with `launch` (injects a probe), or call `doctor` with app={name:?})\n"
+                ));
+            }
+        }
+
+        // D11: a map read from pixels comes with the pixels.
+        let mut png = None;
+        if let Some(app) = walk.vision_app() {
+            match provider.screenshot(&Shot::App(app.clone())) {
+                Ok(image) => png = Some(image.to_png()?),
+                Err(err) => out.push_str(&format!(
+                    "(no image of {app:?}: {}: {})\n",
+                    err.code, err.message
+                )),
+            }
+        }
+        Ok(Reply { text: out, png })
+    }
+
+    /// The nodes a snapshot starts from: every application, one, or what a
+    /// selector matches (in one application, if `app` is given too).
+    fn roots(
+        &self,
+        provider: &dyn Provider,
+        app: Option<&str>,
+        selector: Option<&str>,
+    ) -> Result<Vec<(Handle, Node)>> {
+        let roots: Vec<(Handle, Node)> = match (app, selector) {
+            (None, None) => provider.apps()?,
+            (Some(app), None) => provider
+                .apps()?
+                .into_iter()
+                .filter(|(_, node)| is_app(node, app))
+                .collect(),
+            (app, Some(text)) => {
+                let parsed = Selector::parse(text)?;
+                let found = match app {
+                    Some(app) => find_in(provider, &parsed, &|node| is_app(node, app))?,
+                    None => hangui_core::find(provider, &parsed)?,
+                };
+                found
+                    .into_iter()
+                    .map(|matched| (matched.handle, matched.node))
+                    .collect()
+            }
+        };
+        if roots.is_empty() {
+            return Err(match (app, selector) {
+                (_, Some(text)) => Error::not_found(format!("nothing matches {text:?}")),
+                (Some(app), None) => Error::not_found(format!("no application {app:?}"))
+                    .with_fix("`list_apps` shows the running applications"),
+                (None, None) => Error::not_found("no applications are running")
+                    .with_fix("start one with `launch`"),
+            });
+        }
+        Ok(roots)
+    }
+
+    // -- find / inspect --------------------------------------------------------
+
+    pub fn find(&mut self, args: &FindArgs) -> Result<Reply> {
+        let provider = self.provider()?;
+        let parsed = Selector::parse(&args.selector)?;
+        let matches = find(&*provider, &parsed)?;
+        if matches.is_empty() {
+            return Err(Error::not_found(format!(
+                "nothing matches {:?}",
+                parsed.input
+            )));
+        }
+        let mut out = String::new();
+        for matched in &matches {
+            let reference = self.refs.add(&matched.handle);
+            out.push_str(&format!(
+                "[{reference}] {}\n      in {}\n",
+                node_line(&matched.node, 0),
+                matched.path_string()
+            ));
+        }
+        Ok(Reply::text(out))
+    }
+
+    pub fn inspect(&mut self, args: &TargetArgs) -> Result<Reply> {
+        let provider = self.provider()?;
+        let handle = self.target(&*provider, args.target.as_deref(), args.selector.as_deref())?;
+        let node = provider.node(&handle)?;
+        let reference = self.refs.add(&handle);
+        let mut out = format!("[{reference}] {}", node_details(&node));
+        let address = selector_for(&*provider, &handle, &node)
+            .unwrap_or_else(|err| format!("(none: {})", err.message));
+        out.push_str(&format!("  {:<12} {address}\n", "selector"));
+        Ok(Reply::text(out))
+    }
+
+    pub fn selector_for(&mut self, args: &RefArgs) -> Result<Reply> {
+        let provider = self.provider()?;
+        let handle = self.refs.get(&args.target)?;
+        let node = provider.node(&handle)?;
+        Ok(Reply::text(selector_for(&*provider, &handle, &node)?))
+    }
+
+    /// The one element a ref or a selector names.
+    fn target(
+        &self,
+        provider: &dyn Provider,
+        reference: Option<&str>,
+        selector: Option<&str>,
+    ) -> Result<Handle> {
+        match (reference, selector) {
+            (Some(reference), None) => self.refs.get(reference),
+            (None, Some(selector)) => Ok(find_one(provider, &Selector::parse(selector)?)?.handle),
+            _ => Err(Error::usage(
+                "pass either `ref` or `selector` (one of them)",
+            )),
+        }
+    }
+
+    // -- actions ---------------------------------------------------------------
+
+    pub fn act(&mut self, args: &ActArgs) -> Result<Reply> {
+        let kind: ActionKind = args.action.parse().map_err(|why| {
+            Error::usage(format!("unknown action {:?}: {why}", args.action)).with_fix(
+                "one of: invoke, focus, set_value, toggle, expand, collapse, select, \
+                 scroll_into_view, click",
+            )
+        })?;
+        match kind {
+            ActionKind::Type => {
+                return Err(Error::usage("typing is its own tool").with_fix("use `type_text`"));
+            }
+            ActionKind::Key => {
+                return Err(Error::usage("keys are their own tool").with_fix("use `press_key`"));
+            }
+            _ => {}
+        }
+        let provider = self.provider()?;
+        let handle = self.target(&*provider, args.target.as_deref(), args.selector.as_deref())?;
+        let action = Action {
+            value: args.value.clone(),
+            ..Action::new(kind)
+        };
+        self.perform(&*provider, &handle, &action)
+    }
+
+    pub fn type_text(&mut self, args: &TypeTextArgs) -> Result<Reply> {
+        let provider = self.provider()?;
+        let action = Action {
+            text: Some(args.text.clone()),
+            ..Action::new(ActionKind::Type)
+        };
+        match &args.target {
+            Some(reference) => {
+                let handle = self.refs.get(reference)?;
+                self.perform(&*provider, &handle, &action)
+            }
+            None => {
+                provider.input(&action, None)?;
+                Ok(Reply::text("ok  type via input  ->  the focused element"))
+            }
+        }
+    }
+
+    pub fn press_key(&mut self, args: &PressKeyArgs) -> Result<Reply> {
+        Chord::parse(&args.chord)?;
+        let provider = self.provider()?;
+        let action = Action {
+            chord: Some(args.chord.clone()),
+            ..Action::new(ActionKind::Key)
+        };
+        provider.input(&action, None)?;
+        Ok(Reply::text(format!("ok  key {} via input", args.chord)))
+    }
+
+    /// §7 `click_at`: `x`, `y` inside the application's window, so the model
+    /// can click what it sees in a `vision` image.
+    pub fn click_at(&mut self, args: &ClickAtArgs) -> Result<Reply> {
+        let provider = self.provider()?;
+        let (app, _) = provider
+            .apps()?
+            .into_iter()
+            .find(|(_, node)| is_app(node, &args.app))
+            .ok_or_else(|| {
+                Error::not_found(format!("no application {:?}", args.app))
+                    .with_fix("`list_apps` shows the running applications")
+            })?;
+        let window = provider
+            .children(&app)?
+            .into_iter()
+            .map(|(_, node)| node)
+            .filter(|node| matches!(node.role, Role::Window | Role::Dialog) && !node.is_hidden())
+            .find_map(|node| node.bounds)
+            .ok_or_else(|| {
+                Error::unsupported(format!(
+                    "the window of {:?} has no screen coordinates here",
+                    args.app
+                ))
+                .with_fix(
+                    "on Wayland the OS hides where windows are: address the element \
+                     instead, `act` with a ref and action \"click\" or \"invoke\"",
+                )
+            })?;
+        let at = (window.x + args.x, window.y + args.y);
+        let action = Action::new(ActionKind::Click);
+        provider.input(&action, Some(at))?;
+        Ok(Reply::text(format!(
+            "ok  click via input  ->  {},{} in the window ({},{} on the screen)",
+            args.x, args.y, at.0, at.1
+        )))
+    }
+
+    fn perform(
+        &mut self,
+        provider: &dyn Provider,
+        handle: &Handle,
+        action: &Action,
+    ) -> Result<Reply> {
+        let outcome = provider.perform(handle, action)?;
+        let reference = self.refs.add(handle);
+        Ok(Reply::text(format!(
+            "ok  {} via {}  ->  [{reference}] {}",
+            outcome.action,
+            outcome.via,
+            node_line(&outcome.target, 0)
+        )))
+    }
+
+    // -- wait / screenshot / doctor --------------------------------------------
+
+    pub fn wait_for(&mut self, args: &WaitForArgs) -> Result<Reply> {
+        let provider = self.provider()?;
+        let parsed = Selector::parse(&args.selector)?;
+        let options = WaitOptions {
+            gone: args.gone,
+            state: None,
+            timeout: Duration::from_millis(args.timeout_ms.unwrap_or(5000)),
+        };
+        Ok(Reply::text(
+            match wait_for(&*provider, &parsed, &options)? {
+                Some((handle, node)) => {
+                    format!("[{}] {}", self.refs.add(&handle), node_line(&node, 0))
+                }
+                None => "gone".to_owned(),
+            },
+        ))
+    }
+
+    pub fn screenshot(&mut self, args: &ScreenshotArgs) -> Result<Reply> {
+        let provider = self.provider()?;
+        let shot = match (&args.app, &args.target) {
+            (Some(app), None) => Shot::App(app.clone()),
+            (None, Some(reference)) => Shot::Element(self.refs.get(reference)?),
+            _ => return Err(Error::usage("pass either `app` or `ref` (one of them)")),
+        };
+        let image = provider.screenshot(&shot)?;
+        Ok(Reply {
+            text: format!("{}x{} PNG", image.width, image.height),
+            png: Some(image.to_png()?),
+        })
+    }
+
+    pub fn doctor(&mut self, args: &DoctorArgs) -> Result<Reply> {
+        let mut out = String::new();
+        for check in self.host.doctor(args.app.as_deref()) {
+            let status = match check.status {
+                CheckStatus::Ok => "ok",
+                CheckStatus::Warning => "warning",
+                CheckStatus::Missing => "missing",
+            };
+            out.push_str(&format!(
+                "{status:<8}{:<24}{}\n",
+                check.name,
+                check.detail.as_deref().unwrap_or("")
+            ));
+            if let Some(fix) = &check.fix {
+                out.push_str(&format!("  fix: {fix}\n"));
+            }
+        }
+        Ok(Reply::text(out))
+    }
+}
+
+// ---- the snapshot walk ------------------------------------------------------
+
+struct Item {
+    handle: Handle,
+    node: Node,
+    children: Vec<usize>,
+    /// Its children were not read because the budget ran out.
+    cut: bool,
+}
+
+/// The nodes of a snapshot, read breadth first: when the budget runs out the
+/// upper levels are complete and only the deepest are missing, which is the
+/// part of the map a model can ask for next.
+struct Walk {
+    items: Vec<Item>,
+    roots: Vec<usize>,
+    truncated: bool,
+}
+
+impl Walk {
+    fn read(
+        provider: &dyn Provider,
+        roots: Vec<(Handle, Node)>,
+        depth: Option<usize>,
+        source: Option<Source>,
+        budget: usize,
+    ) -> Result<Self> {
+        let several = roots.len() > 1;
+        let mut walk = Walk {
+            items: Vec::new(),
+            roots: Vec::new(),
+            truncated: false,
+        };
+        let mut queue = VecDeque::new();
+        for (handle, node) in roots {
+            walk.roots.push(walk.items.len());
+            queue.push_back((walk.items.len(), 0));
+            walk.items.push(Item {
+                handle,
+                node,
+                children: Vec::new(),
+                cut: false,
+            });
+        }
+        while let Some((index, level)) = queue.pop_front() {
+            if depth.is_some_and(|max| level >= max) || walk.items[index].node.child_count == 0 {
+                continue;
+            }
+            if walk.items.len() >= budget {
+                walk.items[index].cut = true;
+                walk.truncated = true;
+                continue;
+            }
+            let children = match provider.children(&walk.items[index].handle) {
+                Ok(children) => children,
+                // One application that refuses to be read (UIPI on Windows)
+                // must not fail the whole desktop: it is listed without a
+                // subtree, as `tree` does.
+                Err(err) if several && err.code == ErrorCode::PermissionDenied => continue,
+                Err(err) => return Err(err),
+            };
+            for (handle, node) in children {
+                if node.is_hidden() || source.is_some_and(|want| want != node.source) {
+                    continue;
+                }
+                let child = walk.items.len();
+                walk.items[index].children.push(child);
+                queue.push_back((child, level + 1));
+                walk.items.push(Item {
+                    handle,
+                    node,
+                    children: Vec::new(),
+                    cut: false,
+                });
+            }
+        }
+        Ok(walk)
+    }
+
+    fn render(&self, index: usize, indent: usize, refs: &mut Refs, out: &mut String) {
+        let item = &self.items[index];
+        out.push_str(&"  ".repeat(indent));
+        out.push_str(&format!(
+            "[{}] {}",
+            refs.add(&item.handle),
+            node_line(&item.node, 0)
+        ));
+        if item.cut {
+            out.push_str(&format!(" … {} children", item.node.child_count));
+        }
+        out.push('\n');
+        for &child in &item.children {
+            self.render(child, indent + 1, refs, out);
+        }
+    }
+
+    /// The application whose map came from pixels, if any.
+    fn vision_app(&self) -> Option<String> {
+        self.items
+            .iter()
+            .find(|item| item.node.source == Source::Vision)
+            .and_then(|item| item.node.app.clone().or_else(|| item.node.name.clone()))
+    }
+}
+
+// ---- helpers ------------------------------------------------------------------
+
+/// Task 3: an error tells the model how to get unstuck.
+fn with_recovery(err: Error) -> Error {
+    if err.fix.is_some() {
+        return err;
+    }
+    let fix = match err.code {
+        ErrorCode::Stale => {
+            "the element is gone or the window changed: call `snapshot` again and use a fresh ref"
+        }
+        ErrorCode::NotFound => {
+            "compare the selector with `snapshot`; `[name~=\"part\"]` matches a substring"
+        }
+        ErrorCode::Ambiguous => {
+            "narrow the selector (a parent, `#id` as `[id=\"…\"]`, `:nth(N)`) or use a ref"
+        }
+        ErrorCode::Usage => "check the arguments against the tool's description",
+        _ => return err,
+    };
+    err.with_fix(fix)
+}
+
+fn parse_source(text: &str) -> Result<Source> {
+    serde_json::from_value(serde_json::Value::String(text.to_owned())).map_err(|_| {
+        Error::usage(format!("unknown source {text:?}"))
+            .with_fix("one of: a11y, probe, cdp, vision")
+    })
+}
+
+/// `app` names an application by name or by pid.
+fn is_app(node: &Node, app: &str) -> bool {
+    node.name.as_deref() == Some(app) || node.pid.is_some_and(|pid| pid.to_string() == app)
+}
+
+fn app_line(node: &Node) -> String {
+    let mut line = match node.name.as_deref().filter(|name| !name.is_empty()) {
+        Some(name) => format!("{name:?}"),
+        None => label(node.role, None),
+    };
+    // Windows names an application by its executable and puts the title of
+    // its first window in `description` (batch 11).
+    if let Some(title) = node
+        .description
+        .as_deref()
+        .filter(|title| Some(*title) != node.name.as_deref())
+    {
+        line.push_str(&format!(" {title:?}"));
+    }
+    if let Some(pid) = node.pid {
+        line.push_str(&format!(" pid {pid}"));
+    }
+    line.push_str(&format!(" source {}", node.source));
+    if node.child_count == 0 {
+        line.push_str(" — no tree: `launch` it with a probe");
+    }
+    if node.has_state(State::Focused) {
+        line.push_str(" [focused]");
+    }
+    line
+}

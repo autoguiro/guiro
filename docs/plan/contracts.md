@@ -190,10 +190,17 @@ JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..
 | `type_text` | `text`, `ref?` | результат §4 |
 | `press_key` | `chord` | результат §4 |
 | `wait_for` | `selector`, `gone?`, `timeout_ms?` | узел или `timeout` |
-| `doctor` | — | список проверок |
+| `doctor` | `app?` | список проверок; для `app` — его ступени |
 | `selector_for` | `ref` | устойчивый селектор для теста (§10.3 `selector`; пачка 16) |
 
 Ссылки живут до следующего `snapshot` в этой сессии (D7).
+Строка `snapshot` — формат §5 с префиксом `[eN] `; `find`, `inspect`,
+`wait_for` и действия добавляют ссылки в ту же таблицу. Без `depth` снимок
+обходит дерево по уровням и останавливается на `SNAPSHOT_BUDGET` узлах
+(`hangui_mcp`, пачка 08): у недочитанного узла ` … N children`, в конце
+подсказка. Ошибка инструмента — `isError: true` и текст §6 (`error_text`) с
+`fix`. Реализация — `crates/hangui-mcp`; платформа (провайдер, `launch`,
+`doctor`) приходит через трейт `hangui_mcp::Host`.
 
 ## 8. Трейт `Provider` (сигнатуры зафиксированы пачкой 01)
 
@@ -262,7 +269,9 @@ node, &TreeOptions { depth, all, source })` по одному вызову `chil
 `next_event` ждёт одно событие не дольше `timeout` и перечитывает узел, поэтому
 `Event.node` показывает состояние **после** изменения. `plan` (пачка 04)
 возвращает текст вызова, который сделает `perform`, — его печатает
-`do --dry-run`; по умолчанию это имя действия. `input` (пачка 06) — ввод без элемента
+`do --dry-run`; по умолчанию это имя действия. Ожидание (`wait`, `wait_for`, §10.4) —
+`hangui_core::wait_for(provider, &selector, &WaitOptions { gone, state, timeout })`
+(пачка 08): события плюс опрос раз в 250 мс; ждёт только `not_found`/`stale`. `input` (пачка 06) — ввод без элемента
 (`click --at`, `type` без `--into`, `key`); ввод в элемент идёт через `perform` (узел перечитывается).
 `screenshot` возвращает RGBA (`hangui_core::Image`), CLI пишет PNG. Имена клавиш аккорда —
 `hangui_core::Chord` (позиции US-раскладки → evdev). `pointer` и `at_point`

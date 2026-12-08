@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/hangui-core",
     "crates/hangui-linux",
+    "crates/hangui-mcp",
     "crates/hangui-probe",
     "crates/hangui-windows",
     "apps/hangui",
@@ -18,6 +19,7 @@ repository = "https://github.com/insigmo/hangui"
 [workspace.dependencies]
 hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
 hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
+hangui-mcp = { path = "crates/hangui-mcp", version = "0.1.0" }
 hangui-probe = { path = "crates/hangui-probe", version = "0.1.0" }
 hangui-windows = { path = "crates/hangui-windows", version = "0.1.0" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
@@ -77,6 +79,14 @@ windows = { version = "0.62", default-features = false, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core = { version = "0.62", default-features = false, features = ["std"] }
+# D11 (batch 08): the MCP server over stdio. `chrono` is left out (default in
+# rmcp 3, unused here); `base64` encodes the PNG of `snapshot`/`screenshot`.
+rmcp = { version = "3.8", default-features = false, features = [
+    "macros",
+    "server",
+    "transport-io",
+] }
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # Batch 09 (D12): `hangui tui`. The `crossterm` backend is re-exported as
 # `ratatui::crossterm`, so the two versions cannot drift apart.
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
