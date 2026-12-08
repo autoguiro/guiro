@@ -1,0 +1,222 @@
+//! Which Qt an executable runs on (batch 05 task 3): its `DT_NEEDED` names
+//! `libQt5Core.so.5`, `DT_RPATH`/`DT_RUNPATH` (or the system directories) say
+//! which file that is, and the file says the version — by its name
+//! (`libQt5Core.so.5.9.5`) or by the build string inside it
+//! (`Qt 5.9.5 (x86_64-little_endian-lp64 shared …)`).
+
+use std::path::{Path, PathBuf};
+
+use hangui_core::{Error, Result};
+
+use crate::elf::read_dynamic;
+
+/// What the executable turned out to be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Detected {
+    /// Not an ELF binary: a launcher script, most likely.
+    NotElf,
+    /// An ELF binary that does not link QtCore itself.
+    NotQt,
+    Qt(QtInfo),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QtInfo {
+    /// 5 or 6, from the library name.
+    pub major: u32,
+    /// `5.9.5`; `None` when the library was not found or says nothing.
+    pub version: Option<String>,
+    /// The QtCore the executable loads.
+    pub core: Option<PathBuf>,
+    /// Whether that Qt carries the AT-SPI bridge (`org.a11y.atspi` in the
+    /// xcb platform code); `None` when there was nothing to look into.
+    pub atspi_bridge: Option<bool>,
+}
+
+impl QtInfo {
+    /// `(major, minor)` of the version.
+    #[must_use]
+    pub fn minor(&self) -> Option<(u32, u32)> {
+        let version = self.version.as_deref()?;
+        let mut parts = version.split('.');
+        Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+    }
+}
+
+/// Looks at `exe` (a path to the binary) and the QtCore it links.
+pub fn detect_qt(exe: &Path) -> Result<Detected> {
+    let bytes = std::fs::read(exe)
+        .map_err(|err| Error::not_found(format!("cannot read {}: {err}", exe.display())))?;
+    let Some(info) = read_dynamic(&bytes)? else {
+        return Ok(Detected::NotElf);
+    };
+    let Some((major, lib)) = info.needed.iter().find_map(|lib| {
+        [(5, "libQt5Core.so"), (6, "libQt6Core.so")]
+            .into_iter()
+            .find(|(_, prefix)| lib.starts_with(prefix))
+            .map(|(major, _)| (major, lib.clone()))
+    }) else {
+        return Ok(Detected::NotQt);
+    };
+
+    let origin = origin_of(exe);
+    let expand = |dir: &String| PathBuf::from(dir.replace("$ORIGIN", &origin.to_string_lossy()));
+    // ld.so order: DT_RPATH (only without DT_RUNPATH), LD_LIBRARY_PATH,
+    // DT_RUNPATH, then the system directories.
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if info.runpath.is_empty() {
+        dirs.extend(info.rpath.iter().map(expand));
+    }
+    if let Ok(paths) = std::env::var("LD_LIBRARY_PATH") {
+        dirs.extend(
+            paths
+                .split(':')
+                .filter(|p| !p.is_empty())
+                .map(PathBuf::from),
+        );
+    }
+    dirs.extend(info.runpath.iter().map(expand));
+    dirs.extend(SYSTEM_DIRS.iter().map(PathBuf::from));
+
+    let core = dirs
+        .iter()
+        .map(|dir| dir.join(&lib))
+        .find(|path| path.is_file());
+    let version = core.as_deref().and_then(version_of);
+    let atspi_bridge = core.as_deref().and_then(|core| atspi_bridge(core, major));
+    Ok(Detected::Qt(QtInfo {
+        major,
+        version,
+        core,
+        atspi_bridge,
+    }))
+}
+
+/// `$ORIGIN`: the directory of the executable, links resolved (ld.so).
+fn origin_of(exe: &Path) -> PathBuf {
+    #[cfg(unix)]
+    let real = exe.canonicalize().unwrap_or_else(|_| exe.to_path_buf());
+    #[cfg(not(unix))]
+    let real = exe.to_path_buf();
+    real.parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+const SYSTEM_DIRS: &[&str] = &[
+    "/lib/x86_64-linux-gnu",
+    "/usr/lib/x86_64-linux-gnu",
+    "/lib/aarch64-linux-gnu",
+    "/usr/lib/aarch64-linux-gnu",
+    "/lib64",
+    "/usr/lib64",
+    "/lib",
+    "/usr/lib",
+    "/usr/local/lib",
+];
+
+fn version_of(core: &Path) -> Option<String> {
+    // `libQt5Core.so.5` is usually a link to `libQt5Core.so.5.9.5`.
+    if let Some(name) = core
+        .canonicalize()
+        .ok()
+        .and_then(|path| path.file_name().map(|n| n.to_string_lossy().into_owned()))
+        && let Some((_, version)) = name.split_once(".so.")
+        && version.split('.').count() == 3
+        && version.split('.').all(|part| part.parse::<u32>().is_ok())
+    {
+        return Some(version.to_owned());
+    }
+    build_string_version(&std::fs::read(core).ok()?)
+}
+
+/// `Qt 5.9.5 (` — the start of `QLibraryInfo::build()`, a literal in QtCore.
+#[must_use]
+pub fn build_string_version(bytes: &[u8]) -> Option<String> {
+    let mut from = 0;
+    while let Some(at) = find(&bytes[from..], b"Qt ") {
+        let start = from + at + 3;
+        let digits: Vec<u8> = bytes[start..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit() || **b == b'.')
+            .copied()
+            .collect();
+        let text = String::from_utf8_lossy(&digits).into_owned();
+        let after = &bytes[start + digits.len()..];
+        if text.split('.').count() == 3
+            && text.split('.').all(|part| !part.is_empty())
+            && after.starts_with(b" (")
+        {
+            return Some(text);
+        }
+        from = start;
+    }
+    None
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len())
+        .position(|window| window == needle)
+}
+
+/// The AT-SPI bridge of Qt 5 is linked into the xcb platform code
+/// (`libQt5XcbQpa`, or the `libqxcb` plugin of older releases); a Qt built
+/// without it (kesl-gui, batch 00) has no `org.a11y.atspi` string there.
+fn atspi_bridge(core: &Path, major: u32) -> Option<bool> {
+    let dir = core.parent()?;
+    let candidates = [
+        dir.join(format!("libQt{major}XcbQpa.so.{major}")),
+        dir.join(format!("qt{major}/plugins/platforms/libqxcb.so")),
+        dir.join("plugins/platforms/libqxcb.so"),
+        dir.join("platforms/libqxcb.so"),
+        dir.join("../plugins/platforms/libqxcb.so"),
+    ];
+    let mut seen = false;
+    for path in candidates.iter().filter(|path| path.is_file()) {
+        seen = true;
+        if std::fs::read(path).is_ok_and(|bytes| find(&bytes, b"org.a11y.atspi").is_some()) {
+            return Some(true);
+        }
+    }
+    seen.then_some(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::elf::tests::tiny_elf;
+
+    #[test]
+    fn the_build_string_gives_the_version() {
+        let core = b"\0\0qVersion\0Qt %1\0Qt 5.9.5 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 7.3.0)\0";
+        assert_eq!(build_string_version(core).as_deref(), Some("5.9.5"));
+        assert_eq!(build_string_version(b"Qt 5.15 is great"), None);
+    }
+
+    #[test]
+    fn a_binary_without_qtcore_is_not_qt() {
+        let dir = std::env::temp_dir().join(format!("hangui-detect-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let plain = dir.join("plain");
+        std::fs::write(&plain, tiny_elf(&["libc.so.6"], None)).unwrap();
+        assert_eq!(detect_qt(&plain).unwrap(), Detected::NotQt);
+
+        let script = dir.join("launcher.sh");
+        std::fs::write(&script, "#!/bin/sh\nexec ./kesl-gui\n").unwrap();
+        assert_eq!(detect_qt(&script).unwrap(), Detected::NotElf);
+
+        // QtCore through $ORIGIN, version from the file name of the link target.
+        let lib = dir.join("lib");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("libQt5Core.so.5"), b"Qt 5.9.5 (x86_64 shared)").unwrap();
+        std::fs::write(lib.join("libQt5XcbQpa.so.5"), b"no bridge here").unwrap();
+        let app = dir.join("app");
+        std::fs::write(&app, tiny_elf(&["libQt5Core.so.5"], Some("$ORIGIN/lib"))).unwrap();
+        let Detected::Qt(info) = detect_qt(&app).unwrap() else {
+            panic!("not detected as Qt");
+        };
+        assert_eq!(info.major, 5);
+        assert_eq!(info.version.as_deref(), Some("5.9.5"));
+        assert_eq!(info.minor(), Some((5, 9)));
+        assert_eq!(info.atspi_bridge, Some(false));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

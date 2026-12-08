@@ -1,0 +1,475 @@
+{
+ "hello": {
+  "toolkit": "qt5",
+  "version": "5.9.5",
+  "pid": 276,
+  "app": "hangui-qt5-testapp",
+  "platform": "xcb",
+  "protocol": 1
+ },
+ "tree": {
+  "toolkit": "qt5",
+  "version": "5.9.5",
+  "pid": 276,
+  "app": "hangui-qt5-testapp",
+  "platform": "xcb",
+  "protocol": 1,
+  "windows": [
+   {
+    "id": "q5756352a2d30",
+    "class": "QWidgetWindow",
+    "title": "hangui Qt5 widgets",
+    "visible": true,
+    "active": false,
+    "geometry": {
+     "x": 38,
+     "y": 59,
+     "w": 200,
+     "h": 210
+    },
+    "root": {
+     "id": "q7fff52782910",
+     "class": "QWidget",
+     "objectName": "mainWindow",
+     "visible": true,
+     "enabled": true,
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 210
+     },
+     "props": {
+      "windowTitle": "hangui Qt5 widgets"
+     },
+     "acc": {
+      "role": 10,
+      "name": "hangui Qt5 widgets",
+      "states": [],
+      "actions": []
+     },
+     "children": [
+      {
+       "id": "q5756352493c0",
+       "class": "QLineEdit",
+       "objectName": "nameEdit",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "x": 11,
+        "y": 11,
+        "w": 178,
+        "h": 23
+       },
+       "props": {
+        "placeholderText": "Your name",
+        "readOnly": "false"
+       },
+       "writable": [
+        "text"
+       ],
+       "acc": {
+        "role": 42,
+        "name": "",
+        "states": [
+         "focusable",
+         "editable"
+        ],
+        "actions": [
+         "SetFocus"
+        ]
+       }
+      },
+      {
+       "id": "q5756352551d0",
+       "class": "QPushButton",
+       "objectName": "greetButton",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "x": 11,
+        "y": 40,
+        "w": 178,
+        "h": 23
+       },
+       "props": {
+        "text": "Greet",
+        "checked": "false",
+        "checkable": "false"
+       },
+       "writable": [
+        "text",
+        "checked"
+       ],
+       "methods": [
+        "click",
+        "clicked",
+        "toggle"
+       ],
+       "acc": {
+        "role": 43,
+        "name": "Greet",
+        "states": [
+         "focusable"
+        ],
+        "actions": [
+         "Press",
+         "SetFocus"
+        ]
+       }
+      },
+      {
+       "id": "q57563524e830",
+       "class": "QLabel",
+       "objectName": "greeting",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "x": 11,
+        "y": 69,
+        "w": 178,
+        "h": 15
+       },
+       "props": {
+        "text": "Nobody greeted yet"
+       },
+       "writable": [
+        "text"
+       ],
+       "acc": {
+        "role": 41,
+        "name": "Nobody greeted yet",
+        "states": [],
+        "actions": []
+       }
+      },
+      {
+       "id": "q575635286260",
+       "class": "QCheckBox",
+       "objectName": "remember",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "x": 11,
+        "y": 90,
+        "w": 178,
+        "h": 21
+       },
+       "props": {
+        "text": "Remember",
+        "checked": "false",
+        "checkable": "true"
+       },
+       "writable": [
+        "text",
+        "checked"
+       ],
+       "methods": [
+        "click",
+        "clicked",
+        "toggle"
+       ],
+       "acc": {
+        "role": 44,
+        "name": "Remember",
+        "states": [
+         "focusable",
+         "checkable"
+        ],
+        "actions": [
+         "Toggle",
+         "SetFocus"
+        ]
+       }
+      },
+      {
+       "id": "q575635296f60",
+       "class": "QSpinBox",
+       "objectName": "count",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "x": 11,
+        "y": 117,
+        "w": 178,
+        "h": 24
+       },
+       "props": {
+        "text": "0",
+        "value": "0",
+        "readOnly": "false"
+       },
+       "writable": [
+        "value"
+       ],
+       "acc": {
+        "role": 52,
+        "name": "",
+        "value": "0",
+        "states": [
+         "focusable"
+        ],
+        "actions": [
+         "SetFocus"
+        ]
+       },
+       "children": [
+        {
+         "id": "q575635296fe0",
+         "class": "QLineEdit",
+         "objectName": "qt_spinbox_lineedit",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "x": 14,
+          "y": 120,
+          "w": 158,
+          "h": 18
+         },
+         "props": {
+          "text": "0",
+          "readOnly": "false"
+         },
+         "writable": [
+          "text"
+         ],
+         "acc": {
+          "role": 10,
+          "name": "",
+          "states": [
+           "focusable"
+          ],
+          "actions": [
+           "SetFocus"
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "id": "q575635296d90",
+       "class": "QPushButton",
+       "objectName": "reportsButton",
+       "visible": true,
+       "enabled": false,
+       "rect": {
+        "x": 11,
+        "y": 147,
+        "w": 178,
+        "h": 23
+       },
+       "props": {
+        "text": "Reports",
+        "checked": "false",
+        "checkable": "false"
+       },
+       "writable": [
+        "text",
+        "checked"
+       ],
+       "methods": [
+        "click",
+        "clicked",
+        "toggle"
+       ],
+       "acc": {
+        "role": 43,
+        "name": "Reports",
+        "states": [
+         "disabled",
+         "focusable"
+        ],
+        "actions": []
+       }
+      },
+      {
+       "id": "q575635296e90",
+       "class": "QPushButton",
+       "objectName": "quitButton",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "x": 11,
+        "y": 176,
+        "w": 178,
+        "h": 23
+       },
+       "props": {
+        "text": "Quit",
+        "checked": "false",
+        "checkable": "false"
+       },
+       "writable": [
+        "text",
+        "checked"
+       ],
+       "methods": [
+        "click",
+        "clicked",
+        "toggle"
+       ],
+       "acc": {
+        "role": 43,
+        "name": "Quit",
+        "states": [
+         "focusable"
+        ],
+        "actions": [
+         "Press",
+         "SetFocus"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": "q7fff52782940",
+    "class": "QQuickWindow",
+    "title": "hangui Qt5 quick",
+    "visible": true,
+    "active": false,
+    "geometry": {
+     "x": 38,
+     "y": 59,
+     "w": 320,
+     "h": 200
+    },
+    "root": {
+     "id": "q5756353f75d0",
+     "class": "QQuickRootItem",
+     "visible": true,
+     "enabled": true,
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 320,
+      "h": 200
+     },
+     "children": [
+      {
+       "id": "q5756354e1ef0",
+       "class": "QQuickItem",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 200
+       },
+       "children": [
+        {
+         "id": "q575636f2ea40",
+         "class": "QQuickRectangle_QML_0",
+         "objectName": "viewButton",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "x": 20,
+          "y": 20,
+          "w": 120,
+          "h": 32
+         },
+         "props": {
+          "text": "View"
+         },
+         "writable": [
+          "text"
+         ],
+         "methods": [
+          "clicked"
+         ],
+         "children": [
+          {
+           "id": "q575636ed0080",
+           "class": "QQuickText",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "x": 66,
+            "y": 28,
+            "w": 29,
+            "h": 15
+           },
+           "props": {
+            "text": "View"
+           },
+           "writable": [
+            "text"
+           ]
+          },
+          {
+           "id": "q575636ecfef0",
+           "class": "QQuickMouseArea",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "x": 20,
+            "y": 20,
+            "w": 120,
+            "h": 32
+           }
+          }
+         ]
+        },
+        {
+         "id": "q575636f849b0",
+         "class": "QQuickText",
+         "objectName": "status",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "x": 20,
+          "y": 70,
+          "w": 29,
+          "h": 15
+         },
+         "props": {
+          "text": "Start"
+         },
+         "writable": [
+          "text"
+         ]
+        },
+        {
+         "id": "q575636f84860",
+         "class": "QQuickRectangle",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "x": 20,
+          "y": 110,
+          "w": 200,
+          "h": 28
+         },
+         "children": [
+          {
+           "id": "q575636e58500",
+           "class": "QQuickTextInput",
+           "objectName": "quickInput",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "x": 24,
+            "y": 114,
+            "w": 192,
+            "h": 20
+           },
+           "props": {
+            "readOnly": "false"
+           },
+           "writable": [
+            "text"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

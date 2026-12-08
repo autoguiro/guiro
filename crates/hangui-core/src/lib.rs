@@ -6,6 +6,7 @@
 mod action;
 mod error;
 mod fixture;
+mod merge;
 mod node;
 mod provider;
 mod render;
@@ -15,6 +16,7 @@ mod wire;
 pub use action::{Action, ActionKind, ActionOutcome, MouseButton, Via};
 pub use error::{Error, ErrorCode, Result};
 pub use fixture::{FixtureProvider, JournalEntry};
+pub use merge::MergedProvider;
 pub use node::{Bounds, Node, Role, Source, State};
 pub use provider::{
     Check, CheckStatus, Event, EventKind, Handle, Provider, TreeOptions, read_tree,

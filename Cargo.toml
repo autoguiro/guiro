@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/hangui-core", "crates/hangui-linux", "apps/hangui"]
+members = ["crates/hangui-core", "crates/hangui-linux", "crates/hangui-probe", "apps/hangui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ repository = "https://github.com/insigmo/hangui"
 [workspace.dependencies]
 hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
 hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
+hangui-probe = { path = "crates/hangui-probe", version = "0.1.0" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 clap = { version = "4.6", default-features = false, features = [

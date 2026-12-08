@@ -1,4 +1,5 @@
 mod cli;
+mod probe;
 
 use std::collections::HashSet;
 use std::process::ExitCode;
@@ -49,6 +50,13 @@ fn run(cli: &Cli) -> Result<()> {
     match &cli.command {
         Command::Doctor { app, format } => return doctor(app.as_deref(), *format),
         Command::A11y { command } => return a11y(command),
+        Command::Launch {
+            probe,
+            cdp,
+            timeout,
+            format,
+            command,
+        } => return probe::launch(command, *probe, *cdp, *timeout, *format),
         _ => {}
     }
 
@@ -59,7 +67,7 @@ fn run(cli: &Cli) -> Result<()> {
     #[cfg(target_os = "linux")]
     let platform = match &fixture {
         Some(_) => None,
-        None => Some(hangui_linux::AtSpiProvider::connect()?),
+        None => Some(probe::linux_provider(probe::prefer(&cli.command))?),
     };
     #[cfg(target_os = "linux")]
     let provider: &dyn Provider = match (&fixture, &platform) {
@@ -127,7 +135,7 @@ fn run(cli: &Cli) -> Result<()> {
         } => wait_cmd(provider, selector, *gone, state.as_deref(), *timeout),
         Command::Version { format } => version(*format),
         // Answered before a provider is opened: they work without a tree.
-        Command::Doctor { .. } | Command::A11y { .. } => Ok(()),
+        Command::Doctor { .. } | Command::A11y { .. } | Command::Launch { .. } => Ok(()),
     }
 }
 
@@ -145,7 +153,9 @@ fn doctor(app: Option<&str>, format: Format) -> Result<()> {
 
 #[cfg(target_os = "linux")]
 fn checks(app: Option<&str>) -> Vec<Check> {
-    hangui_linux::doctor(app)
+    let mut checks = hangui_linux::doctor(app);
+    checks.extend(hangui_probe::doctor(app));
+    checks
 }
 
 /// `doctor` answers everywhere (§5, D10): it says what is missing rather than

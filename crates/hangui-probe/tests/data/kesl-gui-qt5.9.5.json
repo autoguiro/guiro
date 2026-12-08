@@ -1,0 +1,5479 @@
+{
+ "hello": {
+  "toolkit": "qt5",
+  "version": "5.9.5",
+  "pid": 13676,
+  "app": "kesl-gui",
+  "platform": "xcb",
+  "protocol": 1
+ },
+ "tree": {
+  "toolkit": "qt5",
+  "version": "5.9.5",
+  "pid": 13676,
+  "app": "kesl-gui",
+  "platform": "xcb",
+  "protocol": 1,
+  "windows": [
+   {
+    "id": "q5f1113c268d0",
+    "class": "QQuickApplicationWindow_QML_39",
+    "title": "Kaspersky Endpoint Security 12.5 for Linux",
+    "visible": true,
+    "active": false,
+    "geometry": {
+     "h": 580,
+     "w": 1000,
+     "x": 173,
+     "y": 126
+    },
+    "root": {
+     "id": "q5f1113bd4ba0",
+     "class": "QQuickRootItem",
+     "visible": true,
+     "enabled": true,
+     "rect": {
+      "h": 580,
+      "w": 1000,
+      "x": 0,
+      "y": 0
+     },
+     "children": [
+      {
+       "id": "q5f1113bd6200",
+       "class": "QQuickItem",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "h": 580,
+        "w": 1000,
+        "x": 0,
+        "y": 0
+       },
+       "children": [
+        {
+         "id": "q5f1113bd71f0",
+         "class": "QQuickItem_QML_41",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "h": 580,
+          "w": 1000,
+          "x": 0,
+          "y": 0
+         },
+         "children": [
+          {
+           "id": "q5f1113bd81e0",
+           "class": "QQuickStackView_QML_42",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "h": 580,
+            "w": 1000,
+            "x": 0,
+            "y": 0
+           },
+           "acc": {
+            "actions": [],
+            "name": "",
+            "role": 128,
+            "states": [
+             "focused"
+            ]
+           },
+           "children": [
+            {
+             "id": "q5f1114204450",
+             "class": "NoConnection_QMLTYPE_59",
+             "visible": false,
+             "enabled": true,
+             "rect": {
+              "h": 580,
+              "w": 1000,
+              "x": -1000,
+              "y": 0
+             },
+             "acc": {
+              "actions": [
+               "SetFocus"
+              ],
+              "name": "",
+              "role": 37,
+              "states": [
+               "invisible",
+               "offscreen",
+               "focusable"
+              ]
+             },
+             "children": [
+              {
+               "id": "q5f11141da750",
+               "class": "QQuickRowLayout_QML_60",
+               "visible": false,
+               "enabled": true,
+               "rect": {
+                "h": 32,
+                "w": 1000,
+                "x": -1000,
+                "y": 548
+               },
+               "children": [
+                {
+                 "id": "q5f1114204860",
+                 "class": "QQuickRectangle_QML_61",
+                 "visible": false,
+                 "enabled": true,
+                 "rect": {
+                  "h": 32,
+                  "w": 1000,
+                  "x": -1000,
+                  "y": 548
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1114204d30",
+                   "class": "KLLabel_QMLTYPE_7",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 26,
+                    "w": 31,
+                    "x": -984,
+                    "y": 551
+                   },
+                   "children": [
+                    {
+                     "id": "q5f111420dec0",
+                     "class": "QQuickText_QML_8",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 26,
+                      "w": 31,
+                      "x": -984,
+                      "y": 551
+                     },
+                     "props": {
+                      "text": "Help"
+                     }
+                    },
+                    {
+                     "id": "q5f111420ea10",
+                     "class": "QQuickImage_QML_9",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 16,
+                      "w": 0,
+                      "x": -953,
+                      "y": 556
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f111420f5e0",
+                       "class": "QQuickImage",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": -953,
+                        "y": 556
+                       },
+                       "props": {
+                        "source": "qrc:/link-external"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f111420fc00",
+                     "class": "QQuickMouseArea",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 26,
+                      "w": 31,
+                      "x": -984,
+                      "y": 551
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1114210ff0",
+                   "class": "QQuickRectangle",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 1,
+                    "w": 1000,
+                    "x": -1000,
+                    "y": 548
+                   }
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "q5f11142126a0",
+               "class": "QQuickItem",
+               "visible": false,
+               "enabled": true,
+               "rect": {
+                "h": 580,
+                "w": 1000,
+                "x": -1000,
+                "y": 0
+               },
+               "children": [
+                {
+                 "id": "q5f111420f510",
+                 "class": "QQuickColumnLayout",
+                 "visible": false,
+                 "enabled": true,
+                 "rect": {
+                  "h": 580,
+                  "w": 1000,
+                  "x": -1000,
+                  "y": 0
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1114218ae0",
+                   "class": "StatusIndicator_QMLTYPE_52",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 364,
+                    "w": 964,
+                    "x": -982,
+                    "y": 18
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1114219f10",
+                     "class": "QQuickImage_QML_53",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 364,
+                      "w": 364,
+                      "x": -982,
+                      "y": 18
+                     },
+                     "props": {
+                      "source": "qrc:/infotab-protected"
+                     }
+                    },
+                    {
+                     "id": "q5f111421b3f0",
+                     "class": "QQuickImage_QML_54",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 364,
+                      "w": 364,
+                      "x": -982,
+                      "y": 18
+                     },
+                     "props": {
+                      "source": "qrc:/infotab-warning"
+                     }
+                    },
+                    {
+                     "id": "q5f111421c0e0",
+                     "class": "QQuickImage_QML_55",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 364,
+                      "w": 364,
+                      "x": -982,
+                      "y": 18
+                     },
+                     "props": {
+                      "source": "qrc:/infotab-critical"
+                     }
+                    },
+                    {
+                     "id": "q5f111421cec0",
+                     "class": "QQuickImage_QML_56",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 140,
+                      "w": 120,
+                      "x": -842,
+                      "y": 148
+                     },
+                     "props": {
+                      "source": "qrc:/status-critical"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f111421d4c0",
+                       "class": "QQuickImage",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": -842,
+                        "y": 148
+                       },
+                       "props": {
+                        "source": "qrc:/status-critical"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f111421dc20",
+                     "class": "QQuickColumn",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 148,
+                      "w": 576,
+                      "x": -606,
+                      "y": 126
+                     },
+                     "children": [
+                      {
+                       "id": "q5f111421de90",
+                       "class": "KLLabel_QMLTYPE_7",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 104,
+                        "w": 576,
+                        "x": -606,
+                        "y": 126
+                       },
+                       "children": [
+                        {
+                         "id": "q5f111421fa10",
+                         "class": "QQuickText_QML_8",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 104,
+                          "w": 576,
+                          "x": -606,
+                          "y": 126
+                         },
+                         "props": {
+                          "text": "The application is currently unavailable"
+                         }
+                        },
+                        {
+                         "id": "q5f11142206a0",
+                         "class": "QQuickImage_QML_9",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 16,
+                          "w": 0,
+                          "x": -30,
+                          "y": 170
+                         },
+                         "props": {
+                          "source": "qrc:/link-external"
+                         },
+                         "children": [
+                          {
+                           "id": "q5f11142211a0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": true,
+                           "rect": {
+                            "h": 0,
+                            "w": 0,
+                            "x": -30,
+                            "y": 170
+                           },
+                           "props": {
+                            "source": "qrc:/link-external"
+                           }
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f11142217e0",
+                         "class": "QQuickMouseArea",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 104,
+                          "w": 576,
+                          "x": -606,
+                          "y": 126
+                         }
+                        }
+                       ]
+                      },
+                      {
+                       "id": "q5f1114222d80",
+                       "class": "KLLabel_QMLTYPE_7",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 29,
+                        "w": 0,
+                        "x": -318,
+                        "y": 126
+                       },
+                       "children": [
+                        {
+                         "id": "q5f1114224b00",
+                         "class": "QQuickText_QML_8",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 29,
+                          "w": 0,
+                          "x": -318,
+                          "y": 126
+                         }
+                        },
+                        {
+                         "id": "q5f11142256c0",
+                         "class": "QQuickImage_QML_9",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 16,
+                          "w": 0,
+                          "x": -318,
+                          "y": 132
+                         },
+                         "props": {
+                          "source": "qrc:/link-external"
+                         },
+                         "children": [
+                          {
+                           "id": "q5f11142261e0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": true,
+                           "rect": {
+                            "h": 0,
+                            "w": 0,
+                            "x": -318,
+                            "y": 132
+                           },
+                           "props": {
+                            "source": "qrc:/link-external"
+                           }
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f1114226820",
+                         "class": "QQuickMouseArea",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 29,
+                          "w": 0,
+                          "x": -318,
+                          "y": 126
+                         }
+                        }
+                       ]
+                      },
+                      {
+                       "id": "q5f1114227840",
+                       "class": "KLButton_QMLTYPE_10",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 32,
+                        "w": 160,
+                        "x": -398,
+                        "y": 242
+                       },
+                       "props": {
+                        "text": "View"
+                       },
+                       "children": [
+                        {
+                         "id": "q5f111422a150",
+                         "class": "QQuickRowLayout_QML_11",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 28,
+                          "w": 32,
+                          "x": -334,
+                          "y": 244
+                         },
+                         "children": [
+                          {
+                           "id": "q5f111422a740",
+                           "class": "QQuickItem",
+                           "visible": false,
+                           "enabled": true,
+                           "rect": {
+                            "h": 0,
+                            "w": 0,
+                            "x": -334,
+                            "y": 244
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111422aab0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -334,
+                              "y": 244
+                             },
+                             "children": [
+                              {
+                               "id": "q5f111422ae50",
+                               "class": "QQuickImage",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 0,
+                                "w": 0,
+                                "x": -334,
+                                "y": 244
+                               }
+                              }
+                             ]
+                            },
+                            {
+                             "id": "q5f111422b590",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -334,
+                              "y": 244
+                             },
+                             "children": [
+                              {
+                               "id": "q5f111422b9a0",
+                               "class": "QQuickImage",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 0,
+                                "w": 0,
+                                "x": -334,
+                                "y": 244
+                               }
+                              }
+                             ]
+                            },
+                            {
+                             "id": "q5f111422c0b0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -334,
+                              "y": 244
+                             },
+                             "children": [
+                              {
+                               "id": "q5f111422c4f0",
+                               "class": "QQuickImage",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 0,
+                                "w": 0,
+                                "x": -334,
+                                "y": 244
+                               }
+                              }
+                             ]
+                            },
+                            {
+                             "id": "q5f111422cc50",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -334,
+                              "y": 244
+                             },
+                             "children": [
+                              {
+                               "id": "q5f111422d040",
+                               "class": "QQuickImage",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 0,
+                                "w": 0,
+                                "x": -334,
+                                "y": 244
+                               }
+                              }
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f111422dd30",
+                           "class": "KLLabel_QMLTYPE_7_QML_12",
+                           "visible": false,
+                           "enabled": true,
+                           "rect": {
+                            "h": 27,
+                            "w": 32,
+                            "x": -334,
+                            "y": 245
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111422fd50",
+                             "class": "QQuickText_QML_8",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 27,
+                              "w": 32,
+                              "x": -334,
+                              "y": 245
+                             },
+                             "props": {
+                              "text": "View"
+                             }
+                            },
+                            {
+                             "id": "q5f1114230980",
+                             "class": "QQuickImage_QML_9",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 16,
+                              "w": 0,
+                              "x": -302,
+                              "y": 251
+                             },
+                             "props": {
+                              "source": "qrc:/link-external"
+                             },
+                             "children": [
+                              {
+                               "id": "q5f11142314a0",
+                               "class": "QQuickImage",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 0,
+                                "w": 0,
+                                "x": -302,
+                                "y": 251
+                               },
+                               "props": {
+                                "source": "qrc:/link-external"
+                               }
+                              }
+                             ]
+                            },
+                            {
+                             "id": "q5f1114231ae0",
+                             "class": "QQuickMouseArea",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 27,
+                              "w": 32,
+                              "x": -334,
+                              "y": 245
+                             }
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f1114232d30",
+                         "class": "QQuickMouseArea",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 32,
+                          "w": 160,
+                          "x": -398,
+                          "y": 242
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f11142344e0",
+                     "class": "QQuickMouseArea",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 364,
+                      "w": 964,
+                      "x": -982,
+                      "y": 18
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1114230f20",
+                   "class": "QQuickRowLayout",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 118,
+                    "w": 968,
+                    "x": -984,
+                    "y": 398
+                   },
+                   "children": [
+                    {
+                     "id": "q5f111423a3b0",
+                     "class": "KLInfoTab_QMLTYPE_57",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 118,
+                      "w": 476,
+                      "x": -984,
+                      "y": 398
+                     },
+                     "props": {
+                      "title": "Scan"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f111423a990",
+                       "class": "QQuickRectangle",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 118,
+                        "w": 476,
+                        "x": -984,
+                        "y": 398
+                       },
+                       "children": [
+                        {
+                         "id": "q5f111423cfe0",
+                         "class": "QQuickFrame",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 118,
+                          "w": 476,
+                          "x": -984,
+                          "y": 398
+                         },
+                         "acc": {
+                          "actions": [],
+                          "name": "",
+                          "role": 19,
+                          "states": [
+                           "invisible",
+                           "offscreen"
+                          ]
+                         },
+                         "children": [
+                          {
+                           "id": "q5f111423d7b0",
+                           "class": "QQuickItem",
+                           "visible": false,
+                           "enabled": true,
+                           "rect": {
+                            "h": 118,
+                            "w": 476,
+                            "x": -984,
+                            "y": 398
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111423da30",
+                             "class": "QQuickImage_QML_58",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 17,
+                              "w": 16,
+                              "x": -968,
+                              "y": 416
+                             },
+                             "props": {
+                              "source": "qrc:/protection-rest"
+                             },
+                             "children": [
+                              {
+                               "id": "q5f111423de30",
+                               "class": "QQuickImage",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 0,
+                                "w": 0,
+                                "x": -968,
+                                "y": 416
+                               },
+                               "props": {
+                                "source": "qrc:/protection-rest"
+                               }
+                              }
+                             ]
+                            },
+                            {
+                             "id": "q5f111423e8a0",
+                             "class": "KLLabel_QMLTYPE_7",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 29,
+                              "w": 37,
+                              "x": -944,
+                              "y": 411
+                             },
+                             "children": [
+                              {
+                               "id": "q5f11142408c0",
+                               "class": "QQuickText_QML_8",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 29,
+                                "w": 37,
+                                "x": -944,
+                                "y": 411
+                               },
+                               "props": {
+                                "text": "Scan"
+                               }
+                              },
+                              {
+                               "id": "q5f11142414f0",
+                               "class": "QQuickImage_QML_9",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 16,
+                                "w": 0,
+                                "x": -907,
+                                "y": 417
+                               },
+                               "props": {
+                                "source": "qrc:/link-external"
+                               },
+                               "children": [
+                                {
+                                 "id": "q5f11142420d0",
+                                 "class": "QQuickImage",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 0,
+                                  "w": 0,
+                                  "x": -907,
+                                  "y": 417
+                                 },
+                                 "props": {
+                                  "source": "qrc:/link-external"
+                                 }
+                                }
+                               ]
+                              },
+                              {
+                               "id": "q5f1114242710",
+                               "class": "QQuickMouseArea",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 29,
+                                "w": 37,
+                                "x": -944,
+                                "y": 411
+                               }
+                              }
+                             ]
+                            },
+                            {
+                             "id": "q5f11142438b0",
+                             "class": "QQuickColumn",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 48,
+                              "w": 444,
+                              "x": -968,
+                              "y": 446
+                             },
+                             "children": [
+                              {
+                               "id": "q5f1114243a70",
+                               "class": "KLLabel_QMLTYPE_7",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 24,
+                                "w": 444,
+                                "x": -968,
+                                "y": 446
+                               },
+                               "children": [
+                                {
+                                 "id": "q5f1114245750",
+                                 "class": "QQuickText_QML_8",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 24,
+                                  "w": 444,
+                                  "x": -968,
+                                  "y": 446
+                                 }
+                                },
+                                {
+                                 "id": "q5f1114246310",
+                                 "class": "QQuickImage_QML_9",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 16,
+                                  "w": 0,
+                                  "x": -524,
+                                  "y": 450
+                                 },
+                                 "props": {
+                                  "source": "qrc:/link-external"
+                                 },
+                                 "children": [
+                                  {
+                                   "id": "q5f1114246e30",
+                                   "class": "QQuickImage",
+                                   "visible": false,
+                                   "enabled": true,
+                                   "rect": {
+                                    "h": 0,
+                                    "w": 0,
+                                    "x": -524,
+                                    "y": 450
+                                   },
+                                   "props": {
+                                    "source": "qrc:/link-external"
+                                   }
+                                  }
+                                 ]
+                                },
+                                {
+                                 "id": "q5f1114247470",
+                                 "class": "QQuickMouseArea",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 24,
+                                  "w": 444,
+                                  "x": -968,
+                                  "y": 446
+                                 }
+                                }
+                               ]
+                              },
+                              {
+                               "id": "q5f11142482e0",
+                               "class": "KLLabel_QMLTYPE_7",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 24,
+                                "w": 444,
+                                "x": -968,
+                                "y": 470
+                               },
+                               "children": [
+                                {
+                                 "id": "q5f111424a020",
+                                 "class": "QQuickText_QML_8",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 24,
+                                  "w": 444,
+                                  "x": -968,
+                                  "y": 470
+                                 }
+                                },
+                                {
+                                 "id": "q5f111424ac50",
+                                 "class": "QQuickImage_QML_9",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 16,
+                                  "w": 0,
+                                  "x": -524,
+                                  "y": 474
+                                 },
+                                 "props": {
+                                  "source": "qrc:/link-external"
+                                 },
+                                 "children": [
+                                  {
+                                   "id": "q5f111424b770",
+                                   "class": "QQuickImage",
+                                   "visible": false,
+                                   "enabled": true,
+                                   "rect": {
+                                    "h": 0,
+                                    "w": 0,
+                                    "x": -524,
+                                    "y": 474
+                                   },
+                                   "props": {
+                                    "source": "qrc:/link-external"
+                                   }
+                                  }
+                                 ]
+                                },
+                                {
+                                 "id": "q5f111424bdb0",
+                                 "class": "QQuickMouseArea",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 24,
+                                  "w": 444,
+                                  "x": -968,
+                                  "y": 470
+                                 }
+                                }
+                               ]
+                              }
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f11142bde50",
+                           "class": "QQuickRectangle",
+                           "visible": false,
+                           "enabled": true,
+                           "rect": {
+                            "h": 118,
+                            "w": 476,
+                            "x": -984,
+                            "y": 398
+                           }
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f111424d650",
+                         "class": "QQuickMouseArea",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 118,
+                          "w": 476,
+                          "x": -984,
+                          "y": 398
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f111424f090",
+                     "class": "KLInfoTab_QMLTYPE_57",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 118,
+                      "w": 476,
+                      "x": -492,
+                      "y": 398
+                     },
+                     "props": {
+                      "title": "Update"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f11142502f0",
+                       "class": "QQuickRectangle",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 118,
+                        "w": 476,
+                        "x": -492,
+                        "y": 398
+                       },
+                       "children": [
+                        {
+                         "id": "q5f1114251310",
+                         "class": "QQuickFrame",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 118,
+                          "w": 476,
+                          "x": -492,
+                          "y": 398
+                         },
+                         "acc": {
+                          "actions": [],
+                          "name": "",
+                          "role": 19,
+                          "states": [
+                           "invisible",
+                           "offscreen"
+                          ]
+                         },
+                         "children": [
+                          {
+                           "id": "q5f111424b670",
+                           "class": "QQuickItem",
+                           "visible": false,
+                           "enabled": true,
+                           "rect": {
+                            "h": 118,
+                            "w": 476,
+                            "x": -492,
+                            "y": 398
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114251b80",
+                             "class": "QQuickImage_QML_58",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 17,
+                              "w": 16,
+                              "x": -476,
+                              "y": 416
+                             },
+                             "props": {
+                              "source": "qrc:/update-rest"
+                             },
+                             "children": [
+                              {
+                               "id": "q5f1114251f80",
+                               "class": "QQuickImage",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 0,
+                                "w": 0,
+                                "x": -476,
+                                "y": 416
+                               },
+                               "props": {
+                                "source": "qrc:/update-rest"
+                               }
+                              }
+                             ]
+                            },
+                            {
+                             "id": "q5f11142529f0",
+                             "class": "KLLabel_QMLTYPE_7",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 29,
+                              "w": 56,
+                              "x": -452,
+                              "y": 411
+                             },
+                             "children": [
+                              {
+                               "id": "q5f11142546f0",
+                               "class": "QQuickText_QML_8",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 29,
+                                "w": 56,
+                                "x": -452,
+                                "y": 411
+                               },
+                               "props": {
+                                "text": "Update"
+                               }
+                              },
+                              {
+                               "id": "q5f1114255320",
+                               "class": "QQuickImage_QML_9",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 16,
+                                "w": 0,
+                                "x": -396,
+                                "y": 417
+                               },
+                               "props": {
+                                "source": "qrc:/link-external"
+                               },
+                               "children": [
+                                {
+                                 "id": "q5f1114255e40",
+                                 "class": "QQuickImage",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 0,
+                                  "w": 0,
+                                  "x": -396,
+                                  "y": 417
+                                 },
+                                 "props": {
+                                  "source": "qrc:/link-external"
+                                 }
+                                }
+                               ]
+                              },
+                              {
+                               "id": "q5f1114256480",
+                               "class": "QQuickMouseArea",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 29,
+                                "w": 56,
+                                "x": -452,
+                                "y": 411
+                               }
+                              }
+                             ]
+                            },
+                            {
+                             "id": "q5f1114257620",
+                             "class": "QQuickColumn",
+                             "visible": false,
+                             "enabled": true,
+                             "rect": {
+                              "h": 48,
+                              "w": 444,
+                              "x": -476,
+                              "y": 446
+                             },
+                             "children": [
+                              {
+                               "id": "q5f1114257950",
+                               "class": "KLLabel_QMLTYPE_7",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 24,
+                                "w": 444,
+                                "x": -476,
+                                "y": 446
+                               },
+                               "children": [
+                                {
+                                 "id": "q5f1114259630",
+                                 "class": "QQuickText_QML_8",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 24,
+                                  "w": 444,
+                                  "x": -476,
+                                  "y": 446
+                                 }
+                                },
+                                {
+                                 "id": "q5f111425a1f0",
+                                 "class": "QQuickImage_QML_9",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 16,
+                                  "w": 0,
+                                  "x": -32,
+                                  "y": 450
+                                 },
+                                 "props": {
+                                  "source": "qrc:/link-external"
+                                 },
+                                 "children": [
+                                  {
+                                   "id": "q5f111425ad10",
+                                   "class": "QQuickImage",
+                                   "visible": false,
+                                   "enabled": true,
+                                   "rect": {
+                                    "h": 0,
+                                    "w": 0,
+                                    "x": -32,
+                                    "y": 450
+                                   },
+                                   "props": {
+                                    "source": "qrc:/link-external"
+                                   }
+                                  }
+                                 ]
+                                },
+                                {
+                                 "id": "q5f111425b350",
+                                 "class": "QQuickMouseArea",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 24,
+                                  "w": 444,
+                                  "x": -476,
+                                  "y": 446
+                                 }
+                                }
+                               ]
+                              },
+                              {
+                               "id": "q5f111425c1c0",
+                               "class": "KLLabel_QMLTYPE_7",
+                               "visible": false,
+                               "enabled": true,
+                               "rect": {
+                                "h": 24,
+                                "w": 444,
+                                "x": -476,
+                                "y": 470
+                               },
+                               "children": [
+                                {
+                                 "id": "q5f111425df00",
+                                 "class": "QQuickText_QML_8",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 24,
+                                  "w": 444,
+                                  "x": -476,
+                                  "y": 470
+                                 }
+                                },
+                                {
+                                 "id": "q5f111425eb30",
+                                 "class": "QQuickImage_QML_9",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 16,
+                                  "w": 0,
+                                  "x": -32,
+                                  "y": 474
+                                 },
+                                 "props": {
+                                  "source": "qrc:/link-external"
+                                 },
+                                 "children": [
+                                  {
+                                   "id": "q5f111425f650",
+                                   "class": "QQuickImage",
+                                   "visible": false,
+                                   "enabled": true,
+                                   "rect": {
+                                    "h": 0,
+                                    "w": 0,
+                                    "x": -32,
+                                    "y": 474
+                                   },
+                                   "props": {
+                                    "source": "qrc:/link-external"
+                                   }
+                                  }
+                                 ]
+                                },
+                                {
+                                 "id": "q5f111425fc90",
+                                 "class": "QQuickMouseArea",
+                                 "visible": false,
+                                 "enabled": true,
+                                 "rect": {
+                                  "h": 24,
+                                  "w": 444,
+                                  "x": -476,
+                                  "y": 470
+                                 }
+                                }
+                               ]
+                              }
+                             ]
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f11142bb3c0",
+                           "class": "QQuickRectangle",
+                           "visible": false,
+                           "enabled": true,
+                           "rect": {
+                            "h": 118,
+                            "w": 476,
+                            "x": -492,
+                            "y": 398
+                           }
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f11142610a0",
+                         "class": "QQuickMouseArea",
+                         "visible": false,
+                         "enabled": true,
+                         "rect": {
+                          "h": 118,
+                          "w": 476,
+                          "x": -492,
+                          "y": 398
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f111425f0d0",
+                   "class": "QQuickRowLayout",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 32,
+                    "w": 968,
+                    "x": -984,
+                    "y": 532
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1114262f60",
+                     "class": "KLButton_QMLTYPE_10",
+                     "visible": false,
+                     "enabled": false,
+                     "rect": {
+                      "h": 32,
+                      "w": 181,
+                      "x": -984,
+                      "y": 532
+                     },
+                     "props": {
+                      "text": "Reports"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1114265b30",
+                       "class": "QQuickRowLayout_QML_11",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 28,
+                        "w": 71,
+                        "x": -929,
+                        "y": 534
+                       },
+                       "children": [
+                        {
+                         "id": "q5f1114266120",
+                         "class": "QQuickItem",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 0,
+                          "w": 16,
+                          "x": -929,
+                          "y": 548
+                         },
+                         "children": [
+                          {
+                           "id": "q5f1114266490",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -929,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/reports-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114266830",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -929,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/reports-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114266f70",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -929,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/reports-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114267380",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -929,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/reports-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114267a90",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -929,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/reports-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114267ed0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -929,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/reports-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114268630",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -929,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/reports-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114268a20",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -929,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/reports-normal"
+                             }
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f1114269710",
+                         "class": "KLLabel_QMLTYPE_7_QML_12",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 27,
+                          "w": 51,
+                          "x": -909,
+                          "y": 535
+                         },
+                         "children": [
+                          {
+                           "id": "q5f111426b730",
+                           "class": "QQuickText_QML_8",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 51,
+                            "x": -909,
+                            "y": 535
+                           },
+                           "props": {
+                            "text": "Reports"
+                           }
+                          },
+                          {
+                           "id": "q5f111426c360",
+                           "class": "QQuickImage_QML_9",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 0,
+                            "x": -858,
+                            "y": 541
+                           },
+                           "props": {
+                            "source": "qrc:/link-external"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111426ce80",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -858,
+                              "y": 541
+                             },
+                             "props": {
+                              "source": "qrc:/link-external"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f111426d4c0",
+                           "class": "QQuickMouseArea",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 51,
+                            "x": -909,
+                            "y": 535
+                           }
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "id": "q5f111426e710",
+                       "class": "QQuickMouseArea",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 32,
+                        "w": 181,
+                        "x": -984,
+                        "y": 532
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f111426f880",
+                     "class": "KLButton_QMLTYPE_10",
+                     "visible": false,
+                     "enabled": false,
+                     "rect": {
+                      "h": 32,
+                      "w": 181,
+                      "x": -787,
+                      "y": 532
+                     },
+                     "props": {
+                      "text": "Backup"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1114272340",
+                       "class": "QQuickRowLayout_QML_11",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 28,
+                        "w": 69,
+                        "x": -731,
+                        "y": 534
+                       },
+                       "children": [
+                        {
+                         "id": "q5f1114272930",
+                         "class": "QQuickItem",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 0,
+                          "w": 16,
+                          "x": -731,
+                          "y": 548
+                         },
+                         "children": [
+                          {
+                           "id": "q5f1114272ca0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -731,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/storage-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114273040",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -731,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/storage-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114273780",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -731,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/storage-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114273b90",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -731,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/storage-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f11142742a0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -731,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/storage-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f11142746e0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -731,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/storage-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114274e40",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -731,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/storage-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114275230",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -731,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/storage-normal"
+                             }
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f1114275f20",
+                         "class": "KLLabel_QMLTYPE_7_QML_12",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 27,
+                          "w": 49,
+                          "x": -711,
+                          "y": 535
+                         },
+                         "children": [
+                          {
+                           "id": "q5f1114277f40",
+                           "class": "QQuickText_QML_8",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 49,
+                            "x": -711,
+                            "y": 535
+                           },
+                           "props": {
+                            "text": "Backup"
+                           }
+                          },
+                          {
+                           "id": "q5f1114278b70",
+                           "class": "QQuickImage_QML_9",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 0,
+                            "x": -662,
+                            "y": 541
+                           },
+                           "props": {
+                            "source": "qrc:/link-external"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f11142796f0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -662,
+                              "y": 541
+                             },
+                             "props": {
+                              "source": "qrc:/link-external"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114279d30",
+                           "class": "QQuickMouseArea",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 49,
+                            "x": -711,
+                            "y": 535
+                           }
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "id": "q5f111427b1b0",
+                       "class": "QQuickMouseArea",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 32,
+                        "w": 181,
+                        "x": -787,
+                        "y": 532
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f111427c4f0",
+                     "class": "KLButton_QMLTYPE_10",
+                     "visible": false,
+                     "enabled": false,
+                     "rect": {
+                      "h": 32,
+                      "w": 180,
+                      "x": -590,
+                      "y": 532
+                     },
+                     "props": {
+                      "text": "Settings"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f111427efb0",
+                       "class": "QQuickRowLayout_QML_11",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 28,
+                        "w": 73,
+                        "x": -537,
+                        "y": 534
+                       },
+                       "children": [
+                        {
+                         "id": "q5f111427f5a0",
+                         "class": "QQuickItem",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 0,
+                          "w": 16,
+                          "x": -537,
+                          "y": 548
+                         },
+                         "children": [
+                          {
+                           "id": "q5f111427f910",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -537,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/settings-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111427fcb0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -537,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/settings-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f11142803f0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -537,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/settings-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114280800",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -537,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/settings-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114280f10",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -537,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/settings-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114281350",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -537,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/settings-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114281ab0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -537,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/settings-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114281ea0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -537,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/settings-normal"
+                             }
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f1114282b90",
+                         "class": "KLLabel_QMLTYPE_7_QML_12",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 27,
+                          "w": 53,
+                          "x": -517,
+                          "y": 535
+                         },
+                         "children": [
+                          {
+                           "id": "q5f1114284bb0",
+                           "class": "QQuickText_QML_8",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 53,
+                            "x": -517,
+                            "y": 535
+                           },
+                           "props": {
+                            "text": "Settings"
+                           }
+                          },
+                          {
+                           "id": "q5f11142857e0",
+                           "class": "QQuickImage_QML_9",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 0,
+                            "x": -464,
+                            "y": 541
+                           },
+                           "props": {
+                            "source": "qrc:/link-external"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114286360",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -464,
+                              "y": 541
+                             },
+                             "props": {
+                              "source": "qrc:/link-external"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f11142869a0",
+                           "class": "QQuickMouseArea",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 53,
+                            "x": -517,
+                            "y": 535
+                           }
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "id": "q5f1114287e20",
+                       "class": "QQuickMouseArea",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 32,
+                        "w": 180,
+                        "x": -590,
+                        "y": 532
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1114289180",
+                     "class": "KLButton_QMLTYPE_10",
+                     "visible": false,
+                     "enabled": false,
+                     "rect": {
+                      "h": 32,
+                      "w": 181,
+                      "x": -394,
+                      "y": 532
+                     },
+                     "props": {
+                      "text": "Temporary access"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f111428bc80",
+                       "class": "QQuickRowLayout_QML_11",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 28,
+                        "w": 137,
+                        "x": -372,
+                        "y": 534
+                       },
+                       "children": [
+                        {
+                         "id": "q5f111428c270",
+                         "class": "QQuickItem",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 0,
+                          "w": 16,
+                          "x": -372,
+                          "y": 548
+                         },
+                         "children": [
+                          {
+                           "id": "q5f111428c5e0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -372,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/lock-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111428c980",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -372,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/lock-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f111428d0c0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -372,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/lock-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111428d4d0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -372,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/lock-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f111428dbe0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -372,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/lock-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111428e020",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -372,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/lock-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f111428e780",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -372,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/lock-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111428eb70",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -372,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/lock-normal"
+                             }
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f111428f860",
+                         "class": "KLLabel_QMLTYPE_7_QML_12",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 27,
+                          "w": 117,
+                          "x": -352,
+                          "y": 535
+                         },
+                         "children": [
+                          {
+                           "id": "q5f1114291880",
+                           "class": "QQuickText_QML_8",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 117,
+                            "x": -352,
+                            "y": 535
+                           },
+                           "props": {
+                            "text": "Temporary access"
+                           }
+                          },
+                          {
+                           "id": "q5f11142924b0",
+                           "class": "QQuickImage_QML_9",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 0,
+                            "x": -235,
+                            "y": 541
+                           },
+                           "props": {
+                            "source": "qrc:/link-external"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f1114293030",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -235,
+                              "y": 541
+                             },
+                             "props": {
+                              "source": "qrc:/link-external"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114293670",
+                           "class": "QQuickMouseArea",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 117,
+                            "x": -352,
+                            "y": 535
+                           }
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "id": "q5f1114294af0",
+                       "class": "QQuickMouseArea",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 32,
+                        "w": 181,
+                        "x": -394,
+                        "y": 532
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1114295f30",
+                     "class": "KLButton_QMLTYPE_10",
+                     "visible": false,
+                     "enabled": false,
+                     "rect": {
+                      "h": 32,
+                      "w": 181,
+                      "x": -197,
+                      "y": 532
+                     },
+                     "props": {
+                      "text": "Support"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f11142989b0",
+                       "class": "QQuickRowLayout_QML_11",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 28,
+                        "w": 75,
+                        "x": -144,
+                        "y": 534
+                       },
+                       "children": [
+                        {
+                         "id": "q5f1114298fa0",
+                         "class": "QQuickItem",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 0,
+                          "w": 16,
+                          "x": -144,
+                          "y": 548
+                         },
+                         "children": [
+                          {
+                           "id": "q5f1114299310",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -144,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/support-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f11142996b0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -144,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/support-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f1114299df0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -144,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/support-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111429a200",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -144,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/support-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f111429a910",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -144,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/support-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111429ad50",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -144,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/support-normal"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f111429b4b0",
+                           "class": "QQuickImage",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 16,
+                            "x": -144,
+                            "y": 540
+                           },
+                           "props": {
+                            "source": "qrc:/support-normal"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111429b8a0",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -144,
+                              "y": 540
+                             },
+                             "props": {
+                              "source": "qrc:/support-normal"
+                             }
+                            }
+                           ]
+                          }
+                         ]
+                        },
+                        {
+                         "id": "q5f111429c590",
+                         "class": "KLLabel_QMLTYPE_7_QML_12",
+                         "visible": false,
+                         "enabled": false,
+                         "rect": {
+                          "h": 27,
+                          "w": 55,
+                          "x": -124,
+                          "y": 535
+                         },
+                         "children": [
+                          {
+                           "id": "q5f111429e5b0",
+                           "class": "QQuickText_QML_8",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 55,
+                            "x": -124,
+                            "y": 535
+                           },
+                           "props": {
+                            "text": "Support"
+                           }
+                          },
+                          {
+                           "id": "q5f111429f1e0",
+                           "class": "QQuickImage_QML_9",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 16,
+                            "w": 0,
+                            "x": -69,
+                            "y": 541
+                           },
+                           "props": {
+                            "source": "qrc:/link-external"
+                           },
+                           "children": [
+                            {
+                             "id": "q5f111429fd60",
+                             "class": "QQuickImage",
+                             "visible": false,
+                             "enabled": false,
+                             "rect": {
+                              "h": 0,
+                              "w": 0,
+                              "x": -69,
+                              "y": 541
+                             },
+                             "props": {
+                              "source": "qrc:/link-external"
+                             }
+                            }
+                           ]
+                          },
+                          {
+                           "id": "q5f11142a03a0",
+                           "class": "QQuickMouseArea",
+                           "visible": false,
+                           "enabled": false,
+                           "rect": {
+                            "h": 27,
+                            "w": 55,
+                            "x": -124,
+                            "y": 535
+                           }
+                          }
+                         ]
+                        }
+                       ]
+                      },
+                      {
+                       "id": "q5f11142a1820",
+                       "class": "QQuickMouseArea",
+                       "visible": false,
+                       "enabled": false,
+                       "rect": {
+                        "h": 32,
+                        "w": 181,
+                        "x": -197,
+                        "y": 532
+                       }
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "q5f11142c0a50",
+               "class": "QQuickRectangle",
+               "visible": false,
+               "enabled": true,
+               "rect": {
+                "h": 580,
+                "w": 1000,
+                "x": -1000,
+                "y": 0
+               }
+              }
+             ]
+            },
+            {
+             "id": "q5f11143bf0f0",
+             "class": "ProtectionState_QMLTYPE_69",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 580,
+              "w": 1000,
+              "x": 0,
+              "y": 0
+             },
+             "children": [
+              {
+               "id": "q5f11143b48c0",
+               "class": "KLPageHeader_QMLTYPE_64",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 44,
+                "w": 1000,
+                "x": 0,
+                "y": 0
+               },
+               "props": {
+                "title": "Protection Center"
+               },
+               "children": [
+                {
+                 "id": "q5f11143b5f70",
+                 "class": "QQuickItem",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 44,
+                  "w": 1000,
+                  "x": 0,
+                  "y": 0
+                 },
+                 "children": [
+                  {
+                   "id": "q5f11143b6140",
+                   "class": "QQuickButton_QML_65",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 32,
+                    "w": 48,
+                    "x": 0,
+                    "y": 6
+                   },
+                   "props": {
+                    "checked": "false"
+                   },
+                   "children": [
+                    {
+                     "id": "q5f111439eaa0",
+                     "class": "QQuickRectangle",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 32,
+                      "w": 48,
+                      "x": 0,
+                      "y": 6
+                     }
+                    },
+                    {
+                     "id": "q5f111439f1e0",
+                     "class": "QQuickItem",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 32,
+                      "w": 48,
+                      "x": 0,
+                      "y": 6
+                     },
+                     "children": [
+                      {
+                       "id": "q5f111439f2a0",
+                       "class": "QQuickImage_QML_66",
+                       "visible": true,
+                       "enabled": true,
+                       "rect": {
+                        "h": 32,
+                        "w": 48,
+                        "x": 0,
+                        "y": 6
+                       },
+                       "props": {
+                        "source": "qrc:/back-dark-normal"
+                       }
+                      },
+                      {
+                       "id": "q5f11143c46d0",
+                       "class": "QQuickImage_QML_67",
+                       "visible": true,
+                       "enabled": true,
+                       "rect": {
+                        "h": 32,
+                        "w": 48,
+                        "x": 0,
+                        "y": 6
+                       },
+                       "props": {
+                        "source": "qrc:/back-dark-hover"
+                       }
+                      },
+                      {
+                       "id": "q5f11143c4ec0",
+                       "class": "QQuickImage_QML_68",
+                       "visible": true,
+                       "enabled": true,
+                       "rect": {
+                        "h": 32,
+                        "w": 48,
+                        "x": 0,
+                        "y": 6
+                       },
+                       "props": {
+                        "source": "qrc:/back-dark-pressed"
+                       }
+                      }
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f11143b0880",
+                   "class": "QQuickMouseArea",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 32,
+                    "w": 48,
+                    "x": 0,
+                    "y": 6
+                   }
+                  },
+                  {
+                   "id": "q5f11143b0bc0",
+                   "class": "KLLabel_QMLTYPE_7",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 29,
+                    "w": 135,
+                    "x": 56,
+                    "y": 9
+                   },
+                   "children": [
+                    {
+                     "id": "q5f11143a5d70",
+                     "class": "QQuickText_QML_8",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 29,
+                      "w": 135,
+                      "x": 56,
+                      "y": 9
+                     },
+                     "props": {
+                      "text": "Protection Center"
+                     }
+                    },
+                    {
+                     "id": "q5f11143bce30",
+                     "class": "QQuickImage_QML_9",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 16,
+                      "w": 0,
+                      "x": 191,
+                      "y": 15
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f11143bd870",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": true,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 191,
+                        "y": 15
+                       },
+                       "props": {
+                        "source": "qrc:/link-external"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f11143b8550",
+                     "class": "QQuickMouseArea",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 29,
+                      "w": 135,
+                      "x": 56,
+                      "y": 9
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f11143b9350",
+                   "class": "KLLabel_QMLTYPE_7",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 26,
+                    "w": 31,
+                    "x": 953,
+                    "y": 9
+                   },
+                   "children": [
+                    {
+                     "id": "q5f11143b6fd0",
+                     "class": "QQuickText_QML_8",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 26,
+                      "w": 31,
+                      "x": 953,
+                      "y": 9
+                     },
+                     "props": {
+                      "text": "Help"
+                     }
+                    },
+                    {
+                     "id": "q5f11143b77f0",
+                     "class": "QQuickImage_QML_9",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 16,
+                      "w": 0,
+                      "x": 984,
+                      "y": 14
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f11143c2f70",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": true,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 984,
+                        "y": 14
+                       },
+                       "props": {
+                        "source": "qrc:/link-external"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f11143c3590",
+                     "class": "QQuickMouseArea",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 26,
+                      "w": 31,
+                      "x": 953,
+                      "y": 9
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "id": "q5f111432b820",
+                 "class": "QQuickRectangle",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 44,
+                  "w": 1000,
+                  "x": 0,
+                  "y": 0
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f11143bb910",
+               "class": "QQuickItem",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 536,
+                "w": 1000,
+                "x": 0,
+                "y": 44
+               },
+               "children": [
+                {
+                 "id": "q5f11143b7d60",
+                 "class": "QQuickColumnLayout",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 197,
+                  "w": 169,
+                  "x": 415,
+                  "y": 193
+                 },
+                 "children": [
+                  {
+                   "id": "q5f111433b520",
+                   "class": "QQuickImage_QML_71",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 140,
+                    "w": 120,
+                    "x": 440,
+                    "y": 193
+                   },
+                   "props": {
+                    "source": "qrc:/status-critical"
+                   },
+                   "children": [
+                    {
+                     "id": "q5f111433b8e0",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 440,
+                      "y": 193
+                     },
+                     "props": {
+                      "source": "qrc:/status-critical"
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f11143aeb30",
+                   "class": "KLLabel_QMLTYPE_7",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 33,
+                    "w": 169,
+                    "x": 415,
+                    "y": 357
+                   },
+                   "children": [
+                    {
+                     "id": "q5f11143c5860",
+                     "class": "QQuickText_QML_8",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 33,
+                      "w": 169,
+                      "x": 415,
+                      "y": 357
+                     },
+                     "props": {
+                      "text": "Application stopped"
+                     }
+                    },
+                    {
+                     "id": "q5f11143c61c0",
+                     "class": "QQuickImage_QML_9",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 16,
+                      "w": 0,
+                      "x": 584,
+                      "y": 366
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f11143c6cd0",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": true,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 584,
+                        "y": 366
+                       },
+                       "props": {
+                        "source": "qrc:/link-external"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f11143c72f0",
+                     "class": "QQuickMouseArea",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 33,
+                      "w": 169,
+                      "x": 415,
+                      "y": 357
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "id": "q5f1114324010",
+                 "class": "KLScrollableListView_QMLTYPE_63",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 536,
+                  "w": 1000,
+                  "x": 0,
+                  "y": 44
+                 },
+                 "props": {
+                  "currentIndex": "-1"
+                 },
+                 "children": [
+                  {
+                   "id": "q5f11143c9410",
+                   "class": "QQuickItem",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 1000,
+                    "x": 0,
+                    "y": 44
+                   }
+                  },
+                  {
+                   "id": "q5f1114326d60",
+                   "class": "KLScrollBar_QMLTYPE_6",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 536,
+                    "w": 12,
+                    "x": 988,
+                    "y": 44
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1114326f40",
+                     "class": "QQuickItem",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 536,
+                      "w": 12,
+                      "x": 988,
+                      "y": 44
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1114327140",
+                       "class": "QQuickRectangle",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 536,
+                        "w": 1,
+                        "x": 998,
+                        "y": 44
+                       }
+                      },
+                      {
+                       "id": "q5f1114327910",
+                       "class": "QQuickRectangle",
+                       "visible": false,
+                       "enabled": true,
+                       "rect": {
+                        "h": 1,
+                        "w": 12,
+                        "x": 988,
+                        "y": 578
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1114328510",
+                     "class": "QQuickRectangle",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 534,
+                      "w": 8,
+                      "x": 990,
+                      "y": 46
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "q5f11143eb880",
+               "class": "QQuickRectangle",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 580,
+                "w": 1000,
+                "x": 0,
+                "y": 0
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "q5f1113bd5f70",
+       "class": "QQuickOverlay",
+       "visible": false,
+       "enabled": true,
+       "rect": {
+        "h": 580,
+        "w": 1000,
+        "x": 0,
+        "y": 0
+       }
+      },
+      {
+       "id": "q5f1113f52620",
+       "class": "QQuickRectangle_QML_40",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "h": 580,
+        "w": 1000,
+        "x": 0,
+        "y": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": "q5f1113c29450",
+    "class": "KLConfirmationDialog_QMLTYPE_13_QML_30",
+    "title": "Kaspersky Endpoint Security 12.5 for Linux",
+    "visible": false,
+    "active": false,
+    "geometry": {
+     "h": 300,
+     "w": 500,
+     "x": 0,
+     "y": 0
+    },
+    "root": {
+     "id": "q5f1113bd4b20",
+     "class": "QQuickRootItem",
+     "visible": true,
+     "enabled": true,
+     "rect": {
+      "h": 0,
+      "w": 0,
+      "x": 0,
+      "y": 0
+     },
+     "children": [
+      {
+       "id": "q5f1113f67990",
+       "class": "QQuickItem",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "h": 252,
+        "w": 500,
+        "x": 0,
+        "y": 0
+       },
+       "children": [
+        {
+         "id": "q5f1113f67f90",
+         "class": "QQuickRectangle_QML_14",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "h": 48,
+          "w": 500,
+          "x": 0,
+          "y": 252
+         },
+         "children": [
+          {
+           "id": "q5f1113f5f490",
+           "class": "QQuickRowLayout",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "h": 32,
+            "w": 476,
+            "x": 16,
+            "y": 252
+           },
+           "children": [
+            {
+             "id": "q5f1113f873a0",
+             "class": "KLButton_QMLTYPE_10",
+             "visible": false,
+             "enabled": true,
+             "rect": {
+              "h": 32,
+              "w": 100,
+              "x": 276,
+              "y": 252
+             },
+             "children": [
+              {
+               "id": "q5f1113f89ed0",
+               "class": "QQuickRowLayout_QML_11",
+               "visible": false,
+               "enabled": true,
+               "rect": {
+                "h": 28,
+                "w": 0,
+                "x": 326,
+                "y": 254
+               },
+               "children": [
+                {
+                 "id": "q5f1113f8a1e0",
+                 "class": "QQuickItem",
+                 "visible": false,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": 326,
+                  "y": 254
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113f8a570",
+                   "class": "QQuickImage",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 326,
+                    "y": 254
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f8a910",
+                     "class": "QQuickImage",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 326,
+                      "y": 254
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f8b3c0",
+                   "class": "QQuickImage",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 326,
+                    "y": 254
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f8b7d0",
+                     "class": "QQuickImage",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 326,
+                      "y": 254
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f8be50",
+                   "class": "QQuickImage",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 326,
+                    "y": 254
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f8c2b0",
+                     "class": "QQuickImage",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 326,
+                      "y": 254
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f8c980",
+                   "class": "QQuickImage",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 326,
+                    "y": 254
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f8cd90",
+                     "class": "QQuickImage",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 326,
+                      "y": 254
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "id": "q5f1113f919d0",
+                 "class": "KLLabel_QMLTYPE_7_QML_12",
+                 "visible": false,
+                 "enabled": true,
+                 "rect": {
+                  "h": 27,
+                  "w": 0,
+                  "x": 326,
+                  "y": 255
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113f939f0",
+                   "class": "QQuickText_QML_8",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 27,
+                    "w": 0,
+                    "x": 326,
+                    "y": 255
+                   }
+                  },
+                  {
+                   "id": "q5f1113f94400",
+                   "class": "QQuickImage_QML_9",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 16,
+                    "w": 0,
+                    "x": 326,
+                    "y": 261
+                   },
+                   "props": {
+                    "source": "qrc:/link-external"
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f960b0",
+                     "class": "QQuickImage",
+                     "visible": false,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 326,
+                      "y": 261
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f966d0",
+                   "class": "QQuickMouseArea",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 27,
+                    "w": 0,
+                    "x": 326,
+                    "y": 255
+                   }
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "q5f1113f975e0",
+               "class": "QQuickMouseArea",
+               "visible": false,
+               "enabled": true,
+               "rect": {
+                "h": 32,
+                "w": 100,
+                "x": 276,
+                "y": 252
+               }
+              }
+             ]
+            },
+            {
+             "id": "q5f1113f71f10",
+             "class": "KLButton_QMLTYPE_10",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 32,
+              "w": 100,
+              "x": 384,
+              "y": 252
+             },
+             "props": {
+              "text": "OK"
+             },
+             "children": [
+              {
+               "id": "q5f1113f73560",
+               "class": "QQuickRowLayout_QML_11",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 28,
+                "w": 21,
+                "x": 423,
+                "y": 254
+               },
+               "children": [
+                {
+                 "id": "q5f1113f99710",
+                 "class": "QQuickItem",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": 423,
+                  "y": 254
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113f73d50",
+                   "class": "QQuickImage",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 423,
+                    "y": 254
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f740c0",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 423,
+                      "y": 254
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f74740",
+                   "class": "QQuickImage",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 423,
+                    "y": 254
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f74b50",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 423,
+                      "y": 254
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f75200",
+                   "class": "QQuickImage",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 423,
+                    "y": 254
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f75660",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 423,
+                      "y": 254
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f75d90",
+                   "class": "QQuickImage",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 423,
+                    "y": 254
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f761a0",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 423,
+                      "y": 254
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "id": "q5f1113f76d80",
+                 "class": "KLLabel_QMLTYPE_7_QML_12",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 27,
+                  "w": 21,
+                  "x": 423,
+                  "y": 255
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113f78980",
+                   "class": "QQuickText_QML_8",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 27,
+                    "w": 21,
+                    "x": 423,
+                    "y": 255
+                   },
+                   "props": {
+                    "text": "OK"
+                   }
+                  },
+                  {
+                   "id": "q5f1113f792e0",
+                   "class": "QQuickImage_QML_9",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 16,
+                    "w": 0,
+                    "x": 444,
+                    "y": 261
+                   },
+                   "props": {
+                    "source": "qrc:/link-external"
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f79bf0",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 444,
+                      "y": 261
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f7a210",
+                   "class": "QQuickMouseArea",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 27,
+                    "w": 21,
+                    "x": 423,
+                    "y": 255
+                   }
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "q5f1113f7b240",
+               "class": "QQuickMouseArea",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 32,
+                "w": 100,
+                "x": 384,
+                "y": 252
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "q5f1113f7e3e0",
+         "class": "QQuickRectangle",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "h": 252,
+          "w": 500,
+          "x": 0,
+          "y": 0
+         },
+         "children": [
+          {
+           "id": "q5f1113f79790",
+           "class": "QQuickColumnLayout",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "h": 220,
+            "w": 468,
+            "x": 16,
+            "y": 16
+           },
+           "children": [
+            {
+             "id": "q5f1113f7eb60",
+             "class": "KLLabel_QMLTYPE_7",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 27,
+              "w": 468,
+              "x": 16,
+              "y": 16
+             },
+             "children": [
+              {
+               "id": "q5f1113f80a50",
+               "class": "QQuickText_QML_8",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 27,
+                "w": 468,
+                "x": 16,
+                "y": 16
+               },
+               "props": {
+                "text": "Request access to the device"
+               }
+              },
+              {
+               "id": "q5f1113f813b0",
+               "class": "QQuickImage_QML_9",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 16,
+                "w": 0,
+                "x": 484,
+                "y": 22
+               },
+               "props": {
+                "source": "qrc:/link-external"
+               },
+               "children": [
+                {
+                 "id": "q5f1113f81e60",
+                 "class": "QQuickImage",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": 484,
+                  "y": 22
+                 },
+                 "props": {
+                  "source": "qrc:/link-external"
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f1113f82480",
+               "class": "QQuickMouseArea",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 27,
+                "w": 468,
+                "x": 16,
+                "y": 16
+               }
+              }
+             ]
+            },
+            {
+             "id": "q5f1113f83240",
+             "class": "QQuickFlickable_QML_15",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 185,
+              "w": 468,
+              "x": 16,
+              "y": 51
+             },
+             "children": [
+              {
+               "id": "q5f1113f6fcc0",
+               "class": "QQuickItem",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 22,
+                "w": 16,
+                "x": 16,
+                "y": 51
+               },
+               "children": [
+                {
+                 "id": "q5f1113f28e80",
+                 "class": "QQuickTextArea_QML_16",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 185,
+                  "w": 468,
+                  "x": 16,
+                  "y": 51
+                 },
+                 "props": {
+                  "text": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\n</style></head><body style=\" font-family:'RobotoRegular'; font-size:14px; font-weight:400; font-style:normal;\">\n<p style=\"-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;\"><br /></p></body></html>"
+                 },
+                 "acc": {
+                  "actions": [
+                   "SetFocus"
+                  ],
+                  "name": "",
+                  "role": 42,
+                  "states": [
+                   "invisible",
+                   "focusable",
+                   "read_only"
+                  ]
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113fc94a0",
+                   "class": "QQuickPlaceholderText",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 185,
+                    "w": 452,
+                    "x": 16,
+                    "y": 51
+                   }
+                  }
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "q5f1113f24be0",
+               "class": "KLScrollBar_QMLTYPE_6",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 185,
+                "w": 12,
+                "x": 472,
+                "y": 51
+               },
+               "acc": {
+                "actions": [
+                 "Increase",
+                 "Decrease",
+                 "SetFocus"
+                ],
+                "name": "",
+                "role": 3,
+                "states": [
+                 "invisible",
+                 "focusable"
+                ]
+               },
+               "children": [
+                {
+                 "id": "q5f1113f25070",
+                 "class": "QQuickItem",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 185,
+                  "w": 12,
+                  "x": 472,
+                  "y": 51
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113f252c0",
+                   "class": "QQuickRectangle",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 185,
+                    "w": 1,
+                    "x": 482,
+                    "y": 51
+                   }
+                  },
+                  {
+                   "id": "q5f1113f25b50",
+                   "class": "QQuickRectangle",
+                   "visible": false,
+                   "enabled": true,
+                   "rect": {
+                    "h": 1,
+                    "w": 12,
+                    "x": 472,
+                    "y": 234
+                   }
+                  }
+                 ]
+                },
+                {
+                 "id": "q5f1113f26780",
+                 "class": "QQuickRectangle",
+                 "visible": false,
+                 "enabled": true,
+                 "rect": {
+                  "h": 183,
+                  "w": 8,
+                  "x": 474,
+                  "y": 53
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "q5f1113fcc8a0",
+             "class": "KLLabel_QMLTYPE_7",
+             "visible": false,
+             "enabled": true,
+             "rect": {
+              "h": 24,
+              "w": 0,
+              "x": 16,
+              "y": 16
+             },
+             "children": [
+              {
+               "id": "q5f1113fce470",
+               "class": "QQuickText_QML_8",
+               "visible": false,
+               "enabled": true,
+               "rect": {
+                "h": 24,
+                "w": 0,
+                "x": 16,
+                "y": 16
+               }
+              },
+              {
+               "id": "q5f1113fced20",
+               "class": "QQuickImage_QML_9",
+               "visible": false,
+               "enabled": true,
+               "rect": {
+                "h": 16,
+                "w": 0,
+                "x": 16,
+                "y": 20
+               },
+               "props": {
+                "source": "qrc:/link-external"
+               },
+               "children": [
+                {
+                 "id": "q5f1113fcf7e0",
+                 "class": "QQuickImage",
+                 "visible": false,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": 16,
+                  "y": 20
+                 },
+                 "props": {
+                  "source": "qrc:/link-external"
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f1113fcfe20",
+               "class": "QQuickMouseArea",
+               "visible": false,
+               "enabled": true,
+               "rect": {
+                "h": 24,
+                "w": 0,
+                "x": 16,
+                "y": 16
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "q5f1113f67770",
+       "class": "QQuickOverlay",
+       "visible": false,
+       "enabled": true,
+       "rect": {
+        "h": 0,
+        "w": 0,
+        "x": 0,
+        "y": 0
+       }
+      },
+      {
+       "id": "q5f11141ce710",
+       "class": "QQuickRectangle",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "h": 0,
+        "w": 0,
+        "x": 0,
+        "y": 0
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": "q5f1113fcf2c0",
+    "class": "KLPopup_QMLTYPE_19",
+    "title": "",
+    "visible": false,
+    "active": false,
+    "geometry": {
+     "h": 215,
+     "w": 400,
+     "x": 781,
+     "y": 521
+    },
+    "root": {
+     "id": "q5f1113fdcde0",
+     "class": "QQuickRootItem",
+     "visible": true,
+     "enabled": true,
+     "rect": {
+      "h": 0,
+      "w": 0,
+      "x": 0,
+      "y": 0
+     },
+     "children": [
+      {
+       "id": "q5f1113fdf180",
+       "class": "QQuickRectangle_QML_20",
+       "visible": true,
+       "enabled": true,
+       "rect": {
+        "h": 0,
+        "w": 0,
+        "x": 0,
+        "y": 0
+       },
+       "children": [
+        {
+         "id": "q5f1113fcf710",
+         "class": "QQuickRowLayout",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "h": 0,
+          "w": 0,
+          "x": 0,
+          "y": 0
+         },
+         "children": [
+          {
+           "id": "q5f1113fe0d80",
+           "class": "QQuickColumn",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "h": 156,
+            "w": 74,
+            "x": 0,
+            "y": 0
+           },
+           "children": [
+            {
+             "id": "q5f1113fe10f0",
+             "class": "QQuickItem",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 68,
+              "w": 74,
+              "x": 0,
+              "y": 0
+             },
+             "children": [
+              {
+               "id": "q5f1113fe1410",
+               "class": "QQuickImage_QML_21",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 52,
+                "w": 46,
+                "x": 16,
+                "y": 16
+               },
+               "props": {
+                "source": "qrc:/kes-icon-popup"
+               }
+              }
+             ]
+            },
+            {
+             "id": "q5f1113fe25f0",
+             "class": "QQuickItem",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 32,
+              "w": 1,
+              "x": 0,
+              "y": 68
+             }
+            },
+            {
+             "id": "q5f1113fe29f0",
+             "class": "KLLabel_QMLTYPE_7",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 24,
+              "w": 74,
+              "x": 0,
+              "y": 100
+             },
+             "children": [
+              {
+               "id": "q5f1113fe45c0",
+               "class": "QQuickText_QML_8",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 24,
+                "w": 74,
+                "x": 0,
+                "y": 100
+               }
+              },
+              {
+               "id": "q5f1113fe4f90",
+               "class": "QQuickImage_QML_9",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 16,
+                "w": 0,
+                "x": 74,
+                "y": 104
+               },
+               "props": {
+                "source": "qrc:/link-external"
+               },
+               "children": [
+                {
+                 "id": "q5f1113fe5ab0",
+                 "class": "QQuickImage",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": 74,
+                  "y": 104
+                 },
+                 "props": {
+                  "source": "qrc:/link-external"
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f1113fe60f0",
+               "class": "QQuickMouseArea",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 24,
+                "w": 74,
+                "x": 0,
+                "y": 100
+               }
+              }
+             ]
+            },
+            {
+             "id": "q5f1113fe6ca0",
+             "class": "QQuickRow",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 32,
+              "w": 40,
+              "x": 17,
+              "y": 124
+             },
+             "children": [
+              {
+               "id": "q5f1113fe7340",
+               "class": "KLButton_QMLTYPE_10",
+               "visible": true,
+               "enabled": false,
+               "rect": {
+                "h": 16,
+                "w": 16,
+                "x": 17,
+                "y": 124
+               },
+               "children": [
+                {
+                 "id": "q5f1113fe9c50",
+                 "class": "QQuickRowLayout_QML_11",
+                 "visible": true,
+                 "enabled": false,
+                 "rect": {
+                  "h": 28,
+                  "w": 5,
+                  "x": 22,
+                  "y": 118
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113fea240",
+                   "class": "QQuickItem",
+                   "visible": true,
+                   "enabled": false,
+                   "rect": {
+                    "h": 0,
+                    "w": 5,
+                    "x": 22,
+                    "y": 132
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113fea5b0",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 6,
+                      "w": 5,
+                      "x": 22,
+                      "y": 129
+                     },
+                     "props": {
+                      "source": "qrc:/icon-arrow-left-normal"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113fea950",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 22,
+                        "y": 129
+                       },
+                       "props": {
+                        "source": "qrc:/icon-arrow-left-normal"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1113feb090",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 6,
+                      "w": 5,
+                      "x": 22,
+                      "y": 129
+                     },
+                     "props": {
+                      "source": "qrc:/icon-arrow-left-hover"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113feb4a0",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 22,
+                        "y": 129
+                       },
+                       "props": {
+                        "source": "qrc:/icon-arrow-left-hover"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1113febbb0",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 6,
+                      "w": 5,
+                      "x": 22,
+                      "y": 129
+                     },
+                     "props": {
+                      "source": "qrc:/icon-arrow-left-pressed"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113febff0",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 22,
+                        "y": 129
+                       },
+                       "props": {
+                        "source": "qrc:/icon-arrow-left-pressed"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1113fec750",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 6,
+                      "w": 5,
+                      "x": 22,
+                      "y": 129
+                     },
+                     "props": {
+                      "source": "qrc:/icon-arrow-left-disabled"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113fecb40",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 22,
+                        "y": 129
+                       },
+                       "props": {
+                        "source": "qrc:/icon-arrow-left-disabled"
+                       }
+                      }
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113fed830",
+                   "class": "KLLabel_QMLTYPE_7_QML_12",
+                   "visible": true,
+                   "enabled": false,
+                   "rect": {
+                    "h": 27,
+                    "w": 0,
+                    "x": 27,
+                    "y": 119
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113fef850",
+                     "class": "QQuickText_QML_8",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 27,
+                      "w": 0,
+                      "x": 27,
+                      "y": 119
+                     }
+                    },
+                    {
+                     "id": "q5f1113ff0290",
+                     "class": "QQuickImage_QML_9",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 16,
+                      "w": 0,
+                      "x": 27,
+                      "y": 125
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113ff0db0",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 27,
+                        "y": 125
+                       },
+                       "props": {
+                        "source": "qrc:/link-external"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1113ff13f0",
+                     "class": "QQuickMouseArea",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 27,
+                      "w": 0,
+                      "x": 27,
+                      "y": 119
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "id": "q5f1113ff2640",
+                 "class": "QQuickMouseArea",
+                 "visible": true,
+                 "enabled": false,
+                 "rect": {
+                  "h": 16,
+                  "w": 16,
+                  "x": 17,
+                  "y": 124
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f1113ff3850",
+               "class": "KLButton_QMLTYPE_10",
+               "visible": true,
+               "enabled": false,
+               "rect": {
+                "h": 16,
+                "w": 16,
+                "x": 41,
+                "y": 124
+               },
+               "children": [
+                {
+                 "id": "q5f1113ff62d0",
+                 "class": "QQuickRowLayout_QML_11",
+                 "visible": true,
+                 "enabled": false,
+                 "rect": {
+                  "h": 28,
+                  "w": 5,
+                  "x": 46,
+                  "y": 118
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113ff68c0",
+                   "class": "QQuickItem",
+                   "visible": true,
+                   "enabled": false,
+                   "rect": {
+                    "h": 0,
+                    "w": 5,
+                    "x": 46,
+                    "y": 132
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113ff6c30",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 6,
+                      "w": 5,
+                      "x": 46,
+                      "y": 129
+                     },
+                     "props": {
+                      "source": "qrc:/icon-arrow-right-normal"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113ff6fd0",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 46,
+                        "y": 129
+                       },
+                       "props": {
+                        "source": "qrc:/icon-arrow-right-normal"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1113ff7710",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 6,
+                      "w": 5,
+                      "x": 46,
+                      "y": 129
+                     },
+                     "props": {
+                      "source": "qrc:/icon-arrow-right-hover"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113ff7b20",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 46,
+                        "y": 129
+                       },
+                       "props": {
+                        "source": "qrc:/icon-arrow-right-hover"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1113ff8230",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 6,
+                      "w": 5,
+                      "x": 46,
+                      "y": 129
+                     },
+                     "props": {
+                      "source": "qrc:/icon-arrow-right-pressed"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113ff8670",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 46,
+                        "y": 129
+                       },
+                       "props": {
+                        "source": "qrc:/icon-arrow-right-pressed"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1113ff8dd0",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 6,
+                      "w": 5,
+                      "x": 46,
+                      "y": 129
+                     },
+                     "props": {
+                      "source": "qrc:/icon-arrow-right-disabled"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113ff91c0",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 46,
+                        "y": 129
+                       },
+                       "props": {
+                        "source": "qrc:/icon-arrow-right-disabled"
+                       }
+                      }
+                     ]
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113ff9eb0",
+                   "class": "KLLabel_QMLTYPE_7_QML_12",
+                   "visible": true,
+                   "enabled": false,
+                   "rect": {
+                    "h": 27,
+                    "w": 0,
+                    "x": 51,
+                    "y": 119
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113ffbed0",
+                     "class": "QQuickText_QML_8",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 27,
+                      "w": 0,
+                      "x": 51,
+                      "y": 119
+                     }
+                    },
+                    {
+                     "id": "q5f1113ffc910",
+                     "class": "QQuickImage_QML_9",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 16,
+                      "w": 0,
+                      "x": 51,
+                      "y": 125
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     },
+                     "children": [
+                      {
+                       "id": "q5f1113ffd490",
+                       "class": "QQuickImage",
+                       "visible": true,
+                       "enabled": false,
+                       "rect": {
+                        "h": 0,
+                        "w": 0,
+                        "x": 51,
+                        "y": 125
+                       },
+                       "props": {
+                        "source": "qrc:/link-external"
+                       }
+                      }
+                     ]
+                    },
+                    {
+                     "id": "q5f1113ffdad0",
+                     "class": "QQuickMouseArea",
+                     "visible": true,
+                     "enabled": false,
+                     "rect": {
+                      "h": 27,
+                      "w": 0,
+                      "x": 51,
+                      "y": 119
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "id": "q5f1113ffed20",
+                 "class": "QQuickMouseArea",
+                 "visible": true,
+                 "enabled": false,
+                 "rect": {
+                  "h": 16,
+                  "w": 16,
+                  "x": 41,
+                  "y": 124
+                 }
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "id": "q5f1114000610",
+           "class": "QQuickColumn_QML_22",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "h": 0,
+            "w": 310,
+            "x": 74,
+            "y": 0
+           },
+           "children": [
+            {
+             "id": "q5f11140009e0",
+             "class": "QQuickColumn_QML_23",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 56,
+              "w": 278,
+              "x": 74,
+              "y": 0
+             },
+             "children": [
+              {
+               "id": "q5f1114000fc0",
+               "class": "KLLabel_QMLTYPE_7",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 26,
+                "w": 278,
+                "x": 74,
+                "y": 14
+               },
+               "children": [
+                {
+                 "id": "q5f1114002e90",
+                 "class": "QQuickText_QML_8",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 26,
+                  "w": 278,
+                  "x": 74,
+                  "y": 14
+                 }
+                },
+                {
+                 "id": "q5f11140038d0",
+                 "class": "QQuickImage_QML_9",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 16,
+                  "w": 0,
+                  "x": 352,
+                  "y": 19
+                 },
+                 "props": {
+                  "source": "qrc:/link-external"
+                 },
+                 "children": [
+                  {
+                   "id": "q5f11140044b0",
+                   "class": "QQuickImage",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 0,
+                    "w": 0,
+                    "x": 352,
+                    "y": 19
+                   },
+                   "props": {
+                    "source": "qrc:/link-external"
+                   }
+                  }
+                 ]
+                },
+                {
+                 "id": "q5f1114004af0",
+                 "class": "QQuickMouseArea",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 26,
+                  "w": 278,
+                  "x": 74,
+                  "y": 14
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "q5f1114005840",
+             "class": "QQuickColumn_QML_24",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 145,
+              "w": 310,
+              "x": 74,
+              "y": 56
+             },
+             "children": [
+              {
+               "id": "q5f1114005ca0",
+               "class": "QQuickColumn",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 96,
+                "w": 310,
+                "x": 74,
+                "y": 56
+               },
+               "children": [
+                {
+                 "id": "q5f1114006080",
+                 "class": "QQuickRepeater_QML_25",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": 74,
+                  "y": 56
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f1114006be0",
+               "class": "QQuickColumn",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 48,
+                "w": 310,
+                "x": 74,
+                "y": 190
+               },
+               "children": [
+                {
+                 "id": "q5f1114006f90",
+                 "class": "QQuickRepeater_QML_27",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": 74,
+                  "y": 190
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "q5f1114007b80",
+             "class": "QQuickColumn",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 14,
+              "w": 0,
+              "x": 74,
+              "y": 0
+             },
+             "children": [
+              {
+               "id": "q5f111400aba0",
+               "class": "KLButtonAsLink_QMLTYPE_17",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 24,
+                "w": 0,
+                "x": 74,
+                "y": 0
+               },
+               "props": {
+                "checked": "false"
+               },
+               "acc": {
+                "actions": [
+                 "Press",
+                 "SetFocus"
+                ],
+                "name": "",
+                "role": 43,
+                "states": [
+                 "invisible",
+                 "focusable"
+                ]
+               },
+               "children": [
+                {
+                 "id": "q5f111400b320",
+                 "class": "QQuickMouseArea",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 24,
+                  "w": 0,
+                  "x": 74,
+                  "y": 0
+                 }
+                },
+                {
+                 "id": "q5f1113f31f80",
+                 "class": "QQuickItem",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 24,
+                  "w": 0,
+                  "x": 74,
+                  "y": 0
+                 }
+                },
+                {
+                 "id": "q5f1113f2e270",
+                 "class": "KLLabel_QMLTYPE_7_QML_18",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 24,
+                  "w": 0,
+                  "x": 74,
+                  "y": 0
+                 },
+                 "children": [
+                  {
+                   "id": "q5f1113f322b0",
+                   "class": "QQuickText_QML_8",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 24,
+                    "w": 0,
+                    "x": 74,
+                    "y": 0
+                   }
+                  },
+                  {
+                   "id": "q5f1113f32a10",
+                   "class": "QQuickImage_QML_9",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 16,
+                    "w": 0,
+                    "x": 74,
+                    "y": 4
+                   },
+                   "props": {
+                    "source": "qrc:/link-external"
+                   },
+                   "children": [
+                    {
+                     "id": "q5f1113f39a00",
+                     "class": "QQuickImage",
+                     "visible": true,
+                     "enabled": true,
+                     "rect": {
+                      "h": 0,
+                      "w": 0,
+                      "x": 74,
+                      "y": 4
+                     },
+                     "props": {
+                      "source": "qrc:/link-external"
+                     }
+                    }
+                   ]
+                  },
+                  {
+                   "id": "q5f1113f39f00",
+                   "class": "QQuickMouseArea",
+                   "visible": true,
+                   "enabled": true,
+                   "rect": {
+                    "h": 24,
+                    "w": 0,
+                    "x": 74,
+                    "y": 0
+                   }
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "q5f111400ce10",
+         "class": "KLButton_QMLTYPE_10",
+         "visible": true,
+         "enabled": true,
+         "rect": {
+          "h": 32,
+          "w": 48,
+          "x": -49,
+          "y": 1
+         },
+         "children": [
+          {
+           "id": "q5f111400f840",
+           "class": "QQuickRowLayout_QML_11",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "h": 28,
+            "w": 48,
+            "x": -49,
+            "y": 3
+           },
+           "children": [
+            {
+             "id": "q5f111400fe30",
+             "class": "QQuickItem",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 0,
+              "w": 48,
+              "x": -49,
+              "y": 17
+             },
+             "children": [
+              {
+               "id": "q5f11140101a0",
+               "class": "QQuickImage",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 32,
+                "w": 48,
+                "x": -49,
+                "y": 1
+               },
+               "props": {
+                "source": "qrc:/icon-close-black-normal"
+               },
+               "children": [
+                {
+                 "id": "q5f1114010540",
+                 "class": "QQuickImage",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": -49,
+                  "y": 1
+                 },
+                 "props": {
+                  "source": "qrc:/icon-close-black-normal"
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f1114010c80",
+               "class": "QQuickImage",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 32,
+                "w": 48,
+                "x": -49,
+                "y": 1
+               },
+               "props": {
+                "source": "qrc:/icon-close-hover"
+               },
+               "children": [
+                {
+                 "id": "q5f1114011090",
+                 "class": "QQuickImage",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": -49,
+                  "y": 1
+                 },
+                 "props": {
+                  "source": "qrc:/icon-close-hover"
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f11140117a0",
+               "class": "QQuickImage",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 32,
+                "w": 48,
+                "x": -49,
+                "y": 1
+               },
+               "props": {
+                "source": "qrc:/icon-close-pressed"
+               },
+               "children": [
+                {
+                 "id": "q5f1114011be0",
+                 "class": "QQuickImage",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": -49,
+                  "y": 1
+                 },
+                 "props": {
+                  "source": "qrc:/icon-close-pressed"
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f1114012340",
+               "class": "QQuickImage",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 32,
+                "w": 48,
+                "x": -49,
+                "y": 1
+               },
+               "props": {
+                "source": "qrc:/icon-close-black-normal"
+               },
+               "children": [
+                {
+                 "id": "q5f1114012730",
+                 "class": "QQuickImage",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": -49,
+                  "y": 1
+                 },
+                 "props": {
+                  "source": "qrc:/icon-close-black-normal"
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "id": "q5f1114013420",
+             "class": "KLLabel_QMLTYPE_7_QML_12",
+             "visible": true,
+             "enabled": true,
+             "rect": {
+              "h": 27,
+              "w": 0,
+              "x": -1,
+              "y": 4
+             },
+             "children": [
+              {
+               "id": "q5f1114015440",
+               "class": "QQuickText_QML_8",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 27,
+                "w": 0,
+                "x": -1,
+                "y": 4
+               }
+              },
+              {
+               "id": "q5f1114015da0",
+               "class": "QQuickImage_QML_9",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 16,
+                "w": 0,
+                "x": -1,
+                "y": 10
+               },
+               "props": {
+                "source": "qrc:/link-external"
+               },
+               "children": [
+                {
+                 "id": "q5f1114016920",
+                 "class": "QQuickImage",
+                 "visible": true,
+                 "enabled": true,
+                 "rect": {
+                  "h": 0,
+                  "w": 0,
+                  "x": -1,
+                  "y": 10
+                 },
+                 "props": {
+                  "source": "qrc:/link-external"
+                 }
+                }
+               ]
+              },
+              {
+               "id": "q5f1114016f60",
+               "class": "QQuickMouseArea",
+               "visible": true,
+               "enabled": true,
+               "rect": {
+                "h": 27,
+                "w": 0,
+                "x": -1,
+                "y": 4
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "id": "q5f11140181b0",
+           "class": "QQuickMouseArea",
+           "visible": true,
+           "enabled": true,
+           "rect": {
+            "h": 32,
+            "w": 48,
+            "x": -49,
+            "y": 1
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "note": "PoC answer of kesl-gui (2026-10-29, Ubuntu VM), converted to the batch 05 format: scene -> rect, header added, platform xcb"
+}
