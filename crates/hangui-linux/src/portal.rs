@@ -1,0 +1,508 @@
+//! The Wayland side of `via: input` and of screen capture: one portal session
+//! that is both RemoteDesktop and ScreenCast (lumepeer ADR 0010), so pointer
+//! coordinates and frames live in the same stream space (batch 06 task 3).
+//!
+//! Consent is asked once: `SelectDevices` carries `persist_mode = 2` and the
+//! last `restore_token`, and every `Start` hands out a new single-use token
+//! that is saved at once in `$XDG_STATE_HOME/hangui/portal-token` (ADR 0160).
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use ashpd::desktop::remote_desktop::{
+    DeviceType, KeyState, NotifyKeyboardKeycodeOptions, NotifyKeyboardKeysymOptions,
+    NotifyPointerButtonOptions, NotifyPointerMotionAbsoluteOptions, RemoteDesktop,
+    SelectDevicesOptions, StartOptions,
+};
+use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
+use ashpd::desktop::{PersistMode, Session};
+use hangui_core::{Chord, Error, ErrorCode, Image, MouseButton, Result};
+use tokio::runtime::{Builder, Runtime};
+
+use crate::keysym;
+
+/// How long `Start` may wait for the person to answer the consent dialog.
+const CONSENT_TIMEOUT: Duration = Duration::from_secs(120);
+/// evdev pointer buttons (`BTN_LEFT` …).
+const BTN_LEFT: i32 = 0x110;
+const BTN_RIGHT: i32 = 0x111;
+const BTN_MIDDLE: i32 = 0x112;
+
+/// One granted monitor stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Stream {
+    pub(crate) node: u32,
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) width: i32,
+    pub(crate) height: i32,
+}
+
+pub(crate) struct Portal {
+    runtime: Runtime,
+    remote: RemoteDesktop,
+    screencast: Screencast,
+    session: Session<RemoteDesktop>,
+    streams: Vec<Stream>,
+    keyboard: bool,
+    pointer: bool,
+}
+
+impl Portal {
+    /// Creates the session and starts it: the first time a dialog asks the
+    /// person, afterwards the saved token answers.
+    ///
+    /// # Errors
+    /// `unsupported` when the desktop has no RemoteDesktop/ScreenCast portal,
+    /// `permission_denied` when the dialog was declined, `timeout` when no
+    /// one answered it.
+    pub(crate) fn open() -> Result<Self> {
+        let runtime = Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|err| Error::internal(format!("cannot start the runtime: {err}")))?;
+        let (remote, screencast, session, streams, devices) = runtime.block_on(start())?;
+        Ok(Self {
+            runtime,
+            remote,
+            screencast,
+            session,
+            streams,
+            keyboard: devices.contains(DeviceType::Keyboard),
+            pointer: devices.contains(DeviceType::Pointer),
+        })
+    }
+
+    pub(crate) fn click(&self, x: i32, y: i32, button: MouseButton, count: u32) -> Result<()> {
+        if !self.pointer {
+            return Err(not_granted("the pointer"));
+        }
+        let (node, sx, sy) = to_stream(&self.streams, x, y)?;
+        let code = match button {
+            MouseButton::Left => BTN_LEFT,
+            MouseButton::Right => BTN_RIGHT,
+            MouseButton::Middle => BTN_MIDDLE,
+        };
+        self.runtime.block_on(async {
+            self.remote
+                .notify_pointer_motion_absolute(
+                    &self.session,
+                    node,
+                    sx,
+                    sy,
+                    NotifyPointerMotionAbsoluteOptions::default(),
+                )
+                .await
+                .map_err(call_error)?;
+            for _ in 0..count.max(1) {
+                for state in [KeyState::Pressed, KeyState::Released] {
+                    self.remote
+                        .notify_pointer_button(
+                            &self.session,
+                            code,
+                            state,
+                            NotifyPointerButtonOptions::default(),
+                        )
+                        .await
+                        .map_err(call_error)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn chord(&self, chord: &Chord) -> Result<()> {
+        if !self.keyboard {
+            return Err(not_granted("the keyboard"));
+        }
+        let codes: Vec<i32> = chord
+            .modifiers
+            .iter()
+            .chain(std::iter::once(&chord.key))
+            .map(|code| i32::from(*code))
+            .collect();
+        self.runtime.block_on(async {
+            for code in &codes {
+                self.keycode(*code, KeyState::Pressed).await?;
+            }
+            for code in codes.iter().rev() {
+                self.keycode(*code, KeyState::Released).await?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Types by keysym: the compositor finds the key on the active layout.
+    pub(crate) fn type_text(&self, text: &str) -> Result<()> {
+        if !self.keyboard {
+            return Err(not_granted("the keyboard"));
+        }
+        self.runtime.block_on(async {
+            for c in text.chars() {
+                let sym = i32::try_from(keysym::from_char(c)).unwrap_or(0);
+                for state in [KeyState::Pressed, KeyState::Released] {
+                    self.remote
+                        .notify_keyboard_keysym(
+                            &self.session,
+                            sym,
+                            state,
+                            NotifyKeyboardKeysymOptions::default(),
+                        )
+                        .await
+                        .map_err(call_error)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    async fn keycode(&self, code: i32, state: KeyState) -> Result<()> {
+        self.remote
+            .notify_keyboard_keycode(
+                &self.session,
+                code,
+                state,
+                NotifyKeyboardKeycodeOptions::default(),
+            )
+            .await
+            .map_err(call_error)
+    }
+
+    /// One frame of the first granted monitor, with the stream's position so
+    /// the caller can place it.
+    pub(crate) fn frame(&self) -> Result<(Stream, Image)> {
+        let stream = *self.streams.first().ok_or_else(|| {
+            Error::unsupported("the portal granted no monitor to capture")
+                .with_fix("run again and choose a monitor in the dialog")
+        })?;
+        let fd = self
+            .runtime
+            .block_on(self.screencast.open_pipe_wire_remote(
+                &self.session,
+                ashpd::desktop::screencast::OpenPipeWireRemoteOptions::default(),
+            ))
+            .map_err(call_error)?;
+        let image = crate::pipewire::grab(Some(fd), stream.node, Duration::from_secs(5))?;
+        Ok((stream, image))
+    }
+}
+
+impl Drop for Portal {
+    fn drop(&mut self) {
+        let _ = self.runtime.block_on(self.session.close());
+    }
+}
+
+type Started = (
+    RemoteDesktop,
+    Screencast,
+    Session<RemoteDesktop>,
+    Vec<Stream>,
+    ashpd::enumflags2::BitFlags<DeviceType>,
+);
+
+async fn start() -> Result<Started> {
+    // A connection of its own: zbus reads it on this runtime, which lives
+    // as long as the session (lumepeer ADR 0159).
+    let connection = ashpd::zbus::Connection::session().await.map_err(|err| {
+        // No session bus means no portal either: `unsupported`, so the
+        // caller may still fall back to XTest.
+        Error::unsupported(format!("no session bus to reach the portal: {err}"))
+            .with_fix("export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus")
+    })?;
+    let remote = RemoteDesktop::with_connection(connection.clone())
+        .await
+        .map_err(portal_error)?;
+    let screencast = Screencast::with_connection(connection)
+        .await
+        .map_err(portal_error)?;
+    let token = read_token();
+
+    #[allow(
+        clippy::default_trait_access,
+        reason = "ashpd keeps CreateSessionOptions private"
+    )]
+    let session = remote
+        .create_session(Default::default())
+        .await
+        .map_err(portal_error)?;
+    let answer = async {
+        // SelectDevices before SelectSources; only SelectDevices persists on
+        // a combined session ("Remote desktop sessions cannot persist").
+        remote
+            .select_devices(
+                &session,
+                SelectDevicesOptions::default()
+                    .set_devices(DeviceType::Keyboard | DeviceType::Pointer)
+                    .set_persist_mode(PersistMode::ExplicitlyRevoked)
+                    .set_restore_token(token.as_deref()),
+            )
+            .await
+            .map_err(portal_error)?;
+        screencast
+            .select_sources(
+                &session,
+                SelectSourcesOptions::default()
+                    .set_cursor_mode(CursorMode::Hidden)
+                    .set_sources(ashpd::enumflags2::BitFlags::from(SourceType::Monitor))
+                    .set_multiple(false)
+                    .set_persist_mode(PersistMode::DoNot),
+            )
+            .await
+            .map_err(portal_error)?;
+        if token.is_none() {
+            eprintln!(
+                "hangui: asking for remote-desktop access; answer the dialog on the screen \
+                 (asked once, the answer is remembered)"
+            );
+        }
+        // `start` returns once the portal answered: with the dialog, when
+        // the person did; with a token, at once.
+        let request = tokio::time::timeout(
+            CONSENT_TIMEOUT,
+            remote.start(&session, None, StartOptions::default()),
+        )
+        .await
+        .map_err(|_| {
+            Error::new(
+                ErrorCode::Timeout,
+                "nobody answered the remote-desktop dialog in 120 s",
+            )
+        })?
+        .map_err(portal_error)?;
+        let response = request.response().map_err(portal_error)?;
+        Ok::<_, Error>(response)
+    }
+    .await;
+    let response = match answer {
+        Ok(response) => response,
+        Err(err) => {
+            let _ = session.close().await;
+            return Err(err);
+        }
+    };
+    if let Some(token) = response.restore_token() {
+        save_token(token);
+    }
+    let streams = response
+        .streams()
+        .iter()
+        .map(|stream| {
+            let (x, y) = stream.position().unwrap_or((0, 0));
+            let (width, height) = stream.size().unwrap_or((0, 0));
+            Stream {
+                node: stream.pipe_wire_node_id(),
+                x,
+                y,
+                width,
+                height,
+            }
+        })
+        .collect();
+    let devices = response.devices();
+    Ok((remote, screencast, session, streams, devices))
+}
+
+/// X coordinates to (stream, stream coordinates). On a session with one
+/// monitor and scale 1 the XWayland root and the compositor's logical space
+/// coincide; a monitor's stream starts at its `position` (unverified on a
+/// scaled or multi-monitor GNOME — PROGRESS «Долг приёмки на VM»).
+pub(crate) fn to_stream(streams: &[Stream], x: i32, y: i32) -> Result<(u32, f64, f64)> {
+    let inside = streams.iter().find(|stream| {
+        stream.width > 0
+            && stream.height > 0
+            && x >= stream.x
+            && y >= stream.y
+            && x < stream.x + stream.width
+            && y < stream.y + stream.height
+    });
+    let stream = match (inside, streams) {
+        (Some(stream), _) => stream,
+        // No size from the portal: the one stream is the screen.
+        (None, [only]) if only.width <= 0 => only,
+        (None, []) => {
+            return Err(
+                Error::unsupported("the portal granted no monitor to point at")
+                    .with_fix("run again and choose a monitor in the dialog"),
+            );
+        }
+        (None, _) => {
+            return Err(Error::not_found(format!(
+                "{x},{y} is not on the monitor shared through the portal"
+            ))
+            .with_fix("revoke the remote-desktop grant and choose the monitor the window is on"));
+        }
+    };
+    Ok((
+        stream.node,
+        f64::from(x - stream.x),
+        f64::from(y - stream.y),
+    ))
+}
+
+fn not_granted(what: &str) -> Error {
+    Error::new(
+        ErrorCode::PermissionDenied,
+        format!("the remote-desktop grant does not include {what}"),
+    )
+    .with_fix(format!(
+        "delete {} and run again to be asked anew",
+        token_path().map_or_else(
+            || "the saved portal token".to_owned(),
+            |p| p.display().to_string()
+        )
+    ))
+}
+
+/// A dismissed dialog is the person declining; a desktop without the portal
+/// is that desktop's limit (ADR 0166).
+fn portal_error(err: ashpd::Error) -> Error {
+    match &err {
+        ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled) => Error::new(
+            ErrorCode::PermissionDenied,
+            "the remote-desktop dialog was declined",
+        )
+        .with_fix("run again and allow access in the dialog"),
+        ashpd::Error::PortalNotFound(_) => no_portal(&err),
+        _ if service_unknown(&err) => no_portal(&err),
+        _ => Error::internal(format!("the desktop portal failed: {err}")),
+    }
+}
+
+fn no_portal(err: &ashpd::Error) -> Error {
+    Error::unsupported(format!(
+        "this desktop has no RemoteDesktop/ScreenCast portal ({err})"
+    ))
+    .with_fix(
+        "Wayland input and capture need xdg-desktop-portal with a GNOME (≥ 45) or KDE (≥ 6) \
+         backend; on Cinnamon log into the X11 session",
+    )
+}
+
+fn service_unknown(err: &ashpd::Error) -> bool {
+    use ashpd::zbus;
+    let (ashpd::Error::Zbus(inner) | ashpd::Error::Portal(ashpd::PortalError::ZBus(inner))) = err
+    else {
+        return false;
+    };
+    match inner {
+        zbus::Error::MethodError(name, _, _) => {
+            matches!(
+                name.as_str(),
+                "org.freedesktop.DBus.Error.ServiceUnknown"
+                    | "org.freedesktop.DBus.Error.UnknownMethod"
+                    | "org.freedesktop.DBus.Error.UnknownInterface"
+            )
+        }
+        zbus::Error::FDO(fdo) => matches!(
+            **fdo,
+            zbus::fdo::Error::ServiceUnknown(_)
+                | zbus::fdo::Error::UnknownMethod(_)
+                | zbus::fdo::Error::UnknownInterface(_)
+        ),
+        _ => false,
+    }
+}
+
+fn call_error(err: ashpd::Error) -> Error {
+    portal_error(err)
+}
+
+/// `$XDG_STATE_HOME/hangui/portal-token`, else `~/.local/state/hangui/…`.
+pub(crate) fn token_path() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_STATE_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
+        })?;
+    Some(base.join("hangui").join("portal-token"))
+}
+
+pub(crate) fn read_token() -> Option<String> {
+    let text = std::fs::read_to_string(token_path()?).ok()?;
+    let token = text.trim();
+    (!token.is_empty()).then(|| token.to_owned())
+}
+
+/// Saved right after `Start`: the old token is already spent. Owner-only.
+fn save_token(token: &str) {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let Some(path) = token_path() else {
+        return;
+    };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&path);
+    match file.and_then(|mut file| file.write_all(token.as_bytes())) {
+        Ok(()) => {}
+        Err(err) => eprintln!(
+            "hangui: cannot save the portal token to {}: {err}; the dialog will be shown again",
+            path.display()
+        ),
+    }
+}
+
+/// Whether the session bus offers the RemoteDesktop portal, and its version
+/// (persistence needs version 2, xdg-desktop-portal ≥ 1.17), for `doctor`.
+pub(crate) fn probe() -> Result<u32> {
+    let runtime = Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|err| Error::internal(format!("cannot start the runtime: {err}")))?;
+    runtime.block_on(async {
+        let connection = ashpd::zbus::Connection::session()
+            .await
+            .map_err(|err| Error::internal(format!("no session bus: {err}")))?;
+        let remote = RemoteDesktop::with_connection(connection)
+            .await
+            .map_err(portal_error)?;
+        // The proxy is created lazily; reading a property proves the
+        // interface is really there.
+        remote
+            .available_device_types()
+            .await
+            .map_err(portal_error)?;
+        Ok(remote.version())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stream(node: u32, x: i32, width: i32) -> Stream {
+        Stream {
+            node,
+            x,
+            y: 0,
+            width,
+            height: 1080,
+        }
+    }
+
+    #[test]
+    fn points_map_into_the_stream_that_contains_them() {
+        let streams = [stream(40, 0, 1920), stream(41, 1920, 2560)];
+        assert_eq!(to_stream(&streams, 100, 50).unwrap(), (40, 100.0, 50.0));
+        assert_eq!(to_stream(&streams, 2000, 50).unwrap(), (41, 80.0, 50.0));
+        let err = to_stream(&streams, 9000, 50).unwrap_err();
+        assert_eq!(err.code, ErrorCode::NotFound);
+        // A stream without a size is the whole screen.
+        assert_eq!(to_stream(&[stream(7, 0, 0)], 5, 6).unwrap(), (7, 5.0, 6.0));
+        assert!(to_stream(&[], 1, 1).is_err());
+    }
+
+    #[test]
+    fn the_token_lives_in_the_state_directory() {
+        let path = token_path().unwrap();
+        assert!(path.ends_with("hangui/portal-token"), "{}", path.display());
+    }
+}

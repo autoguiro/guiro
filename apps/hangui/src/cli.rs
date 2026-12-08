@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use hangui_core::Source;
+use hangui_core::{MouseButton, Source};
 
 #[derive(Parser)]
 #[command(
@@ -124,6 +124,45 @@ pub enum Command {
         dry_run: bool,
     },
 
+    /// Click an element's centre or a screen position (§5, `via: input`)
+    Click {
+        /// The element to click; omit it with `--at`
+        selector: Option<String>,
+        /// Screen position, in the coordinates of `bounds` (§1)
+        #[arg(long, value_name = "X,Y")]
+        at: Option<String>,
+        #[arg(long, value_enum, value_name = "B", default_value = "left")]
+        button: ButtonArg,
+        #[arg(long, value_name = "N", default_value_t = 1)]
+        count: u32,
+    },
+
+    /// Type text as keyboard input (§5)
+    Type {
+        text: String,
+        /// Give this element the focus first
+        #[arg(long, value_name = "SELECTOR")]
+        into: Option<String>,
+    },
+
+    /// Press a key chord: `ctrl+s`, `alt+f4`, `enter` (§4)
+    Key { chord: String },
+
+    /// Save a PNG of an element, an application's window or the screen (§5)
+    Screenshot {
+        /// The element to capture; omit it with `--app` or `--screen`
+        selector: Option<String>,
+        /// The main window of this application
+        #[arg(long, value_name = "A")]
+        app: Option<String>,
+        /// The whole screen (on Wayland through the ScreenCast portal)
+        #[arg(long)]
+        screen: bool,
+        /// Where to write the PNG
+        #[arg(short = 'o', long = "output", value_name = "FILE")]
+        output: PathBuf,
+    },
+
     /// Wait for a selector to match, to go away, or to reach a state
     Wait {
         selector: String,
@@ -159,7 +198,42 @@ impl Command {
             Command::Do { .. }
             | Command::A11y { .. }
             | Command::Watch { .. }
-            | Command::Wait { .. } => Format::Text,
+            | Command::Wait { .. }
+            | Command::Click { .. }
+            | Command::Type { .. }
+            | Command::Key { .. }
+            | Command::Screenshot { .. } => Format::Text,
+        }
+    }
+
+    /// Input and capture that name no element work without an accessibility
+    /// tree (batch 06: kesl-gui has none).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn needs_tree(&self) -> bool {
+        match self {
+            Command::Click { selector, .. } | Command::Screenshot { selector, .. } => {
+                selector.is_some()
+            }
+            Command::Type { into, .. } => into.is_some(),
+            Command::Key { .. } => false,
+            _ => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum ButtonArg {
+    Left,
+    Right,
+    Middle,
+}
+
+impl From<ButtonArg> for MouseButton {
+    fn from(value: ButtonArg) -> Self {
+        match value {
+            ButtonArg::Left => MouseButton::Left,
+            ButtonArg::Right => MouseButton::Right,
+            ButtonArg::Middle => MouseButton::Middle,
         }
     }
 }

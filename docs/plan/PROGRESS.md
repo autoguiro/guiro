@@ -11,7 +11,7 @@
 | 03 | Linux: поиск, hit-test, фокус                 | ✅     |
 | 04 | Linux: семантические действия                 | ✅     |
 | 05 | Зонд Qt: из PoC в продукт, kesl-gui           | 🟡 код готов, ждёт VM |
-| 06 | Linux: ввод и захват                          | 🟡     |
+| 06 | Linux: ввод и захват                          | 🟡 код готов, ждёт VM |
 | 07 | Визуальный слой                               | ⬜     |
 | 08 | MCP-сервер                                    | ⬜     |
 | 09 | TUI-инспектор                                 | ⬜     |
@@ -61,8 +61,14 @@
 - **05:** `hangui launch -- /opt/kaspersky/kesl/libexec/kesl-gui` (зонд `qt5/5.9` из `HANGUI_PROBE_DIR`),
   `tree 'application[name="kesl-gui"]'` = карта PoC; `do invoke '*[name="View"]'` → «Protection Center»;
   `do invoke '*[name="Reports"]'` выключенной → exit 9; `watch --hover` над кнопкой kesl-gui; `doctor kesl-gui`
-  без моста; `scripts/e2e-probe.sh` на VM; `type --into` в тестовом приложении — после слияния 06.
-- **06** (когда дойдёт): всё с порталом Wayland — см. врезку в файле пачки.
+  без моста; `scripts/e2e-probe.sh` на VM.
+- **06:** `hangui screenshot --app kesl-gui -o k.png` без диалогов; портал на GNOME/Wayland —
+  первый `click --at` показывает диалог, второй нет (`doctor`: `portal_token ok`), версия портала ≥ 2
+  (иначе стоп-и-спроси пачки); `scripts/e2e-input.sh` с умолчаниями (gnome-calculator: «7» по
+  экранным координатам, `type "Hello, мир 123"` через keysym портала, `key ctrl+a`) 3 раза подряд;
+  `screenshot --screen` (ScreenCast + PipeWire); п. 5 — совпадают ли координаты XWayland-окна с кадром
+  монитора (масштаб, два монитора) → способ и результат в platform-notes; X11-сеанс с `us,ru` — `type`
+  кириллицы отвечает «на другой раскладке».
 
 ## Открытые вопросы владельцу
 
@@ -195,6 +201,18 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   `--state`. Шаг «Параметры» в WSL пропущен (нет gnome-control-center) — **повторить на VM**.
 - D18: новых зависимостей нет; release-бинарь Linux 3 025 248 Б → **3 136 992 Б** (3.0 МБ из 10).
 
+**06 (2026-12-08)** — ввод и захват; стенд WSL Debian 13/WSLg (VM без диска), цель `gtk3-sample.py` (x11).
+- Ввод: X11 → XTest (keycode = evdev + 8); Wayland → портал RemoteDesktop+ScreenCast одной сессией
+  (`ashpd` 0.13, `persist_mode=2`, токен в `$XDG_STATE_HOME/hangui/portal-token`); нет портала → XTest через
+  XWayland. Замер: в WSLg XTest **не** уходит в портал (в отличие от GNOME, 00). Аккорды — `hangui_core::Chord`.
+- Захват: `GetImage` окна по `_NET_WM_PID`; `--screen` — портал + libpipewire через `dlopen` (кадр gst
+  `videotestsrc`→`pipewiresink` 320×240 получен). Запасной путь `invoke`/`set_value` → клик (`via: input`), `doctor`.
+- Найдено в WSLg: клиент сидит в рамке Weston → искать `WM_STATE`; первое событие XTEST терялось (смена
+  slave-устройства) — разогрев; кириллица при раскладке `us` → `unsupported` со списком символов.
+- `scripts/e2e-input.sh` (gtk3-sample): **3 PASS подряд**; fmt/clippy/test чисты: Windows 77, WSL 106 тестов.
+- **contracts.md §5** `screenshot --screen`; **§8** `Provider::input`, `Provider::screenshot`, `Shot`.
+- D18: release Linux 3 136 992 → **3 902 768 Б**; `NEEDED`: libgcc_s, libm, libc (pipewire/xcb — `dlopen`).
+
 **Сверка плана (2026-12-08)** — 01–04 сделаны агентом Qwen за 2026-12-05, слиты в master и запушены.
 - Проверено: `cargo fmt --check`, `clippy --workspace --all-targets -D warnings`, `cargo test --workspace`
   чисты на Windows и в WSL Debian 13 (74 теста, из них 15 в `hangui-linux`); `todo!`/`unwrap` вне тестов нет.
@@ -220,12 +238,11 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 
 **05 (2026-12-08)** — зонд Qt 5 по §9, `crates/hangui-probe`, `hangui launch`, слияние источников. Стенд: WSL Debian 13/WSLg.
 - Зонд: `hello`/`tree`/`act`/`key`/`type`, деревья QWidget и Quick, JSON вручную; invoke — press → `click()` → `clicked()` →
-  `QMouseEvent`. `probes/qt5/fetch-qt.sh 5.9.5|5.15` (bionic/Debian `.deb`, без root), `probes/qt5/testapp/`.
-- **Гипотеза п. 4 подтверждена в одну сторону:** сборка против 5.9 работает в приложении на 5.15.15 (дерево и все
-  действия); сборка 5.15 в приложении на 5.9.5 — `version 'Qt_5.15' not found`, приложение не стартует. Правило выбора
-  в `hangui-probe`: самая новая сборка с минорной ≤ минорной цели (architecture «Зонды»).
-- `scripts/e2e-probe.sh` PASS на 5.9.5 и 5.15: launch, doctor, tree, set_value/invoke/toggle, disabled → exit 9, Quick
-  `clicked()`, `inspect --at` центр «Greet» → он, `watch --focus` по циклу: #nameEdit → Greet → Remember → #count → Quit → #nameEdit.
-- contracts: §5 `launch --timeout`, §8 `MergedProvider`, §9 поля `focused`/`writable`/`methods`/`child_count`/`active`/`platform`,
-  `no_fallback`. Тесты клиента — на записанных ответах (kesl PoC + testapp). Вшивание зондов (D18) — пачка 15.
-- D18: новых зависимостей нет; release-бинарь Linux 3 136 992 Б → **3 417 440 Б**. Тесты: Windows 92, WSL 115.
+  `QMouseEvent`. `probes/qt5/fetch-qt.sh 5.9.5|5.15` (`.deb` без root), `probes/qt5/testapp/`, `scripts/e2e-probe.sh`.
+- **Гипотеза п. 4 — в одну сторону:** сборка 5.9 работает в приложении на 5.15.15 (дерево и все действия); сборка 5.15 в
+  приложении на 5.9.5 — `version 'Qt_5.15' not found`, не стартует. Правило: новейшая сборка с минорной ≤ цели.
+- e2e-probe PASS на 5.9.5 и 5.15: tree, set_value/invoke/toggle, disabled → exit 9, Quick `clicked()`, `type --into`
+  (`in_process`), `inspect --at` центр «Greet» → он, `watch --focus`: #nameEdit → Greet → Remember → #count → Quit → ….
+- Слияние с 06: `MergedProvider` отдаёт `input`/`screenshot` первому способному источнику; e2e-input на gtk3-sample PASS
+  (ASCII: в WSL раскладка `us`). `click` по узлу зонда — `unsupported`. Вшивание зондов (D18) — пачка 15.
+- contracts §5/§8/§9; D18: зонд +280 448 Б (→ 3 417 440), с 06 — **4 173 232 Б**. Тесты: Windows 100, WSL 133.
