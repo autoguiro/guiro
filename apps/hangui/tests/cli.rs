@@ -330,3 +330,46 @@ fn the_probe_fixture_drives_the_same_cli() {
     let output = hangui(&["--fixture", path, "tree", "--source", "a11y"]);
     assert_eq!(output.status.code(), Some(3));
 }
+
+/// An ambiguous selector does not become unique by waiting (Playwright's
+/// strict mode makes the same call): `wait` ends at once with exit 4.
+#[test]
+fn wait_on_an_ambiguous_selector_fails_at_once() {
+    let started = std::time::Instant::now();
+    let output = with_sample(&["wait", r#"button[name~="scan"]"#, "--timeout", "3000"]);
+    assert_eq!(output.status.code(), Some(4), "{}", stderr(&output));
+    assert!(stderr(&output).contains("ambiguous"), "{}", stderr(&output));
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(2000),
+        "waited {:?}",
+        started.elapsed()
+    );
+}
+
+/// A timeout on a selector that searches every application says how to scope it.
+#[test]
+fn a_wait_timeout_on_an_unscoped_selector_suggests_the_application() {
+    let output = with_sample(&["wait", r#"button[name="Nope"]"#, "--timeout", "300"]);
+    assert_eq!(output.status.code(), Some(7), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("application[name="),
+        "{}",
+        stderr(&output)
+    );
+
+    let output = with_sample(&[
+        "wait",
+        r#"application[name="sample-app"] >> button[name="Nope"]"#,
+        "--timeout",
+        "300",
+    ]);
+    assert_eq!(output.status.code(), Some(7), "{}", stderr(&output));
+    assert!(!stderr(&output).contains("fix:"), "{}", stderr(&output));
+}
+
+/// GTK nests a `pane` in a `pane`; one button under both is one element.
+#[test]
+fn do_through_nested_containers_finds_one_element() {
+    let output = with_sample(&["do", "invoke", r#"* >> button[name="Scan"]"#]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+}

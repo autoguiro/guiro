@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 use atspi::proxy::accessible::ObjectRefExt;
 use atspi::{AtspiError, CoordType, ObjectRefOwned};
 use hangui_core::{
-    Action, ActionOutcome, Check, Error, Event, EventKind, Handle, Node, Provider, Result, State,
+    Action, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, Handle, Node, Provider,
+    Result, State,
 };
 use tokio::task::JoinSet;
 
@@ -51,14 +52,12 @@ impl AtSpiProvider {
         crate::doctor::checks(None)
     }
 
-    /// Reads a batch of elements concurrently, in the order they were given.
-    /// An element that fails to be read is dropped: the application may have
-    /// closed mid-walk, and one dead node must not lose the whole tree
-    /// (batch 02 task 6).
+    /// Reads a batch of elements concurrently, in the order they were given;
+    /// which failures drop an element and which fail the batch — [`in_order`].
     async fn read_all(
         bus: Arc<Bus>,
         objects: Vec<(ObjectRefOwned, Option<Arc<AppInfo>>)>,
-    ) -> Vec<(Handle, Node)> {
+    ) -> Result<Vec<(Handle, Node)>> {
         let mut set: JoinSet<Read> = JoinSet::new();
         for (index, (object, app)) in objects.into_iter().enumerate() {
             let bus = bus.clone();
@@ -77,15 +76,33 @@ impl AtSpiProvider {
     }
 }
 
-/// Restores the order the elements were given in.
-async fn collect(mut set: JoinSet<Read>) -> Vec<(Handle, Node)> {
-    let mut slots: Vec<Option<(Handle, Node)>> = vec![None; set.len()];
-    while let Some(done) = set.join_next().await {
-        if let Ok((index, Ok(pair))) = done {
-            slots[index] = Some(pair);
+/// Waits for every read of a batch. A task that panicked is an error, not a
+/// missing element.
+async fn collect(mut set: JoinSet<Read>) -> Result<Vec<(Handle, Node)>> {
+    let mut reads = Vec::with_capacity(set.len());
+    while let Some(joined) = set.join_next().await {
+        reads.push(joined.map_err(|err| Error::internal(format!("reading an element: {err}")))?);
+    }
+    in_order(reads)
+}
+
+/// Puts the reads back in the order the elements were given in.
+///
+/// An element that is gone (`stale`: the application closed or the element
+/// was destroyed mid-walk) or that does not speak the accessibility interface
+/// (`unsupported`) is left out: one dead node must not lose the whole tree
+/// (batch 02 task 6). Any other failure goes to the caller — a list with a
+/// hole in it would shift every `:nth` after the hole without a word.
+fn in_order(reads: Vec<Read>) -> Result<Vec<(Handle, Node)>> {
+    let mut slots: Vec<Option<(Handle, Node)>> = vec![None; reads.len()];
+    for (index, result) in reads {
+        match result {
+            Ok(pair) => slots[index] = Some(pair),
+            Err(err) if matches!(err.code, ErrorCode::Stale | ErrorCode::Unsupported) => {}
+            Err(err) => return Err(err),
         }
     }
-    slots.into_iter().flatten().collect()
+    Ok(slots.into_iter().flatten().collect())
 }
 
 impl Provider for AtSpiProvider {
@@ -112,7 +129,7 @@ impl Provider for AtSpiProvider {
                     (index, node::read_app(&bus, obj).await)
                 });
             }
-            Ok(collect(set).await)
+            collect(set).await
         })
     }
 
@@ -143,14 +160,14 @@ impl Provider for AtSpiProvider {
                 };
                 (children, app)
             };
-            Ok(Self::read_all(
+            Self::read_all(
                 bus,
                 children
                     .into_iter()
                     .map(|child| (child, app.clone()))
                     .collect(),
             )
-            .await)
+            .await
         })
     }
 
@@ -404,4 +421,51 @@ impl AtSpiProvider {
 /// `zbus::Error`. Both land on the §6 codes.
 pub(crate) fn into_zbus(err: AtspiError) -> atspi::zbus::Error {
     node::atspi_error_to_zbus(err)
+}
+
+#[cfg(test)]
+mod tests {
+    use hangui_core::{Role, Source};
+
+    use super::*;
+
+    fn read(index: usize, name: &str) -> Read {
+        let mut node = Node::new(Role::Button, Source::A11y);
+        node.name = Some(name.to_owned());
+        (index, Ok((Handle::opaque(name), node)))
+    }
+
+    fn names(list: &[(Handle, Node)]) -> Vec<&str> {
+        list.iter()
+            .map(|(_, node)| node.name.as_deref().unwrap_or(""))
+            .collect()
+    }
+
+    #[test]
+    fn reads_come_back_in_the_order_they_were_given() {
+        let list = in_order(vec![read(2, "c"), read(0, "a"), read(1, "b")]).unwrap();
+        assert_eq!(names(&list), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn a_gone_or_foreign_element_is_left_out() {
+        let list = in_order(vec![
+            read(0, "a"),
+            (1, Err(Error::stale("the application closed"))),
+            (2, Err(Error::unsupported("no Accessible interface"))),
+            read(3, "d"),
+        ])
+        .unwrap();
+        assert_eq!(names(&list), ["a", "d"]);
+    }
+
+    #[test]
+    fn any_other_failure_fails_the_batch() {
+        let err = in_order(vec![
+            read(0, "a"),
+            (1, Err(Error::internal("org.freedesktop.DBus.Error.Failed"))),
+        ])
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Internal);
+    }
 }

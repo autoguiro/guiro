@@ -21,8 +21,8 @@ pub use provider::{
 };
 pub use render::{error_text, json, label, node_details, node_line, tree_text};
 pub use selector::{
-    Attr, Combinator, Filter, Match, Op, ParseError, PathStep, Pseudo, Selector, Step, find,
-    find_one, selector_for,
+    Attr, Combinator, Filter, Match, Op, ParseError, PathStep, Pseudo, Selector, Step, exactly_one,
+    find, find_in, find_one, selector_for,
 };
 
 /// Wire version of the contracts (§10.3 `protocol`, §11.5).

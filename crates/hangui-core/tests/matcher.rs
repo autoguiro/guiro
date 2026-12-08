@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{ErrorCode, FixtureProvider, Provider, Role, Selector, find, find_one};
+use hangui_core::{ErrorCode, FixtureProvider, Provider, Role, Selector, find, find_in, find_one};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -193,4 +193,81 @@ fn the_probe_fixture_matches_through_its_own_source() {
     assert_eq!(count(&provider, r#"window[name~="kaspersky"]"#), 1);
     assert_eq!(count(&provider, "dialog"), 1);
     assert_eq!(count(&provider, r#"button[name="View"]:enabled"#), 1);
+}
+
+/// Two panes, one inside the other, around two buttons: the GTK shape, where
+/// every `GtkBox` is a `pane`.
+const NESTED: &str = r#"{
+  "role": "application", "source": "a11y", "name": "nested", "app": "nested", "pid": 7,
+  "states": ["enabled"],
+  "children": [{
+    "role": "window", "name": "W", "states": ["enabled", "visible"],
+    "children": [{
+      "role": "pane", "states": ["enabled", "visible"],
+      "children": [{
+        "role": "pane", "states": ["enabled", "visible"],
+        "children": [
+          {"role": "button", "name": "7", "states": ["enabled", "visible"], "actions": ["invoke"]},
+          {"role": "button", "name": "8", "states": ["enabled", "visible"], "actions": ["invoke"]}
+        ]
+      }]
+    }]
+  }]
+}"#;
+
+#[test]
+fn a_descendant_under_nested_matches_is_found_once() {
+    let provider = FixtureProvider::from_json(NESTED).unwrap();
+    // Both panes match `pane`; a button under both is still one node.
+    assert_eq!(count(&provider, "pane >> button"), 2);
+    let matched = find_one(
+        &provider,
+        &Selector::parse(r#"pane >> button[name="7"]"#).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(matched.node.name.as_deref(), Some("7"));
+    // `*` matches every ancestor: still one result per node.
+    assert_eq!(count(&provider, "* >> button"), 2);
+    assert_eq!(count(&provider, "* >> *"), 4);
+}
+
+#[test]
+fn nth_under_nested_matches_counts_each_sibling_once() {
+    let provider = FixtureProvider::from_json(NESTED).unwrap();
+    assert_eq!(
+        names(&provider, "pane >> button:nth(2)"),
+        vec![Some("8".to_owned())]
+    );
+    assert_eq!(
+        names(&provider, "* >> button:nth(1)"),
+        vec![Some("7".to_owned())]
+    );
+}
+
+#[test]
+fn a_descendant_never_repeats_a_node_in_the_real_fixtures() {
+    for provider in [sample(), kesl()] {
+        let all = find(&provider, &Selector::parse("*").unwrap()).unwrap();
+        let under_any = find(&provider, &Selector::parse("* >> *").unwrap()).unwrap();
+        let mut keys: Vec<&str> = under_any.iter().map(|m| m.handle.key()).collect();
+        let total = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), total, "`* >> *` reported a node twice");
+        // Every node below the first level is under some `*`, the first level is not.
+        assert!(total < all.len());
+    }
+}
+
+#[test]
+fn find_in_walks_only_the_applications_in_scope() {
+    let provider = sample();
+    let selector = Selector::parse(r#"button[name="Scan"]"#).unwrap();
+    let in_scope = find_in(&provider, &selector, &|app| app.pid == Some(4242)).unwrap();
+    assert_eq!(in_scope.len(), 1);
+    let out_of_scope = find_in(&provider, &selector, &|app| app.pid == Some(1)).unwrap();
+    assert!(out_of_scope.is_empty());
+    // A head that names applications is not scoped: it reads no deeper anyway.
+    let app = Selector::parse(r#"application[name="sample-app"]"#).unwrap();
+    assert_eq!(find_in(&provider, &app, &|_| false).unwrap().len(), 1);
 }
