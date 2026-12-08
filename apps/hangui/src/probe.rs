@@ -21,20 +21,19 @@ pub fn prefer(command: &Command) -> Option<Source> {
 }
 
 /// AT-SPI and the probes as one provider. Without an accessibility bus the
-/// probes alone still answer, if any application runs with one.
+/// desktop (OS input and capture, batch 06) stands in for AT-SPI when the
+/// command needs no tree or a probe answers for some application.
 #[cfg(target_os = "linux")]
-pub fn linux_provider(prefer: Option<Source>) -> Result<hangui_core::MergedProvider> {
-    use hangui_core::Provider;
-
+pub fn linux_provider(
+    prefer: Option<Source>,
+    needs_tree: bool,
+) -> Result<hangui_core::MergedProvider> {
     let probe = hangui_probe::ProbeProvider::connect();
-    let mut providers: Vec<Box<dyn Provider>> = Vec::new();
-    match hangui_linux::AtSpiProvider::connect() {
-        Ok(a11y) => providers.push(Box::new(a11y)),
-        Err(err) if !probe.has_apps() => return Err(err),
-        Err(_) => {}
-    }
-    providers.push(Box::new(probe));
-    Ok(hangui_core::MergedProvider::new(providers, prefer))
+    let desktop = hangui_linux::connect(needs_tree && !probe.has_apps())?;
+    Ok(hangui_core::MergedProvider::new(
+        vec![desktop, Box::new(probe)],
+        prefer,
+    ))
 }
 
 /// §5 `hangui launch [--probe auto|qt5|qt6|none] [--cdp] -- <cmd> [args]`.

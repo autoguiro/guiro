@@ -17,7 +17,10 @@ atspi = { workspace = true }
 tokio = { workspace = true }
 futures-lite = { workspace = true }
 # `doctor`: X11 windows whose process has no AT-SPI node (batch 02, task 5).
-x11rb = { workspace = true }
+# Batch 06: XTest input and `GetImage` capture on X11/XWayland.
+x11rb = { workspace = true, features = ["xtest"] }
+ashpd = { workspace = true }
+libloading = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

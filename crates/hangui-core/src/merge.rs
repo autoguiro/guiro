@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 use crate::action::{Action, ActionOutcome};
 use crate::error::{Error, ErrorCode, Result};
+use crate::image::Image;
 use crate::node::{Node, Source};
-use crate::provider::{Check, Event, EventKind, Handle, Provider};
+use crate::provider::{Check, Event, EventKind, Handle, Provider, Shot};
 
 /// The provider a handle came from, and the handle that provider gave.
 struct Routed {
@@ -285,9 +286,39 @@ impl Provider for MergedProvider {
             .flat_map(|provider| provider.doctor())
             .collect()
     }
+
+    /// OS input belongs to no tree: the first source that can send it does.
+    fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()> {
+        self.first_capable(|provider| provider.input(action, at))
+    }
+
+    /// An element goes to the source it came from; an application or the
+    /// screen to the first source that can capture it.
+    fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        if let Shot::Element(handle) = shot {
+            let (provider, inner) = self.route(handle)?;
+            return provider.screenshot(&Shot::Element(inner));
+        }
+        self.first_capable(|provider| provider.screenshot(shot))
+    }
 }
 
 impl MergedProvider {
+    /// The answer of the first source that does not reply `unsupported`;
+    /// the first `unsupported` when none can.
+    fn first_capable<T>(&self, mut ask: impl FnMut(&dyn Provider) -> Result<T>) -> Result<T> {
+        let mut unsupported = None;
+        for provider in &self.providers {
+            match ask(provider.as_ref()) {
+                Err(err) if err.code == ErrorCode::Unsupported => {
+                    unsupported.get_or_insert(err);
+                }
+                answer => return answer,
+            }
+        }
+        Err(unsupported.unwrap_or_else(|| Error::unsupported("no source is connected")))
+    }
+
     fn index_of(&self, handle: &Handle) -> Result<usize> {
         match handle.data::<Routed>() {
             Some(routed) => Ok(routed.index),
@@ -364,5 +395,75 @@ mod tests {
             .filter_map(|(_, node)| node.name)
             .collect();
         assert_eq!(names, ["calc", "kesl-gui"]);
+    }
+
+    /// A source with no tree that sends input and captures the screen, like
+    /// the batch 06 desktop without an accessibility bus.
+    struct Desktop(Arc<std::sync::Mutex<Vec<String>>>);
+
+    impl Provider for Desktop {
+        fn apps(&self) -> Result<Vec<(Handle, Node)>> {
+            Err(Error::unsupported("no tree"))
+        }
+        fn children(&self, _: &Handle) -> Result<Vec<(Handle, Node)>> {
+            Err(Error::unsupported("no tree"))
+        }
+        fn node(&self, _: &Handle) -> Result<Node> {
+            Err(Error::unsupported("no tree"))
+        }
+        fn at_point(&self, _: i32, _: i32) -> Result<Option<(Handle, Node)>> {
+            Ok(None)
+        }
+        fn focused(&self) -> Result<Option<(Handle, Node)>> {
+            Ok(None)
+        }
+        fn parent(&self, _: &Handle) -> Result<Option<Handle>> {
+            Ok(None)
+        }
+        fn perform(&self, _: &Handle, _: &Action) -> Result<ActionOutcome> {
+            Err(Error::unsupported("no tree"))
+        }
+        fn subscribe(&self, _: &[EventKind]) -> Result<()> {
+            Ok(())
+        }
+        fn next_event(&self, _: Duration) -> Result<Option<Event>> {
+            Ok(None)
+        }
+        fn pointer(&self) -> Result<(i32, i32)> {
+            Ok((0, 0))
+        }
+        fn doctor(&self) -> Vec<Check> {
+            Vec::new()
+        }
+        fn input(&self, action: &Action, _: Option<(i32, i32)>) -> Result<()> {
+            self.0.lock().unwrap().push(action.kind.to_string());
+            Ok(())
+        }
+        fn screenshot(&self, shot: &Shot) -> Result<Image> {
+            match shot {
+                Shot::Element(_) => Err(Error::unsupported("no tree")),
+                _ => Image::new(1, 1, vec![0; 4]),
+            }
+        }
+    }
+
+    #[test]
+    fn input_and_capture_reach_the_source_that_can_do_them() {
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        // The probe first: input still skips it for the desktop.
+        let merged = MergedProvider::new(
+            vec![fixture(PROBE), Box::new(Desktop(Arc::clone(&sent)))],
+            None,
+        );
+        let mut key = Action::new(crate::ActionKind::Key);
+        key.chord = Some("ctrl+a".into());
+        merged.input(&key, None).unwrap();
+        assert_eq!(*sent.lock().unwrap(), ["key"]);
+        assert_eq!(merged.screenshot(&Shot::Screen).unwrap().width, 1);
+
+        // Nobody can: the `unsupported` of the first source comes back.
+        let alone = MergedProvider::new(vec![fixture(PROBE)], None);
+        let err = alone.input(&key, None).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Unsupported);
     }
 }

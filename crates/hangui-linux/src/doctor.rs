@@ -15,6 +15,8 @@ use crate::x11;
 #[must_use]
 pub fn checks(app: Option<&str>) -> Vec<Check> {
     let mut out = vec![session_bus(), session_type(), user()];
+    // Batch 06: which input path and which capture this session has.
+    out.extend(crate::desktop::checks());
     match Bus::connect() {
         Ok(bus) => {
             out.push(Check {

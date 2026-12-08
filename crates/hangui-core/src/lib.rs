@@ -6,6 +6,8 @@
 mod action;
 mod error;
 mod fixture;
+mod image;
+mod keys;
 mod merge;
 mod node;
 mod provider;
@@ -16,10 +18,12 @@ mod wire;
 pub use action::{Action, ActionKind, ActionOutcome, MouseButton, Via};
 pub use error::{Error, ErrorCode, Result};
 pub use fixture::{FixtureProvider, JournalEntry};
+pub use image::Image;
+pub use keys::{Chord, KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_RIGHTALT, code as key_code};
 pub use merge::MergedProvider;
 pub use node::{Bounds, Node, Role, Source, State};
 pub use provider::{
-    Check, CheckStatus, Event, EventKind, Handle, Provider, TreeOptions, read_tree,
+    Check, CheckStatus, Event, EventKind, Handle, Provider, Shot, TreeOptions, read_tree,
 };
 pub use render::{error_text, json, label, node_details, node_line, tree_text};
 pub use selector::{

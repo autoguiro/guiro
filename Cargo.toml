@@ -43,6 +43,17 @@ x11rb = { version = "0.14", default-features = false, features = [
     "allow-unsafe-code",
     "dl-libxcb",
 ] }
+# `screenshot` writes PNG (batch 06); pure Rust, no zlib to link (D18).
+png = { version = "0.18", default-features = false }
+# Batch 06: the Wayland RemoteDesktop + ScreenCast portal, on the same zbus 5
+# and tokio that `atspi` already brings.
+ashpd = { version = "0.13", default-features = false, features = [
+    "tokio",
+    "screencast",
+    "remote_desktop",
+] }
+# `dlopen` of libpipewire at the first ScreenCast (D18: never linked).
+libloading = "0.9"
 # `StreamExt` for the AT-SPI event stream (batch 03); no executor of its own.
 futures-lite = { version = "2", default-features = false }
 

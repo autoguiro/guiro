@@ -373,3 +373,74 @@ fn do_through_nested_containers_finds_one_element() {
     let output = with_sample(&["do", "invoke", r#"* >> button[name="Scan"]"#]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
 }
+
+#[test]
+fn click_and_type_on_an_element_go_through_input() {
+    let output = with_sample(&["click", r#"button[name="Scan"]"#]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).starts_with("ok  click via input  ->  button \"Scan\""),
+        "{}",
+        stdout(&output)
+    );
+
+    let output = with_sample(&["type", "example.org", "--into", "*[id=\"hostInput\"]"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("ok  type via input"),
+        "{}",
+        stdout(&output)
+    );
+
+    // §4: a disabled element is refused before any input is sent.
+    let output = with_sample(&["click", r#"button[name="Reports"]"#]);
+    assert_eq!(output.status.code(), Some(9), "{}", stderr(&output));
+}
+
+#[test]
+fn input_and_capture_arguments_are_checked_first() {
+    for args in [
+        &["click"][..],
+        &["click", r#"button[name="Scan"]"#, "--at", "1,2"],
+        &["click", "--at", "x,2"],
+        &["key", "ctrl+frob"],
+        &["key", "ctrl+"],
+        &["screenshot", "-o", "x.png"],
+        &["screenshot", "--app", "a", "--screen", "-o", "x.png"],
+    ] {
+        let output = with_sample(args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+    }
+    let output = with_sample(&["key", "ctrl+frob+zz"]);
+    assert!(stderr(&output).contains("frob, zz"), "{}", stderr(&output));
+}
+
+#[test]
+fn a_fixture_has_no_screen_to_send_input_to_or_capture() {
+    for args in [
+        &["click", "--at", "10,20"][..],
+        &["key", "ctrl+s"],
+        &["type", "hello"],
+        &["screenshot", "--screen", "-o", "never-written.png"],
+        &[
+            "screenshot",
+            r#"button[name="Scan"]"#,
+            "-o",
+            "never-written.png",
+        ],
+    ] {
+        let output = with_sample(args);
+        assert_eq!(
+            output.status.code(),
+            Some(5),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+    }
+    assert!(!Path::new("never-written.png").exists());
+}

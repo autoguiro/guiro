@@ -21,14 +21,26 @@ pub(crate) fn windows() -> Option<Vec<XWindow>> {
     let pid_atom = intern(&connection, b"_NET_WM_PID")?;
     let wm_name = intern(&connection, b"_NET_WM_NAME");
 
-    // Rootless XWayland has no window manager, so `_NET_CLIENT_LIST` may not
-    // exist at all; the children of the root window are then the top-level
-    // windows.
+    // Rootless XWayland may publish no `_NET_CLIENT_LIST` (WSLg). Its window
+    // manager (Weston's xwm) still reparents clients into frames, so the
+    // children of the root are frames and GTK's 10x10 leader window, not the
+    // clients: the client is the window carrying `WM_STATE` (ICCCM) under a
+    // root child — measured in batch 06, where the leader made `GetImage`
+    // fail with BadMatch.
     let mut ids = intern(&connection, b"_NET_CLIENT_LIST")
         .map(|atom| window_list(&connection, root, atom))
         .unwrap_or_default();
     if ids.is_empty() {
-        ids = connection.query_tree(root).ok()?.reply().ok()?.children;
+        let wm_state = intern(&connection, b"WM_STATE");
+        let top = connection.query_tree(root).ok()?.reply().ok()?.children;
+        ids = top
+            .into_iter()
+            .map(|window| {
+                wm_state
+                    .and_then(|atom| managed(&connection, window, atom, 2))
+                    .unwrap_or(window)
+            })
+            .collect();
     }
 
     let own = std::process::id();
@@ -89,6 +101,28 @@ pub(crate) fn active_window_pid() -> Option<u32> {
     let window = window_list(&connection, root, active).first().copied()?;
     let pid = intern(&connection, b"_NET_WM_PID")?;
     cardinal(&connection, window, pid)
+}
+
+/// The window at or below `window` (at most `depth` levels) that the window
+/// manager marked with `WM_STATE`: the client inside a frame.
+fn managed(connection: &RustConnection, window: Window, atom: Atom, depth: u8) -> Option<Window> {
+    let has = connection
+        .get_property(false, window, atom, Atom::from(0u32), 0, 0)
+        .ok()?
+        .reply()
+        .ok()?
+        .type_
+        != Atom::from(AtomEnum::NONE);
+    if has {
+        return Some(window);
+    }
+    if depth == 0 {
+        return None;
+    }
+    let children = connection.query_tree(window).ok()?.reply().ok()?.children;
+    children
+        .into_iter()
+        .find_map(|child| managed(connection, child, atom, depth - 1))
 }
 
 fn intern(connection: &RustConnection, name: &[u8]) -> Option<Atom> {
