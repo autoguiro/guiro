@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 hangui-core = { workspace = true }
+hangui-mcp = { workspace = true }
 hangui-probe = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }

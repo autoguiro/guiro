@@ -177,6 +177,9 @@ pub enum Command {
         timeout: u64,
     },
 
+    /// MCP server on stdin/stdout for an AI agent (§7, batch 08)
+    Mcp,
+
     /// Browse the tree interactively: properties, selector, actions (§5)
     Tui,
 
@@ -205,6 +208,7 @@ impl Command {
             | Command::Click { .. }
             | Command::Type { .. }
             | Command::Key { .. }
+            | Command::Mcp
             | Command::Screenshot { .. }
             | Command::Tui => Format::Text,
         }

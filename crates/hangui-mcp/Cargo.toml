@@ -1,0 +1,19 @@
+[package]
+name = "hangui-mcp"
+description = "MCP server of hangui: the map and control of any GUI as tools for an AI agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hangui-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rmcp = { workspace = true }
+tokio = { workspace = true, features = ["io-std", "rt"] }
+base64 = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "rt", "macros"] }
