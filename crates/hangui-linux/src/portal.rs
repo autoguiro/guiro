@@ -205,10 +205,10 @@ async fn start() -> Result<Started> {
     // A connection of its own: zbus reads it on this runtime, which lives
     // as long as the session (lumepeer ADR 0159).
     let connection = ashpd::zbus::Connection::session().await.map_err(|err| {
-        Error::new(
-            ErrorCode::PermissionDenied,
-            format!("no session bus: {err}"),
-        )
+        // No session bus means no portal either: `unsupported`, so the
+        // caller may still fall back to XTest.
+        Error::unsupported(format!("no session bus to reach the portal: {err}"))
+            .with_fix("export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus")
     })?;
     let remote = RemoteDesktop::with_connection(connection.clone())
         .await

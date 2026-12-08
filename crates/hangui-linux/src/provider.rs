@@ -545,7 +545,8 @@ impl AtSpiProvider {
                 Chord::parse(action.chord.as_deref().unwrap_or_default())?;
             }
             self.focus_for_input(handle, &node)?;
-            desktop::input(action, None)?;
+            let window_at = desktop::center(&node).ok();
+            desktop::input_into(action, None, window_at)?;
         }
         self.outcome(handle, action.kind)
     }

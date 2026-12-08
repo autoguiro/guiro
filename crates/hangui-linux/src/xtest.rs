@@ -8,7 +8,9 @@ use std::collections::HashMap;
 
 use hangui_core::{Chord, Error, KEY_LEFTSHIFT, MouseButton, Result};
 use x11rb::connection::{Connection, RequestConnection as _};
-use x11rb::protocol::xproto::{ConnectionExt as _, Window};
+use x11rb::protocol::xproto::{
+    Atom, AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, Window,
+};
 use x11rb::protocol::xtest::{self, ConnectionExt as _};
 use x11rb::rust_connection::RustConnection;
 
@@ -68,8 +70,16 @@ impl XTest {
             MouseButton::Middle => 2,
             MouseButton::Right => 3,
         };
+        self.activate_at(i32::from(x), i32::from(y));
+        // The first event of the XTEST pointer switches the core pointer to
+        // that device, and a press that comes with the switch was lost on
+        // WSLg (batch 06): a motion one pixel off goes first.
+        self.fake(MOTION_NOTIFY, 0, x.saturating_add(1), y)?;
+        self.sync()?;
+        std::thread::sleep(std::time::Duration::from_millis(30));
         self.fake(MOTION_NOTIFY, 0, x, y)?;
         self.sync()?;
+        std::thread::sleep(std::time::Duration::from_millis(50));
         for _ in 0..count.max(1) {
             self.fake(BUTTON_PRESS, detail, 0, 0)?;
             self.fake(BUTTON_RELEASE, detail, 0, 0)?;
@@ -115,8 +125,106 @@ impl XTest {
         Ok(())
     }
 
-    /// The server's keymap as `(keycode, keysyms of that keycode)`.
+    /// Asks the window manager to activate the window under `x,y`, the
+    /// way a real click would, and waits briefly until it has. A window
+    /// manager that activates on click eats the first click into an inactive
+    /// window otherwise (Weston's xwm on WSLg, batch 06), and keys go to the
+    /// active window. Without a window manager (`_NET_ACTIVE_WINDOW`
+    /// unknown) nothing happens.
+    pub(crate) fn activate_at(&self, x: i32, y: i32) {
+        let Some(client) = self.client_at(x, y) else {
+            return;
+        };
+        let Some(active) = self.atom(b"_NET_ACTIVE_WINDOW") else {
+            return;
+        };
+        if self.active(active) == Some(client) {
+            return;
+        }
+        // Source 2 (a pager): the request comes from outside the client.
+        let event = ClientMessageEvent::new(32, client, active, [2, 0, 0, 0, 0]);
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        if self
+            .connection
+            .send_event(false, self.root, mask, event)
+            .is_err()
+        {
+            return;
+        }
+        let _ = self.sync();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        while std::time::Instant::now() < deadline {
+            if self.active(active) == Some(client) {
+                // Let the toolkit see the focus before the input arrives.
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// The managed (`WM_STATE`) window under a root point.
+    fn client_at(&self, x: i32, y: i32) -> Option<Window> {
+        let x = i16::try_from(x).ok()?;
+        let y = i16::try_from(y).ok()?;
+        let wm_state = self.atom(b"WM_STATE")?;
+        let mut window = self.root;
+        // Descend from the root through the windows that contain the point,
+        // stopping at the first one the window manager marked.
+        for _ in 0..8 {
+            let child = self
+                .connection
+                .translate_coordinates(self.root, window, x, y)
+                .ok()?
+                .reply()
+                .ok()?
+                .child;
+            if child == x11rb::NONE {
+                return None;
+            }
+            let marked = self
+                .connection
+                .get_property(false, child, wm_state, Atom::from(0u32), 0, 0)
+                .ok()?
+                .reply()
+                .ok()?
+                .type_
+                != Atom::from(AtomEnum::NONE);
+            if marked {
+                return Some(child);
+            }
+            window = child;
+        }
+        None
+    }
+
+    fn active(&self, atom: Atom) -> Option<Window> {
+        let reply = self
+            .connection
+            .get_property(false, self.root, atom, Atom::from(AtomEnum::WINDOW), 0, 1)
+            .ok()?
+            .reply()
+            .ok()?;
+        reply.value32()?.next()
+    }
+
+    fn atom(&self, name: &[u8]) -> Option<Atom> {
+        let reply = self.connection.intern_atom(true, name).ok()?.reply().ok()?;
+        (reply.atom != Atom::from(AtomEnum::NONE)).then_some(reply.atom)
+    }
+
+    /// The keymap the XTEST keyboard types with, as `(keycode, keysyms)`.
+    ///
+    /// The core keymap is that of the keyboard that sent the last event: on
+    /// WSLg it was the seat's layout until the first XTest key, and the
+    /// XTEST keyboard's own afterwards (batch 06). A Shift press and release
+    /// first makes the XTEST keyboard the last one, so the keymap read is the
+    /// one the keys will be typed with.
     fn keymap(&self) -> Result<Vec<(u8, Vec<u32>)>> {
+        let shift = keycode(KEY_LEFTSHIFT)?;
+        self.fake(KEY_PRESS, shift, 0, 0)?;
+        self.fake(KEY_RELEASE, shift, 0, 0)?;
+        self.sync()?;
         let setup = self.connection.setup();
         let (first, last) = (setup.min_keycode, setup.max_keycode);
         let reply = self

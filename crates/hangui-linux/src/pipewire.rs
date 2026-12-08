@@ -709,6 +709,28 @@ mod tests {
         assert_eq!((format.width, format.height), (1920, 1080));
     }
 
+    /// Live: one frame from a PipeWire video source of the user's daemon,
+    /// e.g. `gst-launch-1.0 videotestsrc ! pipewiresink mode=provide
+    /// stream-properties="p,media.class=Video/Source"`, then
+    /// `HANGUI_TEST_PW_NODE=<id> cargo test -p hangui-linux -- --ignored`.
+    #[test]
+    #[ignore = "needs a running PipeWire video source (HANGUI_TEST_PW_NODE)"]
+    fn grabs_a_frame_from_a_live_node() {
+        let node: u32 = std::env::var("HANGUI_TEST_PW_NODE")
+            .expect("HANGUI_TEST_PW_NODE")
+            .parse()
+            .unwrap();
+        let image = grab(None, node, Duration::from_secs(5)).unwrap();
+        assert!(image.width > 0 && image.height > 0);
+        assert!(image.distinct_colors(64) > 4, "{image:?}");
+        eprintln!(
+            "frame {}x{}, {} colours",
+            image.width,
+            image.height,
+            image.distinct_colors(1000)
+        );
+    }
+
     #[test]
     fn frames_convert_with_their_stride() {
         let format = Format {
