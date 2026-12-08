@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -505,6 +505,21 @@ fn nth_ok(step: &Step, counters: &mut Counters, parent: &Handle) -> bool {
 /// Traversal is lazy: a provider is only asked for the children it needs, so
 /// `application[name="x"] > window` never reads below the windows.
 pub fn find(provider: &dyn Provider, selector: &Selector) -> Result<Vec<Match>> {
+    find_in(provider, selector, &|_| true)
+}
+
+/// [`find`] over the applications `scope` keeps. A head step that does not
+/// address applications walks every application's whole tree; a caller that
+/// already knows where its element lives (`wait` re-checking the same
+/// selector) passes that application here instead of re-reading the desktop.
+///
+/// A head step that addresses applications is not scoped: it reads nothing
+/// below the applications it names anyway, and `:nth` counts all of them.
+pub fn find_in(
+    provider: &dyn Provider,
+    selector: &Selector,
+    scope: &dyn Fn(&Node) -> bool,
+) -> Result<Vec<Match>> {
     let mut matches = Vec::new();
     let mut counters = Counters::new();
     let apps = provider.apps()?;
@@ -520,7 +535,8 @@ pub fn find(provider: &dyn Provider, selector: &Selector) -> Result<Vec<Match>> 
             }
         }
     } else {
-        for (handle, node) in &apps {
+        let mut seen = HashSet::new();
+        for (handle, node) in apps.iter().filter(|(_, node)| scope(node)) {
             let mut path = vec![PathStep::of(node)];
             walk(
                 provider,
@@ -528,6 +544,7 @@ pub fn find(provider: &dyn Provider, selector: &Selector) -> Result<Vec<Match>> 
                 &mut path,
                 &selector.head,
                 &mut counters,
+                &mut seen,
                 &mut matches,
             )?;
         }
@@ -543,15 +560,23 @@ pub fn find(provider: &dyn Provider, selector: &Selector) -> Result<Vec<Match>> 
 /// app-scoped head step counts applications in one group.
 static ROOT: Handle = Handle::ROOT;
 
+/// Depth-first, in document order. A node already in `seen` is skipped with
+/// its whole subtree: `a >> b` with `a` nested in another `a` would otherwise
+/// reach every `b` once per matching ancestor and report one node as several
+/// (`ambiguous` with identical candidates), and `:nth` would count it twice.
 fn walk(
     provider: &dyn Provider,
     parent: &Handle,
     path: &mut Vec<PathStep>,
     step: &Step,
     counters: &mut Counters,
+    seen: &mut HashSet<Handle>,
     out: &mut Vec<Match>,
 ) -> Result<()> {
     for (handle, node) in provider.children(parent)? {
+        if !seen.insert(handle.clone()) {
+            continue;
+        }
         path.push(PathStep::of(&node));
         if step.matches(&node) && nth_ok(step, counters, parent) {
             out.push(Match {
@@ -560,7 +585,7 @@ fn walk(
                 path: path.clone(),
             });
         }
-        walk(provider, &handle, path, step, counters, out)?;
+        walk(provider, &handle, path, step, counters, seen, out)?;
         path.pop();
     }
     Ok(())
@@ -574,6 +599,9 @@ fn expand(
 ) -> Result<Vec<Match>> {
     let mut out = Vec::new();
     let mut counters = Counters::new();
+    // Shared by every match: `current` is in document order, so an ancestor
+    // is walked before the matches nested in it, which then add nothing.
+    let mut seen = HashSet::new();
     for matched in current {
         match combinator {
             Combinator::Child => {
@@ -593,6 +621,7 @@ fn expand(
                     &mut path,
                     step,
                     &mut counters,
+                    &mut seen,
                     &mut out,
                 )?;
             }
@@ -603,7 +632,12 @@ fn expand(
 
 /// Exactly one match, or `not_found` / `ambiguous` with every candidate (§3).
 pub fn find_one(provider: &dyn Provider, selector: &Selector) -> Result<Match> {
-    let matches = find(provider, selector)?;
+    exactly_one(selector, find(provider, selector)?)
+}
+
+/// What [`find_one`] makes of a result: one match, or the §6 error that says
+/// why not. Public for callers that search with [`find_in`].
+pub fn exactly_one(selector: &Selector, matches: Vec<Match>) -> Result<Match> {
     match matches.len() {
         0 => Err(
             Error::not_found(format!("nothing matches {:?}", selector.input))
@@ -634,7 +668,9 @@ pub fn selector_for(provider: &dyn Provider, handle: &Handle, node: &Node) -> Re
     let by_id = node
         .native_id
         .as_deref()
-        .filter(|id| !id.is_empty())
+        // §3 has no escapes: a `"` in the value cannot be written, so such an
+        // id falls through to the name and then to the path.
+        .filter(|id| !id.is_empty() && !id.contains('"'))
         .map(|id| format!("{head} >> *[id=\"{id}\"]"));
     let by_name = node
         .name

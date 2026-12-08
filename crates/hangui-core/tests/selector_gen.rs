@@ -124,3 +124,26 @@ fn the_shortest_unique_form_wins() {
     let text = selector_for(&provider, &anonymous.0, &anonymous.1).unwrap();
     assert!(text.contains(":nth("), "{text}");
 }
+
+#[test]
+fn an_id_with_a_quote_falls_back_instead_of_failing() {
+    // §3 cannot write `"` inside a value, so the generated selector must not
+    // try: it falls back to the name.
+    let provider = FixtureProvider::from_json(
+        r#"{
+          "role": "application", "source": "a11y", "name": "q", "app": "q", "pid": 9, "states": ["enabled"],
+          "children": [
+            {"role": "button", "name": "Go", "native_id": "say \"hi\"",
+             "states": ["enabled", "visible"]}
+          ]
+        }"#,
+    )
+    .unwrap();
+    let (app, _) = provider.apps().unwrap().remove(0);
+    let (handle, node) = provider.children(&app).unwrap().remove(0);
+    assert_eq!(node.native_id.as_deref(), Some(r#"say "hi""#));
+    let text = selector_for(&provider, &handle, &node).unwrap();
+    assert_eq!(text, r#"application[name="q"] >> button[name="Go"]"#);
+    let matched = find_one(&provider, &Selector::parse(&text).unwrap()).unwrap();
+    assert_eq!(matched.handle, handle);
+}

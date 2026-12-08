@@ -5,6 +5,7 @@
 //! synchronous `Provider` trait (D6) never blocks the bus.
 
 use std::collections::HashSet;
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -120,13 +121,32 @@ async fn register_once<T>(
 where
     T: atspi::events::RegistryEventString + atspi::events::DBusMatchRule,
 {
-    if !lock(&events.signals).insert(signal) {
+    once(&events.signals, signal, || async {
+        connection
+            .register_event::<T>()
+            .await
+            .map_err(|err: AtspiError| zbus_error("registering for events", into_zbus(err)))
+    })
+    .await
+}
+
+/// Runs `register` unless `signal` is registered already, and records it only
+/// once the registry accepted it: a failed registration is tried again by the
+/// next `subscribe` instead of being remembered as done.
+async fn once<F>(
+    signals: &Mutex<HashSet<&'static str>>,
+    signal: &'static str,
+    register: impl FnOnce() -> F,
+) -> Result<()>
+where
+    F: Future<Output = Result<()>>,
+{
+    if lock(signals).contains(signal) {
         return Ok(());
     }
-    connection
-        .register_event::<T>()
-        .await
-        .map_err(|err: AtspiError| zbus_error("registering for events", into_zbus(err)))
+    register().await?;
+    lock(signals).insert(signal);
+    Ok(())
 }
 
 /// Forwards every wanted event until the receiver is gone. An event that
@@ -192,5 +212,39 @@ impl Raw {
             detail,
             object,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hangui_core::Error;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_failed_registration_is_tried_again() {
+        let signals = Mutex::new(HashSet::new());
+        let failed = once(&signals, "focus", || async {
+            Err(Error::internal("the registry did not answer"))
+        })
+        .await;
+        assert!(failed.is_err());
+        assert!(
+            lock(&signals).is_empty(),
+            "a failure must not be remembered"
+        );
+
+        let mut calls = 0;
+        for _ in 0..2 {
+            once(&signals, "focus", || {
+                calls += 1;
+                async { Ok(()) }
+            })
+            .await
+            .unwrap();
+        }
+        // Registered by the first success, skipped by the second call.
+        assert_eq!(calls, 1);
+        assert!(lock(&signals).contains("focus"));
     }
 }
