@@ -1,5 +1,6 @@
 mod cli;
 mod probe;
+mod tui;
 
 use std::collections::HashSet;
 use std::process::ExitCode;
@@ -159,6 +160,7 @@ fn run(cli: &Cli) -> Result<()> {
             *screen,
             output,
         ),
+        Command::Tui => tui::run(provider),
         Command::Version { format } => version(*format),
         // Answered before a provider is opened: they work without a tree.
         Command::Doctor { .. } | Command::A11y { .. } | Command::Launch { .. } => Ok(()),
