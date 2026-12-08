@@ -11,7 +11,7 @@
 | 03 | Linux: поиск, hit-test, фокус                 | ✅     |
 | 04 | Linux: семантические действия                 | ✅     |
 | 05 | Зонд Qt: из PoC в продукт, kesl-gui           | 🟡     |
-| 06 | Linux: ввод и захват                          | 🟡     |
+| 06 | Linux: ввод и захват                          | 🟡 код готов, ждёт VM |
 | 07 | Визуальный слой                               | ⬜     |
 | 08 | MCP-сервер                                    | ⬜     |
 | 09 | TUI-инспектор                                 | ⬜     |
@@ -58,7 +58,14 @@
   (пункты с kesl-gui перенесены в 05, п. 7).
 - **04:** `scripts/e2e-a11y.sh` с умолчаниями (gnome-calculator + «Параметры») 3 раза подряд;
   `focus` на GTK4 → `unsupported`.
-- **05, 06** (когда дойдут): всё с kesl-gui и порталом Wayland — см. врезки в их файлах.
+- **05** (когда дойдёт): всё с kesl-gui — см. врезку в её файле.
+- **06:** `hangui screenshot --app kesl-gui -o k.png` без диалогов; портал на GNOME/Wayland —
+  первый `click --at` показывает диалог, второй нет (`doctor`: `portal_token ok`), версия портала ≥ 2
+  (иначе стоп-и-спроси пачки); `scripts/e2e-input.sh` с умолчаниями (gnome-calculator: «7» по
+  экранным координатам, `type "Hello, мир 123"` через keysym портала, `key ctrl+a`) 3 раза подряд;
+  `screenshot --screen` (ScreenCast + PipeWire); п. 5 — совпадают ли координаты XWayland-окна с кадром
+  монитора (масштаб, два монитора) → способ и результат в platform-notes; X11-сеанс с `us,ru` — `type`
+  кириллицы отвечает «на другой раскладке».
 
 ## Открытые вопросы владельцу
 
@@ -190,6 +197,18 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   expand/collapse («Advanced»), scroll_into_view (строка списка), disabled → exit 9, `wait`/`--gone`/
   `--state`. Шаг «Параметры» в WSL пропущен (нет gnome-control-center) — **повторить на VM**.
 - D18: новых зависимостей нет; release-бинарь Linux 3 025 248 Б → **3 136 992 Б** (3.0 МБ из 10).
+
+**06 (2026-12-08)** — ввод и захват; стенд WSL Debian 13/WSLg (VM без диска), цель `gtk3-sample.py` (x11).
+- Ввод: X11 → XTest (keycode = evdev + 8); Wayland → портал RemoteDesktop+ScreenCast одной сессией
+  (`ashpd` 0.13, `persist_mode=2`, токен в `$XDG_STATE_HOME/hangui/portal-token`); нет портала → XTest через
+  XWayland. Замер: в WSLg XTest **не** уходит в портал (в отличие от GNOME, 00). Аккорды — `hangui_core::Chord`.
+- Захват: `GetImage` окна по `_NET_WM_PID`; `--screen` — портал + libpipewire через `dlopen` (кадр gst
+  `videotestsrc`→`pipewiresink` 320×240 получен). Запасной путь `invoke`/`set_value` → клик (`via: input`), `doctor`.
+- Найдено в WSLg: клиент сидит в рамке Weston → искать `WM_STATE`; первое событие XTEST терялось (смена
+  slave-устройства) — разогрев; кириллица при раскладке `us` → `unsupported` со списком символов.
+- `scripts/e2e-input.sh` (gtk3-sample): **3 PASS подряд**; fmt/clippy/test чисты: Windows 77, WSL 106 тестов.
+- **contracts.md §5** `screenshot --screen`; **§8** `Provider::input`, `Provider::screenshot`, `Shot`.
+- D18: release Linux 3 136 992 → **3 902 768 Б**; `NEEDED`: libgcc_s, libm, libc (pipewire/xcb — `dlopen`).
 
 **Сверка плана (2026-12-08)** — 01–04 сделаны агентом Qwen за 2026-12-05, слиты в master и запушены.
 - Проверено: `cargo fmt --check`, `clippy --workspace --all-targets -D warnings`, `cargo test --workspace`

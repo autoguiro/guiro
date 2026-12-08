@@ -119,7 +119,7 @@ hangui launch [--probe auto|qt5|qt6|none] [--cdp] -- <cmd> [args]
                                             запуск приложения с зондом/CDP
 hangui apps                                 [--format text|json]
 hangui tree [<selector>] [--depth N] [--all] [--source S] [--format text|json]
-hangui screenshot (<selector> | --app A) -o <file.png>
+hangui screenshot (<selector> | --app A | --screen) -o <file.png>
 hangui find <selector>                      [--format text|json]
 hangui inspect (<selector> | --at X,Y | --focused) [--format text|json]
 hangui watch [--focus] [--hover]            поток событий до Ctrl+C
@@ -210,7 +210,12 @@ pub trait Provider: Send + Sync {
     fn next_event(&self, timeout: Duration) -> Result<Option<Event>>;  // None = срок вышел
     fn pointer(&self) -> Result<(i32, i32)>;                  // те же координаты, что at_point
     fn doctor(&self) -> Vec<Check>;
+    // пачка 06; по умолчанию `unsupported`
+    fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()>;   // click --at, type, key
+    fn screenshot(&self, shot: &Shot) -> Result<Image>;
 }
+
+pub enum Shot { App(String), Element(Handle), Screen }   // --app, <selector>, --screen
 
 pub enum EventKind { Focus, Name, State, Children }
 
@@ -256,7 +261,10 @@ node, &TreeOptions { depth, all, source })` по одному вызову `chil
 `next_event` ждёт одно событие не дольше `timeout` и перечитывает узел, поэтому
 `Event.node` показывает состояние **после** изменения. `plan` (пачка 04)
 возвращает текст вызова, который сделает `perform`, — его печатает
-`do --dry-run`; по умолчанию это имя действия. `pointer` и `at_point`
+`do --dry-run`; по умолчанию это имя действия. `input` (пачка 06) — ввод без элемента
+(`click --at`, `type` без `--into`, `key`); ввод в элемент идёт через `perform` (узел перечитывается).
+`screenshot` возвращает RGBA (`hangui_core::Image`), CLI пишет PNG. Имена клавиш аккорда —
+`hangui_core::Chord` (позиции US-раскладки → evdev). `pointer` и `at_point`
 работают в одних координатах (§1): там, где экранных координат нет (Wayland),
 оба отвечают `unsupported`. `parent` нужен генератору селекторов —
 `hangui_core::selector_for(provider, handle, node) -> Result<String>`: самый
