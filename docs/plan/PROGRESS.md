@@ -22,7 +22,7 @@
 | 14 | macOS: действия, ввод, захват                 | ⬜     |
 | 15 | Релиз                                         | ⬜     |
 | 16 | Локальный HTTP API (`hangui serve`)           | 🟡 код готов, ждёт VM |
-| 17 | SDK Python                                    | 🟡 код готов, ждёт релиза (15) |
+| 17 | SDK Python                                    | 🟡 код готов, ждёт 15 и VM |
 | 18 | SDK Go                                        | 🟡 код готов, ждёт 15 и VM |
 | 19 | SDK TypeScript/JavaScript                     | 🟡 код готов, ждёт 15 и VM |
 | 20 | SDK C#                                        | ⬜     |
@@ -379,7 +379,7 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   Linux/macOS — только в CI (`.github/workflows/ci.yml`), ждёт 15 вместе с таблицей сумм и VM.
 - Для hangui — те же находки, что у 18: формат `checksums.json` не описан (генератор принимает `{ключ: sha256}`), скриншот `App` без `pid`.
 
-**17 (2026-12-10)** — SDK Python, локальный репозиторий `C:\Users\beta_win\git\hangui-python` (ветка master; GitHub-репозиторий
+**17 (2026-12-10)** — SDK Python, локальный репозиторий `C:\Users\beta_win\git\hangui-python` (ветка master, `5333160`; GitHub-репозиторий
 `insigmo/hangui-python` ещё не создан — origin и push после создания). Пакет `hangui` 0.1.0, stdlib, hatchling, `py.typed`, pytest11.
 - Сделано: §11.1–11.6, `python -m hangui fetch`, плагин pytest (`hangui`, `hangui_app`, `--hangui-*`, артефакты упавшего теста),
   `examples/test_sample_app.py`, CI-файл (3 ОС × 3.9/3.13, бинарь и набор — из релиза по `HANGUI_VERSION`; не запускался — нет репозитория и релиза).
