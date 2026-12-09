@@ -25,6 +25,15 @@ fn main() -> ExitCode {
     let format = cli.command.format();
     match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
+        // `serve` is started by programs (the SDKs, §11.2): its error is the
+        // last line of stderr, one line of §6 JSON.
+        Err(err) if matches!(cli.command, Command::Serve { .. }) => {
+            eprintln!(
+                "{}",
+                serde_json::to_string(&err).unwrap_or_else(|_| error_text(&err))
+            );
+            ExitCode::from(u8::try_from(err.exit_code()).unwrap_or(1))
+        }
         Err(err) => {
             report(&err, format);
             ExitCode::from(u8::try_from(err.exit_code()).unwrap_or(1))
