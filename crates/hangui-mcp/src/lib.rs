@@ -5,8 +5,9 @@ mod server;
 mod session;
 
 pub use server::{INSTRUCTIONS, Server, serve_stdio};
+// The platform seam is shared with the HTTP API (batch 16): it lives in core.
+pub use hangui_core::{Host, LaunchRequest, Launched};
 pub use session::{
-    ActArgs, ClickAtArgs, DoctorArgs, FindArgs, Host, LaunchArgs, Launched, PressKeyArgs, RefArgs,
-    Reply, SNAPSHOT_BUDGET, ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs,
-    WaitForArgs,
+    ActArgs, ClickAtArgs, DoctorArgs, FindArgs, LaunchArgs, PressKeyArgs, RefArgs, Reply,
+    SNAPSHOT_BUDGET, ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs, WaitForArgs,
 };

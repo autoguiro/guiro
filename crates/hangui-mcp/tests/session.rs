@@ -11,8 +11,9 @@ use hangui_core::{
     Handle, Image, Node, Provider, Result, Shot,
 };
 use hangui_mcp::{
-    ActArgs, ClickAtArgs, DoctorArgs, FindArgs, Host, LaunchArgs, Launched, PressKeyArgs, RefArgs,
-    ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs, WaitForArgs,
+    ActArgs, ClickAtArgs, DoctorArgs, FindArgs, Host, LaunchArgs, LaunchRequest, Launched,
+    PressKeyArgs, RefArgs, ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs,
+    WaitForArgs,
 };
 
 type Inputs = Arc<Mutex<Vec<(ActionKind, Option<String>, Option<(i32, i32)>)>>>;
@@ -96,9 +97,10 @@ impl Host for TestHost {
     fn open(&self) -> Result<Box<dyn Provider>> {
         Ok(Box::new(self.0.clone()))
     }
-    fn launch(&self, command: &[String], probe: &str) -> Result<Launched> {
-        assert_eq!(probe, "auto");
-        assert_eq!(command, ["/opt/app/bin/app", "--flag"]);
+    fn launch(&self, request: &LaunchRequest) -> Result<Launched> {
+        assert_eq!(request.probe, "auto");
+        assert_eq!(request.command, ["/opt/app/bin/app", "--flag"]);
+        assert_eq!(request.timeout, Duration::from_millis(10_000));
         let app = self.0.fixture.apps()?.remove(0).1;
         Ok(Launched {
             pid: 4242,

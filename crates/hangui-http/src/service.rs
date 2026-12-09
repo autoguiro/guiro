@@ -1,0 +1,617 @@
+//! The endpoints of §10.3 as plain synchronous calls on a provider. Bodies
+//! are the CLI's `--format json` (§1, §4, §6). Everything here is testable
+//! without a socket; `server.rs` adds HTTP, the token and the runtime.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use hangui_core::{
+    Action, Chord, ErrorCode, FixtureProvider, Handle, Host, LaunchRequest, MouseButton, Node,
+    Provider, Result, Selector, Shot, TreeOptions, WaitOptions, auto_wait, find_some, one,
+    parse_action, parse_source, parse_state, read_tree, roots, selector_report, tree_text,
+    wait_for,
+};
+use hangui_core::{ActionKind, Error};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+/// What an endpoint answers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reply {
+    Json(Value),
+    Png(Vec<u8>),
+}
+
+/// The state behind the endpoints: the provider, opened at the first request
+/// that needs one, and the applications this server started (task 5).
+pub struct Service {
+    host: Box<dyn Host>,
+    fixture: Option<PathBuf>,
+    provider: Option<Arc<dyn Provider>>,
+    launched: Vec<u32>,
+}
+
+impl Service {
+    /// `fixture`: answer from this recorded tree instead of the OS (task 9).
+    pub fn new(host: Box<dyn Host>, fixture: Option<PathBuf>) -> Self {
+        Self {
+            host,
+            fixture,
+            provider: None,
+            launched: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn is_fixture(&self) -> bool {
+        self.fixture.is_some()
+    }
+
+    #[must_use]
+    pub fn host(&self) -> &dyn Host {
+        &*self.host
+    }
+
+    /// Closes every application this server started (§10.1 stop without
+    /// `--keep-apps`), then drops the provider: a provider may own a tokio
+    /// runtime of its own (D6), so this runs outside the server's runtime.
+    pub fn close(&mut self, close_apps: bool) {
+        if close_apps {
+            for pid in std::mem::take(&mut self.launched) {
+                if let Err(err) = self.host.close(pid, Duration::from_millis(5000)) {
+                    eprintln!("hangui: cannot close pid {pid}: {err}");
+                }
+            }
+        }
+        self.provider = None;
+    }
+
+    fn provider(&mut self) -> Result<Arc<dyn Provider>> {
+        if let Some(provider) = &self.provider {
+            return Ok(provider.clone());
+        }
+        let provider: Arc<dyn Provider> = match &self.fixture {
+            Some(path) => Arc::new(FixtureProvider::from_file(path)?),
+            None => Arc::from(self.host.open()?),
+        };
+        self.provider = Some(provider.clone());
+        Ok(provider)
+    }
+
+    /// One request: `method` and `path` as the client sent them, `query` for
+    /// `GET`, `body` the parsed JSON (`{}` when there was none).
+    pub fn dispatch(
+        &mut self,
+        method: &str,
+        path: &str,
+        query: &BTreeMap<String, String>,
+        body: Value,
+    ) -> Result<Reply> {
+        let post = |name: &str| -> Result<()> {
+            if method == "POST" {
+                Ok(())
+            } else {
+                Err(Error::usage(format!("{name} is `POST`, not `{method}`")))
+            }
+        };
+        let get = |name: &str| -> Result<()> {
+            if method == "GET" {
+                Ok(())
+            } else {
+                Err(Error::usage(format!("{name} is `GET`, not `{method}`")))
+            }
+        };
+        match path {
+            "/v1/doctor" => {
+                get(path)?;
+                self.doctor(query.get("app").map(String::as_str))
+            }
+            "/v1/apps" => {
+                get(path)?;
+                self.apps()
+            }
+            "/v1/launch" => {
+                post(path)?;
+                self.launch(parse(body)?)
+            }
+            "/v1/close" => {
+                post(path)?;
+                self.close_app(parse(body)?)
+            }
+            "/v1/tree" => {
+                post(path)?;
+                self.tree(parse(body)?)
+            }
+            "/v1/find" => {
+                post(path)?;
+                self.find(parse(body)?)
+            }
+            "/v1/inspect" => {
+                post(path)?;
+                self.inspect(parse(body)?)
+            }
+            "/v1/act" => {
+                post(path)?;
+                self.act(parse(body)?)
+            }
+            "/v1/wait" => {
+                post(path)?;
+                self.wait(parse(body)?)
+            }
+            "/v1/screenshot" => {
+                post(path)?;
+                self.screenshot(parse(body)?)
+            }
+            "/v1/selector" => {
+                post(path)?;
+                self.selector(parse(body)?)
+            }
+            "/v1/fixture/reset" => {
+                post(path)?;
+                self.reset()
+            }
+            _ => Err(Error::not_found(format!("no endpoint {method} {path}"))
+                .with_fix("the endpoints are listed in contracts.md §10.3")),
+        }
+    }
+
+    // -- doctor / apps -------------------------------------------------------
+
+    fn doctor(&mut self, app: Option<&str>) -> Result<Reply> {
+        let checks = if self.is_fixture() {
+            self.provider()?.doctor()
+        } else {
+            self.host.doctor(app)
+        };
+        Ok(Reply::Json(json!({ "checks": checks })))
+    }
+
+    fn apps(&mut self) -> Result<Reply> {
+        let provider = self.provider()?;
+        let apps: Vec<Value> = provider
+            .apps()?
+            .iter()
+            .map(|(_, node)| with_sources(node))
+            .collect::<Result<_>>()?;
+        Ok(Reply::Json(json!({ "apps": apps })))
+    }
+
+    // -- launch / close --------------------------------------------------------
+
+    fn launch(&mut self, request: LaunchBody) -> Result<Reply> {
+        if self.is_fixture() {
+            return Err(Error::unsupported("a fixture server starts no processes")
+                .with_fix("run `hangui serve` without `--fixture` to launch applications"));
+        }
+        if request.cdp {
+            return Err(Error::unsupported(
+                "`cdp` arrives with batch 10 (CDP and the Linux matrix)",
+            ));
+        }
+        let mut command = vec![request.command];
+        command.extend(request.args);
+        let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(10_000));
+        let launch = LaunchRequest {
+            command,
+            probe: request.probe.unwrap_or_else(|| "auto".to_owned()),
+            env: request.env.into_iter().collect(),
+            cwd: request.cwd.map(PathBuf::from),
+            timeout,
+        };
+        let launched = self.host.launch(&launch)?;
+        let pid = launched.pid;
+        self.launched.push(pid);
+        if let Some(note) = &launched.note {
+            eprintln!("hangui: {note}");
+        }
+
+        // §10.3: the answer comes once the application has a window, so the
+        // next request finds it.
+        let app = match launched.app {
+            Some(app) => app,
+            None => {
+                let provider = self.provider()?;
+                let host = &self.host;
+                let log = launched.log.clone();
+                auto_wait(
+                    &format!("a window of pid {pid}"),
+                    timeout.max(Duration::from_millis(100)),
+                    || {
+                        if !host.alive(pid) {
+                            return Err(Error::internal(format!(
+                                "pid {pid} exited before it showed a window{}",
+                                log.as_deref()
+                                    .map(|log| format!("; its output: {log}"))
+                                    .unwrap_or_default()
+                            ))
+                            .with_fix(
+                                "a launcher that hands over to another process exits at once: \
+                                 find the application with `GET /v1/apps` instead",
+                            ));
+                        }
+                        provider
+                            .apps()?
+                            .into_iter()
+                            .map(|(_, node)| node)
+                            .find(|node| node.pid == Some(pid))
+                            .ok_or_else(|| {
+                                Error::not_found(format!("no application with pid {pid} yet"))
+                                    .with_fix(
+                                        "a toolkit without an accessibility bridge shows no \
+                                         tree: launch it with a probe, see `GET /v1/doctor`",
+                                    )
+                            })
+                    },
+                )?
+            }
+        };
+        Ok(Reply::Json(json!({
+            "pid": pid,
+            "app": app,
+            "sources": [app.source],
+            "log": launched.log,
+        })))
+    }
+
+    fn close_app(&mut self, request: CloseBody) -> Result<Reply> {
+        let Some(index) = self.launched.iter().position(|pid| *pid == request.pid) else {
+            return Err(Error::not_found(format!(
+                "pid {} was not started by this server",
+                request.pid
+            ))
+            .with_fix("`close` stops only applications started with `POST /v1/launch`"));
+        };
+        let killed = self.host.close(
+            request.pid,
+            Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
+        )?;
+        self.launched.remove(index);
+        Ok(Reply::Json(json!({ "ok": true, "killed": killed })))
+    }
+
+    // -- tree / find / inspect ----------------------------------------------------
+
+    fn tree(&mut self, request: TreeBody) -> Result<Reply> {
+        let provider = self.provider()?;
+        let source = request.source.as_deref().map(parse_source).transpose()?;
+        let options = TreeOptions {
+            depth: request.depth,
+            all: request.all,
+            source,
+        };
+        let mut starts = roots(&*provider, None, request.selector.as_deref())?;
+        if let Some(wanted) = source {
+            starts.retain(|(_, node)| node.source == wanted);
+            if starts.is_empty() {
+                return Err(Error::not_found(format!("no {wanted} tree here"))
+                    .with_fix("`GET /v1/doctor` says which sources are available"));
+            }
+        }
+        let mut trees = Vec::with_capacity(starts.len());
+        for (handle, node) in starts {
+            match read_tree(&*provider, &handle, node.clone(), &options) {
+                Ok(tree) => trees.push(tree),
+                // As `hangui tree`: one application that refuses to be read
+                // does not fail the whole desktop.
+                Err(err)
+                    if request.selector.is_none() && err.code == ErrorCode::PermissionDenied =>
+                {
+                    trees.push(node);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(Reply::Json(match request.format.as_deref() {
+            None | Some("json") if trees.len() == 1 => json!(&trees[0]),
+            None | Some("json") => json!(&trees),
+            Some("text") => json!({ "text": trees.iter().map(tree_text).collect::<String>() }),
+            Some(other) => {
+                return Err(
+                    Error::usage(format!("unknown format {other:?}")).with_fix("`json` or `text`")
+                );
+            }
+        }))
+    }
+
+    fn find(&mut self, request: FindBody) -> Result<Reply> {
+        let provider = self.provider()?;
+        let selector = Selector::parse(&request.selector)?;
+        let matches = auto_wait(
+            &format!("a match of `{}`", selector.input),
+            Duration::from_millis(request.timeout_ms.unwrap_or(0)),
+            || find_some(&*provider, &selector),
+        )?;
+        let nodes: Vec<&Node> = matches.iter().map(|matched| &matched.node).collect();
+        Ok(Reply::Json(json!({ "nodes": nodes })))
+    }
+
+    fn inspect(&mut self, request: TargetBody) -> Result<Reply> {
+        let provider = self.provider()?;
+        let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(5000));
+        let (_, node) = target(&*provider, &request, timeout)?;
+        Ok(Reply::Json(json!(node)))
+    }
+
+    fn selector(&mut self, request: TargetBody) -> Result<Reply> {
+        let provider = self.provider()?;
+        let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(0));
+        let (handle, node) = target(&*provider, &request, timeout)?;
+        Ok(Reply::Json(json!(selector_report(
+            &*provider, &handle, &node
+        )?)))
+    }
+
+    // -- act / wait / screenshot ------------------------------------------------
+
+    fn act(&mut self, request: ActBody) -> Result<Reply> {
+        let kind = parse_action(&request.action)?;
+        let action = Action {
+            value: request.value,
+            text: request.text,
+            chord: request.chord,
+            button: request.button.unwrap_or_default(),
+            count: request.count.unwrap_or(1),
+            no_fallback: request.no_fallback,
+            ..Action::new(kind)
+        };
+        action.validate()?;
+        if let Some(chord) = &action.chord {
+            Chord::parse(chord)?;
+        }
+        let provider = self.provider()?;
+        let input_only = |at: Option<(i32, i32)>| -> Result<Reply> {
+            provider.input(&action, at)?;
+            Ok(Reply::Json(json!({
+                "ok": true,
+                "action": action.kind,
+                "via": "input",
+            })))
+        };
+        match (request.selector.as_deref(), request.at) {
+            (Some(text), None) => {
+                let selector = Selector::parse(text)?;
+                let name = action.kind.to_string();
+                let (handle, _) = auto_wait(
+                    &format!("one visible, enabled match of `{}`", selector.input),
+                    Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
+                    || one(&*provider, &selector, true, &name),
+                )?;
+                Ok(Reply::Json(json!(provider.perform(&handle, &action)?)))
+            }
+            (None, Some(point)) if action.kind == ActionKind::Click => {
+                input_only(Some((point.x, point.y)))
+            }
+            (None, None) if action.kind.is_input() && action.kind != ActionKind::Click => {
+                input_only(None)
+            }
+            (Some(_), Some(_)) => Err(Error::usage("pass `selector` or `at`, not both")),
+            (None, Some(_)) => Err(Error::usage(format!(
+                "`at` is for `click`; `{}` needs a `selector`",
+                action.kind
+            ))),
+            (None, None) => Err(Error::usage(format!(
+                "`{}` needs a `selector`{}",
+                action.kind,
+                if action.kind == ActionKind::Click {
+                    " or `at`"
+                } else {
+                    ""
+                }
+            ))),
+        }
+    }
+
+    fn wait(&mut self, request: WaitBody) -> Result<Reply> {
+        let provider = self.provider()?;
+        let selector = Selector::parse(&request.selector)?;
+        let options = WaitOptions {
+            gone: request.gone,
+            state: request.state.as_deref().map(parse_state).transpose()?,
+            timeout: Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
+        };
+        Ok(Reply::Json(
+            match wait_for(&*provider, &selector, &options)? {
+                Some((_, node)) => json!(node),
+                None => json!({ "gone": true }),
+            },
+        ))
+    }
+
+    fn screenshot(&mut self, request: ScreenshotBody) -> Result<Reply> {
+        let provider = self.provider()?;
+        let shot = match (request.selector.as_deref(), request.app, request.screen) {
+            (Some(text), None, false) => {
+                let selector = Selector::parse(text)?;
+                let (handle, _) = auto_wait(
+                    &format!("one match of `{}`", selector.input),
+                    Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
+                    || one(&*provider, &selector, false, "screenshot"),
+                )?;
+                Shot::Element(handle)
+            }
+            (None, Some(app), false) => Shot::App(app),
+            (None, None, true) => Shot::Screen,
+            _ => {
+                return Err(Error::usage(
+                    "`screenshot` needs one of: `selector`, `app`, `screen: true`",
+                ));
+            }
+        };
+        Ok(Reply::Png(provider.screenshot(&shot)?.to_png()?))
+    }
+
+    fn reset(&mut self) -> Result<Reply> {
+        let Some(path) = &self.fixture else {
+            return Err(Error::unsupported(
+                "`fixture/reset` needs a server started with `--fixture`",
+            )
+            .with_fix("hangui serve --port 0 --fixture <file.json>"));
+        };
+        // Loaded before the old one is dropped: a broken file keeps the
+        // server on the tree it had.
+        let fresh: Arc<dyn Provider> = Arc::new(FixtureProvider::from_file(path)?);
+        self.provider = Some(fresh);
+        Ok(Reply::Json(json!({ "ok": true })))
+    }
+}
+
+/// §10.3 `apps`: each application with the sources its map comes from.
+fn with_sources(node: &Node) -> Result<Value> {
+    let mut value = serde_json::to_value(node)?;
+    if let Value::Object(map) = &mut value {
+        map.insert("sources".to_owned(), json!([node.source]));
+    }
+    Ok(value)
+}
+
+/// The element `inspect` and `selector` are about: a point, the focus, or the
+/// one match of a selector (auto-waited, §10.4).
+fn target(
+    provider: &dyn Provider,
+    request: &TargetBody,
+    timeout: Duration,
+) -> Result<(Handle, Node)> {
+    match (&request.selector, request.at, request.focused) {
+        (Some(text), None, false) => {
+            let selector = Selector::parse(text)?;
+            auto_wait(
+                &format!("one match of `{}`", selector.input),
+                timeout,
+                || one(provider, &selector, false, "inspect"),
+            )
+        }
+        (None, Some(point), false) => provider
+            .at_point(point.x, point.y)?
+            .ok_or_else(|| Error::not_found(format!("no element at {},{}", point.x, point.y))),
+        (None, None, true) => provider
+            .focused()?
+            .ok_or_else(|| Error::not_found("no element has the keyboard focus")),
+        _ => Err(Error::usage(
+            "pass exactly one of: `selector`, `at: {x, y}`, `focused: true`",
+        )),
+    }
+}
+
+/// A request body, or `usage` saying which field is wrong.
+fn parse<T: DeserializeOwned>(body: Value) -> Result<T> {
+    serde_json::from_value(body).map_err(|err| {
+        Error::usage(format!("bad request body: {err}"))
+            .with_fix("the fields of each endpoint are in contracts.md §10.3")
+    })
+}
+
+// ---- request bodies (§10.3) -----------------------------------------------------
+// Unknown fields are ignored: a newer client may send what this server does
+// not know yet without breaking it (§11.5, `protocol`).
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+#[derive(Debug, Deserialize)]
+struct LaunchBody {
+    command: String,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
+    #[serde(default)]
+    cwd: Option<String>,
+    #[serde(default)]
+    probe: Option<String>,
+    #[serde(default)]
+    cdp: bool,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CloseBody {
+    pid: u32,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct TreeBody {
+    #[serde(default)]
+    selector: Option<String>,
+    #[serde(default)]
+    depth: Option<usize>,
+    #[serde(default)]
+    all: bool,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    format: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct FindBody {
+    selector: String,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct TargetBody {
+    #[serde(default)]
+    selector: Option<String>,
+    #[serde(default)]
+    at: Option<Point>,
+    #[serde(default)]
+    focused: bool,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ActBody {
+    action: String,
+    #[serde(default)]
+    selector: Option<String>,
+    #[serde(default)]
+    at: Option<Point>,
+    #[serde(default)]
+    value: Option<String>,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    chord: Option<String>,
+    #[serde(default)]
+    button: Option<MouseButton>,
+    #[serde(default)]
+    count: Option<u32>,
+    #[serde(default)]
+    no_fallback: bool,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WaitBody {
+    selector: String,
+    #[serde(default)]
+    gone: bool,
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ScreenshotBody {
+    #[serde(default)]
+    selector: Option<String>,
+    #[serde(default)]
+    app: Option<String>,
+    #[serde(default)]
+    screen: bool,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}

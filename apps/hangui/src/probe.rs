@@ -66,7 +66,7 @@ pub fn launch(
             "`--cdp` arrives with batch 10 (CDP and the Linux matrix)",
         ));
     }
-    let started = start(command, probe, timeout_ms)?;
+    let started = start(command, probe, timeout_ms, &[], None)?;
     if let Some(note) = &started.note {
         eprintln!("hangui: {note}");
     }
@@ -99,8 +99,16 @@ pub fn launch(
 }
 
 /// Starts `command` with the probe `probe` asks for and waits for it.
+/// `env` is added to the inherited environment; `cwd` is where it runs
+/// (§10.3 `launch`).
 #[cfg(target_os = "linux")]
-pub fn start(command: &[String], probe: ProbeArg, timeout_ms: u64) -> Result<Started> {
+pub fn start(
+    command: &[String],
+    probe: ProbeArg,
+    timeout_ms: u64,
+    env: &[(String, String)],
+    cwd: Option<&std::path::Path>,
+) -> Result<Started> {
     use hangui_core::Provider;
     use hangui_probe::ProbeChoice;
 
@@ -110,10 +118,12 @@ pub fn start(command: &[String], probe: ProbeArg, timeout_ms: u64) -> Result<Sta
         ProbeArg::Qt6 => ProbeChoice::Qt6,
         ProbeArg::None => ProbeChoice::None,
     };
-    let launched = hangui_probe::launch(
+    let launched = hangui_probe::launch_in(
         command,
         choice,
         std::time::Duration::from_millis(timeout_ms),
+        env,
+        cwd,
     )?;
     // The application as `tree` shows it: the probe's node of the process
     // that answered.
@@ -157,10 +167,67 @@ pub fn start(command: &[String], probe: ProbeArg, timeout_ms: u64) -> Result<Sta
     })
 }
 
+/// Without probes for this OS yet, `launch` starts the program as it is
+/// (`--probe auto` or `none`): its accessibility tree is the map (batch 16,
+/// so `POST /v1/launch` works on Windows before batch 12).
 #[cfg(not(target_os = "linux"))]
-pub fn start(_command: &[String], _probe: ProbeArg, _timeout_ms: u64) -> Result<Started> {
-    Err(Error::unsupported(format!(
-        "`launch` injects probes on Linux so far; {} arrives with its own batch (Windows: 12)",
-        std::env::consts::OS
-    )))
+pub fn start(
+    command: &[String],
+    probe: ProbeArg,
+    _timeout_ms: u64,
+    env: &[(String, String)],
+    cwd: Option<&std::path::Path>,
+) -> Result<Started> {
+    if matches!(probe, ProbeArg::Qt5 | ProbeArg::Qt6) {
+        return Err(Error::unsupported(format!(
+            "probes are injected on Linux so far; {} arrives with its own batch (Windows: 12)",
+            std::env::consts::OS
+        ))
+        .with_fix("launch with `--probe none` (or `auto`): the accessibility tree is the map"));
+    }
+    let (program, args) = command
+        .split_first()
+        .ok_or_else(|| Error::usage("`launch` needs a command after `--`"))?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let log = std::env::temp_dir().join(format!("hangui-launch-{stamp}.log"));
+    let out = std::fs::File::create(&log)
+        .map_err(|err| Error::internal(format!("cannot create {}: {err}", log.display())))?;
+    let err = out
+        .try_clone()
+        .map_err(|err| Error::internal(format!("log file: {err}")))?;
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args)
+        .envs(env.iter().map(|(key, value)| (key, value)))
+        .stdin(std::process::Stdio::null())
+        .stdout(out)
+        .stderr(err);
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NEW_PROCESS_GROUP: Ctrl+C in hangui's console does not reach it.
+        cmd.creation_flags(0x0000_0200);
+    }
+    let child = cmd
+        .spawn()
+        .map_err(|err| Error::not_found(format!("cannot start {program}: {err}")))?;
+    Ok(Started {
+        pid: child.id(),
+        program: std::path::PathBuf::from(program),
+        probe: None,
+        app_name: None,
+        app: None,
+        sources: Vec::new(),
+        log,
+        note: (probe == ProbeArg::Auto).then(|| {
+            format!(
+                "no probes for {} yet: started without one",
+                std::env::consts::OS
+            )
+        }),
+    })
 }

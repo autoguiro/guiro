@@ -9,9 +9,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hangui_core::{
-    Action, ActionKind, Check, CheckStatus, Chord, Error, ErrorCode, Handle, Node, Provider,
-    Result, Role, Selector, Shot, Source, State, WaitOptions, find, find_in, find_one, label,
-    node_details, node_line, selector_for, wait_for,
+    Action, ActionKind, CheckStatus, Chord, Error, ErrorCode, Handle, Host, LaunchRequest, Node,
+    Provider, Result, Role, Selector, Shot, Source, State, WaitOptions, find, find_one, is_app,
+    label, node_details, node_line, parse_action, parse_source, selector_for, wait_for,
 };
 use rmcp::schemars::JsonSchema;
 use serde::Deserialize;
@@ -20,31 +20,6 @@ use serde::Deserialize;
 /// Provisional: 400 keeps the whole visible kesl-gui map (41 nodes) and a
 /// typical dialog; the value is to be tuned on GNOME «Settings» on the VM.
 pub const SNAPSHOT_BUDGET: usize = 400;
-
-/// What the session needs from the binary it runs in: the platform provider,
-/// `launch` and `doctor` stay in `apps/hangui`, where the `cfg`s are.
-pub trait Host: Send + 'static {
-    /// The provider for this session. Opened at the first tool that needs a
-    /// tree, so the server answers `initialize` even where there is none.
-    fn open(&self) -> Result<Box<dyn Provider>>;
-    /// §5 `launch`: start `command` (program and arguments) with a probe.
-    fn launch(&self, command: &[String], probe: &str) -> Result<Launched>;
-    /// §5 `doctor [app]`.
-    fn doctor(&self, app: Option<&str>) -> Vec<Check>;
-}
-
-/// What `launch` reports.
-#[derive(Debug, Clone)]
-pub struct Launched {
-    /// The process that answered (a launcher may fork).
-    pub pid: u32,
-    /// The application as `snapshot` will show it, when a probe answered.
-    pub app: Option<Node>,
-    /// Where the application's stdout and stderr go.
-    pub log: Option<String>,
-    /// Why there is no probe, when `auto` decided to start without one.
-    pub note: Option<String>,
-}
 
 /// A tool's answer: text for the model and, for `vision` maps and
 /// `screenshot`, the PNG it can look at itself (D11).
@@ -316,8 +291,11 @@ impl Session {
     pub fn launch(&mut self, args: &LaunchArgs) -> Result<Reply> {
         let mut command = vec![args.command.clone()];
         command.extend(args.args.iter().cloned());
-        let probe = args.probe.as_deref().unwrap_or("auto");
-        let launched = self.host.launch(&command, probe)?;
+        let mut request = LaunchRequest::new(command);
+        if let Some(probe) = &args.probe {
+            request.probe.clone_from(probe);
+        }
+        let launched = self.host.launch(&request)?;
         let mut out = format!("launched {} (pid {})\n", args.command, launched.pid);
         if let Some(note) = &launched.note {
             out.push_str(&format!("note: {note}\n"));
@@ -400,43 +378,14 @@ impl Session {
         Ok(Reply { text: out, png })
     }
 
-    /// The nodes a snapshot starts from: every application, one, or what a
-    /// selector matches (in one application, if `app` is given too).
+    /// The nodes a snapshot starts from (the shared layer, batch 16).
     fn roots(
         &self,
         provider: &dyn Provider,
         app: Option<&str>,
         selector: Option<&str>,
     ) -> Result<Vec<(Handle, Node)>> {
-        let roots: Vec<(Handle, Node)> = match (app, selector) {
-            (None, None) => provider.apps()?,
-            (Some(app), None) => provider
-                .apps()?
-                .into_iter()
-                .filter(|(_, node)| is_app(node, app))
-                .collect(),
-            (app, Some(text)) => {
-                let parsed = Selector::parse(text)?;
-                let found = match app {
-                    Some(app) => find_in(provider, &parsed, &|node| is_app(node, app))?,
-                    None => hangui_core::find(provider, &parsed)?,
-                };
-                found
-                    .into_iter()
-                    .map(|matched| (matched.handle, matched.node))
-                    .collect()
-            }
-        };
-        if roots.is_empty() {
-            return Err(match (app, selector) {
-                (_, Some(text)) => Error::not_found(format!("nothing matches {text:?}")),
-                (Some(app), None) => Error::not_found(format!("no application {app:?}"))
-                    .with_fix("`list_apps` shows the running applications"),
-                (None, None) => Error::not_found("no applications are running")
-                    .with_fix("start one with `launch`"),
-            });
-        }
-        Ok(roots)
+        hangui_core::roots(provider, app, selector)
     }
 
     // -- find / inspect --------------------------------------------------------
@@ -501,12 +450,7 @@ impl Session {
     // -- actions ---------------------------------------------------------------
 
     pub fn act(&mut self, args: &ActArgs) -> Result<Reply> {
-        let kind: ActionKind = args.action.parse().map_err(|why| {
-            Error::usage(format!("unknown action {:?}: {why}", args.action)).with_fix(
-                "one of: invoke, focus, set_value, toggle, expand, collapse, select, \
-                 scroll_into_view, click",
-            )
-        })?;
+        let kind = parse_action(&args.action)?;
         match kind {
             ActionKind::Type => {
                 return Err(Error::usage("typing is its own tool").with_fix("use `type_text`"));
@@ -788,18 +732,6 @@ fn with_recovery(err: Error) -> Error {
         _ => return err,
     };
     err.with_fix(fix)
-}
-
-fn parse_source(text: &str) -> Result<Source> {
-    serde_json::from_value(serde_json::Value::String(text.to_owned())).map_err(|_| {
-        Error::usage(format!("unknown source {text:?}"))
-            .with_fix("one of: a11y, probe, cdp, vision")
-    })
-}
-
-/// `app` names an application by name or by pid.
-fn is_app(node: &Node, app: &str) -> bool {
-    node.name.as_deref() == Some(app) || node.pid.is_some_and(|pid| pid.to_string() == app)
 }
 
 fn app_line(node: &Node) -> String {
