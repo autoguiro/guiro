@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 hangui-core = { workspace = true }
+hangui-http = { workspace = true }
 hangui-mcp = { workspace = true }
 hangui-probe = { workspace = true }
 hangui-vision = { workspace = true }
@@ -20,6 +21,9 @@ clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 ratatui = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 hangui-linux = { workspace = true }

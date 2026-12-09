@@ -88,8 +88,9 @@ pub enum Command {
     Inspect {
         /// The node to print; omit it with `--at` or `--focused`
         selector: Option<String>,
-        /// Hit-test a screen position (§5 `--at X,Y`)
-        #[arg(long, value_name = "X,Y")]
+        /// Hit-test a screen position (§5 `--at X,Y`); a window partly
+        /// off-screen has negative coordinates, so `-3,421` is a value
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
         at: Option<String>,
         /// The element that has the keyboard focus
         #[arg(long)]
@@ -128,8 +129,9 @@ pub enum Command {
     Click {
         /// The element to click; omit it with `--at`
         selector: Option<String>,
-        /// Screen position, in the coordinates of `bounds` (§1)
-        #[arg(long, value_name = "X,Y")]
+        /// Screen position, in the coordinates of `bounds` (§1); may be
+        /// negative
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
         at: Option<String>,
         #[arg(long, value_enum, value_name = "B", default_value = "left")]
         button: ButtonArg,
@@ -189,6 +191,25 @@ pub enum Command {
     /// MCP server on stdin/stdout for an AI agent (§7, batch 08)
     Mcp,
 
+    /// Local HTTP API for tests and the SDKs (§10, batch 16)
+    Serve {
+        /// Port on 127.0.0.1; `0` picks a free one (printed on stdout)
+        #[arg(long, value_name = "N", default_value_t = 7357)]
+        port: u16,
+        /// Address to listen on; anything but loopback needs `--token`
+        #[arg(long, value_name = "ADDR", default_value = "127.0.0.1")]
+        host: String,
+        /// Bearer token the clients send; random by default (state file)
+        #[arg(long, value_name = "T")]
+        token: Option<String>,
+        /// Leave the applications started with `launch` running at exit
+        #[arg(long)]
+        keep_apps: bool,
+        /// Exit when this process exits (an SDK passes its own pid)
+        #[arg(long, value_name = "PID")]
+        exit_with: Option<u32>,
+    },
+
     /// Browse the tree interactively: properties, selector, actions (§5)
     Tui,
 
@@ -211,6 +232,8 @@ impl Command {
             | Command::Launch { format, .. }
             | Command::Fetch { format, .. }
             | Command::Version { format } => *format,
+            // An SDK starts `serve` and parses why it failed (§10.1, §11.2).
+            Command::Serve { .. } => Format::Json,
             Command::Do { .. }
             | Command::A11y { .. }
             | Command::Watch { .. }

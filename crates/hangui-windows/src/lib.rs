@@ -16,6 +16,8 @@ mod doctor;
 #[cfg(target_os = "windows")]
 mod events;
 #[cfg(target_os = "windows")]
+pub mod lifecycle;
+#[cfg(target_os = "windows")]
 mod process;
 #[cfg(target_os = "windows")]
 mod provider;

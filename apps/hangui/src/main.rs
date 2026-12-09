@@ -1,6 +1,8 @@
 mod cli;
+mod host;
 mod mcp;
 mod probe;
+mod process;
 mod tui;
 mod vision;
 
@@ -24,6 +26,15 @@ fn main() -> ExitCode {
     let format = cli.command.format();
     match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
+        // `serve` is started by programs (the SDKs, §11.2): its error is the
+        // last line of stderr, one line of §6 JSON.
+        Err(err) if matches!(cli.command, Command::Serve { .. }) => {
+            eprintln!(
+                "{}",
+                serde_json::to_string(&err).unwrap_or_else(|_| error_text(&err))
+            );
+            ExitCode::from(u8::try_from(err.exit_code()).unwrap_or(1))
+        }
         Err(err) => {
             report(&err, format);
             ExitCode::from(u8::try_from(err.exit_code()).unwrap_or(1))
@@ -65,6 +76,23 @@ fn run(cli: &Cli) -> Result<()> {
             what: FetchArg::Ocr,
             format,
         } => return vision::fetch(*format),
+        Command::Serve {
+            port,
+            host,
+            token,
+            keep_apps,
+            exit_with,
+        } => {
+            let options = hangui_http::Options {
+                port: *port,
+                host: host.clone(),
+                token: token.clone(),
+                fixture: cli.fixture.clone(),
+                keep_apps: *keep_apps,
+                exit_with: *exit_with,
+            };
+            return hangui_http::serve(options, Box::new(host::PlatformHost { fixture: None }));
+        }
         _ => {}
     }
 
@@ -174,7 +202,8 @@ fn run(cli: &Cli) -> Result<()> {
         | Command::A11y { .. }
         | Command::Launch { .. }
         | Command::Fetch { .. }
-        | Command::Mcp => Ok(()),
+        | Command::Mcp
+        | Command::Serve { .. } => Ok(()),
     }
 }
 

@@ -550,7 +550,8 @@ pub fn find_in(
             // An application the OS will not let us read (UIPI on Windows)
             // is skipped by a search that did not name it: it must not hide
             // the others, and `wait` must keep waiting through it. Naming it
-            // (`application[…] >> …`) reports `permission_denied`.
+            // (`application[…] >> …`) reports `permission_denied`. One that
+            // has exited is skipped inside `walk` (`children_unless_gone`).
             match walked {
                 Err(err) if err.code == ErrorCode::PermissionDenied => {}
                 other => other?,
@@ -581,7 +582,7 @@ fn walk(
     seen: &mut HashSet<Handle>,
     out: &mut Vec<Match>,
 ) -> Result<()> {
-    for (handle, node) in provider.children(parent)? {
+    for (handle, node) in children_unless_gone(provider, parent, path)? {
         if !seen.insert(handle.clone()) {
             continue;
         }
@@ -599,6 +600,28 @@ fn walk(
     Ok(())
 }
 
+/// The children of `parent`, where `path` is the path down to it. An
+/// application that has exited may still be listed by the registry for a few
+/// seconds (WSLg keeps a killed one), and reading it answers `stale`: it has
+/// no children, so a search skips it instead of stopping, and the other
+/// applications, or the new instance of the same one, still answer. `stale`
+/// below an application is not skipped: there it means an element moved
+/// while the search read a live application, and an empty answer would be a
+/// wrong `not_found`.
+fn children_unless_gone(
+    provider: &dyn Provider,
+    parent: &Handle,
+    path: &[PathStep],
+) -> Result<Vec<(Handle, Node)>> {
+    // A path of one step is the application itself: `find_in` starts every
+    // path with the application.
+    let is_application = path.len() == 1;
+    match provider.children(parent) {
+        Err(err) if err.code == ErrorCode::Stale && is_application => Ok(Vec::new()),
+        other => other,
+    }
+}
+
 fn expand(
     provider: &dyn Provider,
     current: Vec<Match>,
@@ -613,7 +636,9 @@ fn expand(
     for matched in current {
         match combinator {
             Combinator::Child => {
-                for (handle, node) in provider.children(&matched.handle)? {
+                for (handle, node) in
+                    children_unless_gone(provider, &matched.handle, &matched.path)?
+                {
                     if step.matches(&node) && nth_ok(step, &mut counters, &matched.handle) {
                         let mut path = matched.path.clone();
                         path.push(PathStep::of(&node));
@@ -673,11 +698,43 @@ pub fn selector_for(provider: &dyn Provider, handle: &Handle, node: &Node) -> Re
     if node.role == Role::Application {
         return Ok(head);
     }
+    for text in short_candidates(&head, node).into_iter().flatten() {
+        if addresses_exactly(provider, &text, handle)? {
+            return Ok(text);
+        }
+    }
+    path_selector(provider, &head, handle, node)
+}
+
+/// Every selector [`selector_for`] would consider that addresses exactly
+/// this node, best first: the `id`, the role and `name`, the `:nth` path
+/// (always unique, so the list is never empty). §10.3 `selector` answers the
+/// first and lists the rest as `alternatives`.
+pub fn selector_candidates(
+    provider: &dyn Provider,
+    handle: &Handle,
+    node: &Node,
+) -> Result<Vec<String>> {
+    let head = app_head(provider, node)?;
+    if node.role == Role::Application {
+        return Ok(vec![head]);
+    }
+    let mut out = Vec::new();
+    for text in short_candidates(&head, node).into_iter().flatten() {
+        if addresses_exactly(provider, &text, handle)? {
+            out.push(text);
+        }
+    }
+    out.push(path_selector(provider, &head, handle, node)?);
+    Ok(out)
+}
+
+/// `head >> *[id="…"]` and `head >> role[name="…"]`, where the value can be
+/// written: §3 has no escapes, so a `"` in it falls through to the next.
+fn short_candidates(head: &str, node: &Node) -> [Option<String>; 2] {
     let by_id = node
         .native_id
         .as_deref()
-        // §3 has no escapes: a `"` in the value cannot be written, so such an
-        // id falls through to the name and then to the path.
         .filter(|id| !id.is_empty() && !id.contains('"'))
         .map(|id| format!("{head} >> *[id=\"{id}\"]"));
     let by_name = node
@@ -685,14 +742,7 @@ pub fn selector_for(provider: &dyn Provider, handle: &Handle, node: &Node) -> Re
         .as_deref()
         .filter(|name| !name.is_empty() && !name.contains('"'))
         .map(|name| format!("{head} >> {}[name=\"{name}\"]", node.role));
-    for candidate in [by_id, by_name] {
-        if let Some(text) = candidate
-            && addresses_exactly(provider, &text, handle)?
-        {
-            return Ok(text);
-        }
-    }
-    path_selector(provider, &head, handle, node)
+    [by_id, by_name]
 }
 
 /// `application[name="…"]`, or `application[pid="…"]` when the name is not
