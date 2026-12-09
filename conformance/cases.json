@@ -1,0 +1,544 @@
+{
+  "format": 1,
+  "protocol": 1,
+  "fixture": "fixtures/sample-app.json",
+  "cases": [
+    {
+      "name": "health answers without a token",
+      "steps": [
+        {
+          "request": { "method": "GET", "path": "/v1/health", "auth": false },
+          "expect": {
+            "status": 200,
+            "json": { "name": "hangui", "version": "$any", "protocol": 1, "pid": "$any", "fixture": true }
+          }
+        }
+      ]
+    },
+    {
+      "name": "forbidden: no token",
+      "steps": [
+        {
+          "request": { "method": "GET", "path": "/v1/apps", "auth": false },
+          "expect": { "status": 403, "json": { "error": "forbidden", "message": "$any", "fix": "$any" } }
+        }
+      ]
+    },
+    {
+      "name": "forbidden: wrong token",
+      "steps": [
+        {
+          "request": { "method": "GET", "path": "/v1/apps", "token": "not-the-token" },
+          "expect": { "status": 403, "json": { "error": "forbidden" } }
+        }
+      ]
+    },
+    {
+      "name": "forbidden: a request from a browser (Origin), even with the token",
+      "steps": [
+        {
+          "request": { "method": "GET", "path": "/v1/apps", "headers": { "Origin": "http://example.com" } },
+          "expect": { "status": 403, "json": { "error": "forbidden" } }
+        },
+        {
+          "request": { "method": "GET", "path": "/v1/health", "auth": false, "headers": { "Origin": "http://example.com" } },
+          "expect": { "status": 403, "json": { "error": "forbidden" } }
+        }
+      ]
+    },
+    {
+      "name": "forbidden: a foreign Host (DNS rebinding); localhost is accepted",
+      "steps": [
+        {
+          "request": { "method": "GET", "path": "/v1/apps", "headers": { "Host": "evil.example:{port}" } },
+          "expect": { "status": 403, "json": { "error": "forbidden" } }
+        },
+        {
+          "request": { "method": "GET", "path": "/v1/apps", "headers": { "Host": "localhost:{port}" } },
+          "expect": { "status": 200, "json": { "apps": "$any" } }
+        }
+      ]
+    },
+    {
+      "name": "apps lists each application with its sources",
+      "steps": [
+        {
+          "request": { "method": "GET", "path": "/v1/apps" },
+          "expect": {
+            "status": 200,
+            "json": {
+              "apps": [
+                {
+                  "role": "application",
+                  "name": "sample-app",
+                  "app": "sample-app",
+                  "pid": 4242,
+                  "source": "a11y",
+                  "sources": ["a11y"],
+                  "child_count": 1,
+                  "children": "$absent",
+                  "ref": "$absent"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "doctor on the fixture",
+      "steps": [
+        {
+          "request": { "method": "GET", "path": "/v1/doctor?app=sample-app" },
+          "expect": { "status": 200, "json": { "checks": [{ "name": "fixture", "status": "ok" }] } }
+        }
+      ]
+    },
+    {
+      "name": "tree as JSON: one root is the node itself, depth cuts the levels",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/tree", "body": { "selector": "tab_list", "depth": 1 } },
+          "expect": {
+            "status": 200,
+            "json": {
+              "role": "tab_list",
+              "native_id": "tabs",
+              "child_count": 3,
+              "children": [
+                { "role": "tab", "name": "General", "states": ["enabled", "visible", "showing", "focusable", "focused", "selectable", "selected"] },
+                { "role": "tab", "name": "Network" },
+                { "role": "tab", "name": "About" }
+              ]
+            }
+          }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/tree", "body": { "selector": "window", "depth": 1 } },
+          "expect": {
+            "status": 200,
+            "json": {
+              "role": "window",
+              "children": [
+                { "role": "menu_bar", "child_count": 1, "children": [] },
+                { "role": "tab_list", "child_count": 3, "children": [] },
+                { "role": "tab_panel", "child_count": 1, "children": [] },
+                { "role": "status_bar", "child_count": 1, "children": [] }
+              ]
+            }
+          }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/tree", "body": {} },
+          "expect": { "status": 200, "json": { "role": "application", "name": "sample-app", "children": "$any" } }
+        }
+      ]
+    },
+    {
+      "name": "tree as text (§5)",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/tree", "body": { "selector": "tab_list", "format": "text" } },
+          "expect": {
+            "status": 200,
+            "json": {
+              "text": "tab_list #tabs\n  tab \"General\" [focused,selected] (select,focus)\n  tab \"Network\" (select,focus)\n  tab \"About\" (select,focus)\n"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "tree errors: no such source, unknown format",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/tree", "body": { "source": "probe" } },
+          "expect": { "status": 404, "json": { "error": "not_found" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/tree", "body": { "format": "yaml" } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/tree", "body": { "source": "pixels" } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        }
+      ]
+    },
+    {
+      "name": "find returns every match in document order",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/find", "body": { "selector": "button[name~=\"scan\"]" } },
+          "expect": {
+            "status": 200,
+            "json": {
+              "nodes": [
+                { "role": "button", "name": "Scan", "native_id": "scanButton", "bounds": { "x": 120, "y": 480, "w": 80, "h": 24 } },
+                { "role": "button", "name": "Scan now", "native_id": "scanNowButton" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "find: nothing is not_found at once with timeout_ms 0 (the default)",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/find", "body": { "selector": "button[name=\"Nope\"]" } },
+          "expect": { "status": 404, "json": { "error": "not_found", "message": "$any" } }
+        }
+      ]
+    },
+    {
+      "name": "auto-wait: find with timeout_ms gives timeout with cause not_found",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/find", "body": { "selector": "button[name=\"Nope\"]", "timeout_ms": 300 } },
+          "expect": { "status": 408, "json": { "error": "timeout", "cause": { "error": "not_found" } } }
+        }
+      ]
+    },
+    {
+      "name": "usage: selector syntax, missing field, unknown endpoint method, bad JSON",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/find", "body": { "selector": "button[name=Scan]" } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/find", "body": {} },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "GET", "path": "/v1/find" },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/find", "raw_body": "{not json" },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        }
+      ]
+    },
+    {
+      "name": "not_found: unknown endpoint",
+      "steps": [
+        {
+          "request": { "method": "GET", "path": "/v1/nope" },
+          "expect": { "status": 404, "json": { "error": "not_found" } }
+        }
+      ]
+    },
+    {
+      "name": "inspect by selector: the node, without refs",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/inspect", "body": { "selector": "*[id=\"scanButton\"]" } },
+          "expect": {
+            "status": 200,
+            "json": {
+              "role": "button",
+              "native_role": "push button",
+              "source": "a11y",
+              "name": "Scan",
+              "description": "Start a full scan",
+              "native_id": "scanButton",
+              "app": "sample-app",
+              "pid": 4242,
+              "bounds": { "x": 120, "y": 480, "w": 80, "h": 24 },
+              "states": ["enabled", "visible", "showing", "focusable", "default"],
+              "actions": ["invoke", "focus"],
+              "child_count": 0,
+              "ref": "$absent",
+              "confidence": "$absent"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ambiguous: candidates are §5 paths",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/inspect", "body": { "selector": "button", "timeout_ms": 0 } },
+          "expect": {
+            "status": 409,
+            "json": {
+              "error": "ambiguous",
+              "candidates": [
+                "application \"sample-app\" > window \"Sample Application\" > tab_panel \"General\" > group \"Scan settings\" > button \"Scan\"",
+                "application \"sample-app\" > window \"Sample Application\" > tab_panel \"General\" > group \"Scan settings\" > button \"Scan now\"",
+                "application \"sample-app\" > window \"Sample Application\" > tab_panel \"General\" > group \"Scan settings\" > button \"Reports\""
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "auto-wait: inspect waits through ambiguous and reports it as the cause",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/inspect", "body": { "selector": "button", "timeout_ms": 300 } },
+          "expect": {
+            "status": 408,
+            "json": { "error": "timeout", "cause": { "error": "ambiguous", "candidates": ["$any", "$any", "$any"] } }
+          }
+        }
+      ]
+    },
+    {
+      "name": "inspect the focus; a point needs a screen (unsupported on the fixture); one target only",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/inspect", "body": { "focused": true } },
+          "expect": { "status": 200, "json": { "role": "application", "name": "sample-app" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/inspect", "body": { "at": { "x": 150, "y": 490 } } },
+          "expect": { "status": 501, "json": { "error": "unsupported" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/inspect", "body": {} },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/inspect", "body": { "selector": "button[name=\"Scan\"]", "focused": true } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        }
+      ]
+    },
+    {
+      "name": "act invoke: the §4 result",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "invoke", "selector": "button[name=\"Scan\"]" } },
+          "expect": {
+            "status": 200,
+            "json": { "ok": true, "action": "invoke", "via": "semantic", "target": { "role": "button", "name": "Scan" } }
+          }
+        }
+      ]
+    },
+    {
+      "name": "act toggle changes the element; the next read shows it",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "toggle", "selector": "*[id=\"proxyCheck\"]" } },
+          "expect": {
+            "status": 200,
+            "json": {
+              "ok": true,
+              "action": "toggle",
+              "target": { "states": ["enabled", "visible", "showing", "focusable", "checkable", "checked"] }
+            }
+          }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/wait", "body": { "selector": "*[id=\"proxyCheck\"]", "state": "checked", "timeout_ms": 1000 } },
+          "expect": { "status": 200, "json": { "name": "Enable proxy" } }
+        }
+      ]
+    },
+    {
+      "name": "fixture/reset brings the recorded tree back",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "toggle", "selector": "*[id=\"proxyCheck\"]" } },
+          "expect": { "status": 200, "json": { "ok": true } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/fixture/reset" },
+          "expect": { "status": 200, "json": { "ok": true } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/inspect", "body": { "selector": "*[id=\"proxyCheck\"]" } },
+          "expect": { "status": 200, "json": { "states": ["enabled", "visible", "showing", "focusable", "checkable"] } }
+        }
+      ]
+    },
+    {
+      "name": "act set_value and type into an element",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "set_value", "selector": "*[id=\"hostInput\"]", "value": "example.org" } },
+          "expect": { "status": 200, "json": { "ok": true, "via": "semantic", "target": { "value": "example.org" } } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "type", "selector": "*[id=\"hostInput\"]", "text": ":8080" } },
+          "expect": { "status": 200, "json": { "ok": true, "action": "type", "via": "input", "target": { "value": "example.org:8080" } } }
+        }
+      ]
+    },
+    {
+      "name": "disabled: acting on a disabled element, at once and after auto-wait",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "invoke", "selector": "button[name=\"Reports\"]", "timeout_ms": 0 } },
+          "expect": { "status": 422, "json": { "error": "disabled", "fix": "$any" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "invoke", "selector": "button[name=\"Reports\"]", "timeout_ms": 300 } },
+          "expect": { "status": 408, "json": { "error": "timeout", "cause": { "error": "disabled" } } }
+        }
+      ]
+    },
+    {
+      "name": "unsupported: an action the element does not have; input without a desktop",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "expand", "selector": "button[name=\"Scan\"]" } },
+          "expect": { "status": 501, "json": { "error": "unsupported", "fix": "$any" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "key", "chord": "enter" } },
+          "expect": { "status": 501, "json": { "error": "unsupported" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "click", "at": { "x": 150, "y": 490 } } },
+          "expect": { "status": 501, "json": { "error": "unsupported" } }
+        }
+      ]
+    },
+    {
+      "name": "act usage errors",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "set_value", "selector": "*[id=\"hostInput\"]" } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "jump", "selector": "button[name=\"Scan\"]" } },
+          "expect": { "status": 400, "json": { "error": "usage", "fix": "$any" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "invoke" } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "key", "chord": "ctrl+nosuchkey" } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "invoke", "at": { "x": 1, "y": 1 } } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        }
+      ]
+    },
+    {
+      "name": "wait: present, gone, state",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/wait", "body": { "selector": "button[name=\"Scan\"]" } },
+          "expect": { "status": 200, "json": { "role": "button", "name": "Scan" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/wait", "body": { "selector": "dialog", "gone": true } },
+          "expect": { "status": 200, "json": { "gone": true } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/wait", "body": { "selector": "*[id=\"proxyCheck\"]", "state": "checked", "timeout_ms": 300 } },
+          "expect": { "status": 408, "json": { "error": "timeout", "cause": { "error": "not_found" } } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/wait", "body": { "selector": "button[name=\"Scan\"]", "state": "shiny" } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        }
+      ]
+    },
+    {
+      "name": "screenshot: PNG of an element and of an application",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/screenshot", "body": { "selector": "button[name=\"Scan\"]" } },
+          "expect": { "status": 200, "content_type": "image/png", "png": { "width": 80, "height": 24 } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/screenshot", "body": { "app": "sample-app" } },
+          "expect": { "status": 200, "content_type": "image/png", "png": { "width": 800, "height": 600 } }
+        }
+      ]
+    },
+    {
+      "name": "screenshot errors",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/screenshot", "body": { "screen": true } },
+          "expect": { "status": 501, "json": { "error": "unsupported" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/screenshot", "body": {} },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/screenshot", "body": { "selector": "button[name=\"Nope\"]", "timeout_ms": 0 } },
+          "expect": { "status": 404, "json": { "error": "not_found" } }
+        }
+      ]
+    },
+    {
+      "name": "selector: id first, then name, then the :nth path",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/selector", "body": { "selector": "button[name=\"Scan\"]" } },
+          "expect": {
+            "status": 200,
+            "json": {
+              "selector": "application[name=\"sample-app\"] >> *[id=\"scanButton\"]",
+              "unique": true,
+              "alternatives": [
+                "application[name=\"sample-app\"] >> button[name=\"Scan\"]",
+                "application[name=\"sample-app\"] > *:nth(1) > *:nth(3) > *:nth(1) > *:nth(4)"
+              ]
+            }
+          }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/selector", "body": { "selector": "status_bar" } },
+          "expect": {
+            "status": 200,
+            "json": {
+              "selector": "application[name=\"sample-app\"] > *:nth(1) > *:nth(4)",
+              "unique": true,
+              "alternatives": []
+            }
+          }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/selector", "body": { "focused": true } },
+          "expect": { "status": 200, "json": { "selector": "application[name=\"sample-app\"]", "unique": true } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/selector", "body": { "at": { "x": 150, "y": 490 } } },
+          "expect": { "status": 501, "json": { "error": "unsupported" } }
+        }
+      ]
+    },
+    {
+      "name": "launch and close on a fixture server",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/launch", "body": { "command": "/bin/true" } },
+          "expect": { "status": 501, "json": { "error": "unsupported" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/close", "body": { "pid": 4242 } },
+          "expect": { "status": 404, "json": { "error": "not_found" } }
+        }
+      ]
+    }
+  ],
+  "processes": [
+    {
+      "name": "port_in_use: a second server on the same port is exit 10",
+      "args": ["serve", "--port", "{port}", "--fixture", "{fixture}"],
+      "expect": { "exit": 10, "stderr_json": { "error": "port_in_use", "fix": "$any" } }
+    },
+    {
+      "name": "usage: a host other than loopback needs a token",
+      "args": ["serve", "--port", "0", "--host", "0.0.0.0", "--fixture", "{fixture}"],
+      "expect": { "exit": 2, "stderr_json": { "error": "usage" } }
+    }
+  ]
+}
