@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use hangui_core::{Error, Result};
 use windows::Win32::Foundation::HANDLE;
-use windows::Win32::Storage::FileSystem::{FindClose, FindFirstFileW, FindNextFileW, WIN32_FIND_DATAW};
+use windows::Win32::Storage::FileSystem::{
+    FindClose, FindFirstFileW, FindNextFileW, WIN32_FIND_DATAW,
+};
 use windows::Win32::System::IO::CancelIoEx;
 use windows::core::w;
 
@@ -199,9 +201,16 @@ mod tests {
             assert_eq!(line, "{\"cmd\":\"hello\"}\n");
             reader.get_mut().write_all(b"{\"ok\":true}\n").unwrap();
         });
-        assert!(pipes().iter().any(|(toolkit, found, _)| toolkit == "test" && *found == pid));
+        assert!(
+            pipes()
+                .iter()
+                .any(|(toolkit, found, _)| toolkit == "test" && *found == pid)
+        );
         let mut transport = PipeTransport::connect(&path).unwrap();
-        assert_eq!(transport.request("{\"cmd\":\"hello\"}").unwrap(), "{\"ok\":true}");
+        assert_eq!(
+            transport.request("{\"cmd\":\"hello\"}").unwrap(),
+            "{\"ok\":true}"
+        );
         serve.join().unwrap();
     }
 }

@@ -106,7 +106,7 @@ pub fn launch(
 /// Starts `command` with the probe `probe` asks for and waits for it.
 /// `env` is added to the inherited environment; `cwd` is where it runs
 /// (§10.3 `launch`).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn start(
     command: &[String],
     probe: ProbeArg,
@@ -172,10 +172,9 @@ pub fn start(
     })
 }
 
-/// Without probes for this OS yet, `launch` starts the program as it is
-/// (`--probe auto` or `none`): its accessibility tree is the map (batch 16,
-/// so `POST /v1/launch` works on Windows before batch 12).
-#[cfg(not(target_os = "linux"))]
+/// Without probes for this OS yet (macOS), `launch` starts the program as it
+/// is (`--probe auto` or `none`): its accessibility tree is the map.
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub fn start(
     command: &[String],
     probe: ProbeArg,
@@ -185,7 +184,7 @@ pub fn start(
 ) -> Result<Started> {
     if matches!(probe, ProbeArg::Qt5 | ProbeArg::Qt6) {
         return Err(Error::unsupported(format!(
-            "probes are injected on Linux so far; {} arrives with its own batch (Windows: 12)",
+            "probes are injected on Linux and Windows so far; {} arrives with its own batch",
             std::env::consts::OS
         ))
         .with_fix("launch with `--probe none` (or `auto`): the accessibility tree is the map"));
