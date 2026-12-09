@@ -47,6 +47,9 @@ impl QtInfo {
 pub fn detect_qt(exe: &Path) -> Result<Detected> {
     let bytes = std::fs::read(exe)
         .map_err(|err| Error::not_found(format!("cannot read {}: {err}", exe.display())))?;
+    if let Some(pe) = crate::pe::read_pe(&bytes)? {
+        return Ok(detect_pe(exe, &pe));
+    }
     let Some(info) = read_dynamic(&bytes)? else {
         return Ok(Detected::NotElf);
     };
@@ -90,6 +93,39 @@ pub fn detect_qt(exe: &Path) -> Result<Detected> {
         core,
         atspi_bridge,
     }))
+}
+
+/// A Windows executable (batch 12): `Qt5Core.dll` among its imports, found
+/// where the loader looks for it — the executable's directory, then `PATH` —
+/// and its version from the build string inside (as on Linux). A debug Qt
+/// (`Qt5Cored.dll`) counts too. There is no AT-SPI bridge on Windows.
+fn detect_pe(exe: &Path, pe: &crate::pe::PeInfo) -> Detected {
+    let Some((major, lib)) = pe.imports.iter().find_map(|dll| {
+        let lower = dll.to_ascii_lowercase();
+        [(5, "qt5core"), (6, "qt6core")]
+            .into_iter()
+            .find(|(_, stem)| lower == format!("{stem}.dll") || lower == format!("{stem}d.dll"))
+            .map(|(major, _)| (major, dll.clone()))
+    }) else {
+        return Detected::NotQt;
+    };
+    let mut dirs = vec![origin_of(exe)];
+    if let Some(paths) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&paths));
+    }
+    let core = dirs
+        .iter()
+        .map(|dir| dir.join(&lib))
+        .find(|path| path.is_file());
+    let version = core
+        .as_deref()
+        .and_then(|core| build_string_version(&std::fs::read(core).ok()?));
+    Detected::Qt(QtInfo {
+        major,
+        version,
+        core,
+        atspi_bridge: None,
+    })
 }
 
 /// `$ORIGIN`: the directory of the executable, links resolved (ld.so).
@@ -189,6 +225,32 @@ mod tests {
         let core = b"\0\0qVersion\0Qt %1\0Qt 5.9.5 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 7.3.0)\0";
         assert_eq!(build_string_version(core).as_deref(), Some("5.9.5"));
         assert_eq!(build_string_version(b"Qt 5.15 is great"), None);
+    }
+
+    #[test]
+    fn a_windows_executable_names_its_qt() {
+        let dir = std::env::temp_dir().join(format!("hangui-detect-pe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let app = dir.join("app.exe");
+        std::fs::write(
+            &app,
+            crate::pe::tests::tiny_pe(&["Qt5Core.dll", "KERNEL32.dll"]),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("Qt5Core.dll"),
+            b"MZ...Qt 5.15.2 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2019)",
+        )
+        .unwrap();
+        let Detected::Qt(info) = detect_qt(&app).unwrap() else {
+            panic!("not detected as Qt");
+        };
+        assert_eq!(info.minor(), Some((5, 15)));
+        assert_eq!(info.core, Some(dir.join("Qt5Core.dll")));
+        let plain = dir.join("plain.exe");
+        std::fs::write(&plain, crate::pe::tests::tiny_pe(&["KERNEL32.dll"])).unwrap();
+        assert_eq!(detect_qt(&plain).unwrap(), Detected::NotQt);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

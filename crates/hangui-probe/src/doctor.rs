@@ -34,7 +34,59 @@ fn processes() -> Vec<(u32, PathBuf)> {
         .collect()
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Running processes as (pid, executable): a process snapshot, each image
+/// path read with `QueryFullProcessImageNameW` (batch 12).
+#[cfg(target_os = "windows")]
+fn processes() -> Vec<(u32, PathBuf)> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
+    };
+    use windows::core::PWSTR;
+
+    let mut out = Vec::new();
+    // SAFETY: a process snapshot walked and closed; each process handle is
+    // query-only and closed; `buffer` holds `len` units.
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return out;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: u32::try_from(std::mem::size_of::<PROCESSENTRY32W>()).unwrap_or(0),
+            ..Default::default()
+        };
+        let mut more = Process32FirstW(snapshot, &raw mut entry).is_ok();
+        while more {
+            let pid = entry.th32ProcessID;
+            if let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                let mut buffer = [0u16; 1024];
+                let mut len = 1024u32;
+                if QueryFullProcessImageNameW(
+                    process,
+                    PROCESS_NAME_WIN32,
+                    PWSTR(buffer.as_mut_ptr()),
+                    &raw mut len,
+                )
+                .is_ok()
+                {
+                    let path = String::from_utf16_lossy(&buffer[..len as usize]);
+                    out.push((pid, PathBuf::from(path)));
+                }
+                let _ = CloseHandle(process);
+            }
+            more = Process32NextW(snapshot, &raw mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+    }
+    out
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn processes() -> Vec<(u32, PathBuf)> {
     Vec::new()
 }
@@ -51,15 +103,19 @@ fn executable(app: &str) -> Option<(PathBuf, Vec<u32>)> {
             .collect()
     };
     let path = Path::new(app);
-    if app.contains('/') && path.is_file() {
+    if (app.contains('/') || app.contains('\\')) && path.is_file() {
         let exe = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         let pids = pids_of(&exe);
         return Some((exe, pids));
     }
-    if let Some((_, exe)) = running
-        .iter()
-        .find(|(_, exe)| exe.file_name().is_some_and(|name| name == app))
-    {
+    if let Some((_, exe)) = running.iter().find(|(_, exe)| {
+        exe.file_name().is_some_and(|name| name == app)
+                // Windows: `notepad` names `Notepad.exe`.
+                || (cfg!(windows)
+                    && exe
+                        .file_stem()
+                        .is_some_and(|stem| stem.to_string_lossy().eq_ignore_ascii_case(app)))
+    }) {
         let pids = pids_of(exe);
         return Some((exe.clone(), pids));
     }
@@ -80,7 +136,14 @@ fn probed_pids() -> Vec<u32> {
             .map(|(_, pid, _)| pid)
             .collect()
     }
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
+    {
+        crate::pipe::pipes()
+            .into_iter()
+            .map(|(_, pid, _)| pid)
+            .collect()
+    }
+    #[cfg(not(any(unix, target_os = "windows")))]
     {
         Vec::new()
     }
@@ -114,7 +177,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             return vec![check(
                 "toolkit",
                 CheckStatus::Warning,
-                format!("{shown} is not an ELF binary (a launcher script?)"),
+                format!("{shown} is not an executable binary (a launcher script?)"),
                 Some("run `hangui doctor` on the binary the script starts".to_owned()),
             )];
         }
@@ -138,34 +201,41 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             Some(core) => format!("Qt {version} ({})", core.display()),
             None => format!("links Qt {}, but its QtCore was not found", info.major),
         },
-        info.core
-            .is_none()
-            .then(|| "set LD_LIBRARY_PATH the way the application's launcher does".to_owned()),
+        info.core.is_none().then(|| {
+            if cfg!(windows) {
+                "put the application's Qt5Core.dll next to it or on PATH".to_owned()
+            } else {
+                "set LD_LIBRARY_PATH the way the application's launcher does".to_owned()
+            }
+        }),
     )];
-    out.push(match info.atspi_bridge {
-        Some(false) => check(
-            "atspi_bridge",
-            CheckStatus::Warning,
-            format!("AT-SPI: no bridge (Qt {version} built without atspi): no a11y tree, ever"),
-            Some(format!("use the probe: `hangui launch -- {shown}`")),
-        ),
-        Some(true) => check(
-            "atspi_bridge",
-            CheckStatus::Ok,
-            format!("AT-SPI: Qt {version} has the bridge"),
-            Some(
-                "if the tree is empty, start the application with \
-                 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1"
-                    .to_owned(),
+    // Qt on Windows always carries its UIA bridge: nothing to look into.
+    if !cfg!(windows) {
+        out.push(match info.atspi_bridge {
+            Some(false) => check(
+                "atspi_bridge",
+                CheckStatus::Warning,
+                format!("AT-SPI: no bridge (Qt {version} built without atspi): no a11y tree, ever"),
+                Some(format!("use the probe: `hangui launch -- {shown}`")),
             ),
-        ),
-        None => check(
-            "atspi_bridge",
-            CheckStatus::Warning,
-            format!("AT-SPI: the xcb platform code of Qt {version} was not found to look into"),
-            None,
-        ),
-    });
+            Some(true) => check(
+                "atspi_bridge",
+                CheckStatus::Ok,
+                format!("AT-SPI: Qt {version} has the bridge"),
+                Some(
+                    "if the tree is empty, start the application with \
+                 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1"
+                        .to_owned(),
+                ),
+            ),
+            None => check(
+                "atspi_bridge",
+                CheckStatus::Warning,
+                format!("AT-SPI: the xcb platform code of Qt {version} was not found to look into"),
+                None,
+            ),
+        });
+    }
 
     let probed: Vec<u32> = probed_pids();
     let connected: Vec<u32> = pids

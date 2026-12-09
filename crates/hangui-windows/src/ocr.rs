@@ -104,36 +104,80 @@ fn read_one(engine: &OcrEngine, image: &Image) -> Result<Vec<OcrLine>> {
         .map_err(|err| fail("recognizing", err))?;
     let mut out = Vec::new();
     for line in result.Lines().map_err(|err| fail("the lines", err))? {
-        let text = line
-            .Text()
-            .map_err(|err| fail("a line", err))?
-            .to_string_lossy();
-        let mut rect: Option<(f32, f32, f32, f32)> = None;
+        let mut words = Vec::new();
         for word in line.Words().map_err(|err| fail("the words", err))? {
             let r = word.BoundingRect().map_err(|err| fail("a word", err))?;
-            let (x0, y0, x1, y1) = (r.X, r.Y, r.X + r.Width, r.Y + r.Height);
-            rect = Some(match rect {
-                None => (x0, y0, x1, y1),
-                Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
+            let text = word
+                .Text()
+                .map_err(|err| fail("a word", err))?
+                .to_string_lossy();
+            words.push(Word {
+                text,
+                x0: r.X,
+                y0: r.Y,
+                x1: r.X + r.Width,
+                y1: r.Y + r.Height,
             });
         }
-        let Some((x0, y0, x1, y1)) = rect else {
-            continue;
-        };
+        out.extend(split(&words));
+    }
+    Ok(out)
+}
+
+/// One recognized word, in picture coordinates.
+#[derive(Debug, Clone, PartialEq)]
+struct Word {
+    text: String,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+}
+
+/// Windows joins words on one baseline into a line however far apart they
+/// are: «File  Edit  View» of a menu bar comes back as one line. A gap wider
+/// than the text is tall separates two labels, as the space between words
+/// of one label never is.
+fn split(words: &[Word]) -> Vec<OcrLine> {
+    let mut out = Vec::new();
+    let mut group: Vec<&Word> = Vec::new();
+    let flush = |group: &mut Vec<&Word>, out: &mut Vec<OcrLine>| {
+        if group.is_empty() {
+            return;
+        }
+        let text: Vec<&str> = group.iter().map(|word| word.text.as_str()).collect();
+        let text = text.join(" ");
+        let x0 = group.iter().map(|w| w.x0).fold(f32::MAX, f32::min);
+        let y0 = group.iter().map(|w| w.y0).fold(f32::MAX, f32::min);
+        let x1 = group.iter().map(|w| w.x1).fold(f32::MIN, f32::max);
+        let y1 = group.iter().map(|w| w.y1).fold(f32::MIN, f32::max);
+        group.clear();
         if text.trim().is_empty() {
-            continue;
+            return;
         }
         // Whole pixels around the words.
         #[allow(clippy::cast_possible_truncation)]
-        let rect = Bounds {
-            x: x0.floor() as i32,
-            y: y0.floor() as i32,
-            w: (x1.ceil() - x0.floor()) as i32,
-            h: (y1.ceil() - y0.floor()) as i32,
-        };
-        out.push(OcrLine { text, rect });
+        out.push(OcrLine {
+            text,
+            rect: Bounds {
+                x: x0.floor() as i32,
+                y: y0.floor() as i32,
+                w: (x1.ceil() - x0.floor()) as i32,
+                h: (y1.ceil() - y0.floor()) as i32,
+            },
+        });
+    };
+    for word in words {
+        if let Some(last) = group.last() {
+            let height = (last.y1 - last.y0).max(word.y1 - word.y0);
+            if word.x0 - last.x1 > height {
+                flush(&mut group, &mut out);
+            }
+        }
+        group.push(word);
     }
-    Ok(out)
+    flush(&mut group, &mut out);
+    out
 }
 
 /// Tiles of at most `max`×`max` that cover `width`×`height`, overlapping.
@@ -174,6 +218,29 @@ fn overlaps(a: Bounds, b: Bounds) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn word(text: &str, x0: f32, x1: f32) -> Word {
+        Word {
+            text: text.to_owned(),
+            x0,
+            y0: 10.0,
+            x1,
+            y1: 30.0,
+        }
+    }
+
+    #[test]
+    fn far_apart_words_are_two_labels() {
+        let lines = split(&[
+            word("Edit", 164.0, 220.0),
+            word("View", 288.0, 365.0),
+            word("Plain", 400.0, 450.0),
+            word("text", 458.0, 500.0),
+        ]);
+        let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(texts, ["Edit", "View", "Plain text"]);
+        assert_eq!(lines[2].rect, Bounds { x: 400, y: 10, w: 100, h: 20 });
+    }
 
     #[test]
     fn tiles_cover_the_picture() {

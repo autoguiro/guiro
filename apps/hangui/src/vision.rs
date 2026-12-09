@@ -138,18 +138,22 @@ impl hangui_vision::TextReader for WindowsOcr {
     }
 }
 
-/// Which OCR reads pixels on Windows: the OS's when the profile has an OCR
-/// language (batch 12 task 4: not worse than `ocrs` and nothing to
-/// download), else `ocrs`. `HANGUI_OCR=ocrs|os` picks one (the comparison of
-/// task 4).
+/// Which OCR reads pixels on Windows. Batch 12 task 4 measured both on the
+/// same windows (PROGRESS.md): the OS's is 2-4 times faster and reads words
+/// as well, but skips one-sign labels (calculator keys, `M+`, `%`), so it is
+/// worse and `ocrs` stays the default. `HANGUI_OCR=os` picks the OS's (no
+/// models to download), `HANGUI_OCR=ocrs` the default explicitly.
 #[cfg(target_os = "windows")]
 fn reader() -> Box<dyn hangui_vision::TextReader> {
     match std::env::var("HANGUI_OCR").as_deref() {
-        Ok("ocrs") => Box::new(hangui_vision::Ocr::new()),
         Ok("os") => Box::new(WindowsOcr),
-        _ if hangui_windows::ocr::available() => Box::new(WindowsOcr),
         _ => Box::new(hangui_vision::Ocr::new()),
     }
+}
+
+#[cfg(target_os = "windows")]
+fn os_ocr_chosen() -> bool {
+    std::env::var("HANGUI_OCR").as_deref() == Ok("os")
 }
 
 #[cfg(target_os = "windows")]
@@ -194,7 +198,7 @@ pub fn checks(app: Option<&str>, others: &[Check]) -> Vec<Check> {
 /// Windows the OCR of the OS, which needs none (batch 12).
 fn ocr_check() -> Check {
     #[cfg(target_os = "windows")]
-    if hangui_windows::ocr::available() && std::env::var("HANGUI_OCR").as_deref() != Ok("ocrs") {
+    if os_ocr_chosen() && hangui_windows::ocr::available() {
         return Check {
             name: "ocr_models".to_owned(),
             status: CheckStatus::Ok,
@@ -307,7 +311,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
         .iter()
         .any(|check| check.name == format!("app:{app}") && check.status == CheckStatus::Ok);
     let selector = format!("application[pid=\"{}\"]", first.pid);
-    let ocr = if hangui_windows::ocr::available() {
+    let ocr = if os_ocr_chosen() && hangui_windows::ocr::available() {
         "Windows OCR"
     } else {
         "ocrs"

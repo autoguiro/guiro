@@ -130,7 +130,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
                 &format!("app:{wanted}"),
                 CheckStatus::Ok,
                 format!(
-                    "a11y: UIA tree, {} window(s); probe and vision arrive with batches 12 and 07",
+                    "a11y: UIA tree, {} window(s)",
                     node.child_count
                 ),
                 None,

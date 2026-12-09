@@ -248,6 +248,7 @@ fn checks(app: Option<&str>) -> Vec<Check> {
 #[cfg(target_os = "windows")]
 fn checks(app: Option<&str>) -> Vec<Check> {
     let mut checks = hangui_windows::doctor(app);
+    checks.extend(hangui_probe::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
     checks
