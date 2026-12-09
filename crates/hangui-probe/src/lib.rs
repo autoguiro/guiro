@@ -18,6 +18,8 @@ mod launch;
 mod map;
 mod protocol;
 mod provider;
+#[cfg(target_os = "windows")]
+mod pipe;
 #[cfg(unix)]
 mod socket;
 

@@ -53,6 +53,110 @@ pub fn provider() -> hangui_vision::VisionProvider {
     hangui_vision::VisionProvider::new(Box::new(LinuxScreen), Box::new(hangui_vision::Ocr::new()))
 }
 
+/// Top-level windows (`EnumWindows`), `PrintWindow` and `SendInput`
+/// (batch 12).
+#[cfg(target_os = "windows")]
+struct WindowsScreen;
+
+#[cfg(target_os = "windows")]
+impl hangui_vision::Screen for WindowsScreen {
+    fn windows(&self) -> Result<Vec<hangui_vision::ScreenWindow>> {
+        Ok(hangui_windows::top_windows()
+            .into_iter()
+            .map(|window| hangui_vision::ScreenWindow {
+                id: window.id,
+                pid: window.pid,
+                app: window.app,
+                title: window.title,
+                rect: window.rect,
+            })
+            .collect())
+    }
+
+    fn capture(&self, window: u64) -> Result<hangui_core::Image> {
+        hangui_windows::capture_window(window)
+    }
+
+    fn input(
+        &self,
+        action: &hangui_core::Action,
+        at: Option<(i32, i32)>,
+        focus_at: Option<(i32, i32)>,
+    ) -> Result<()> {
+        hangui_windows::send_input(action, at, focus_at)
+    }
+
+    fn input_name(&self) -> String {
+        hangui_windows::input_backend().to_owned()
+    }
+}
+
+/// `Windows.Media.Ocr`: the OCR of the OS, no models to download.
+#[cfg(target_os = "windows")]
+struct WindowsOcr;
+
+/// Windows OCR reports no certainty: a line it returns counts as read.
+#[cfg(target_os = "windows")]
+const OS_OCR_CONFIDENCE: f32 = 0.9;
+
+#[cfg(target_os = "windows")]
+impl hangui_vision::TextReader for WindowsOcr {
+    fn read(&self, image: &hangui_core::Image) -> Result<Vec<hangui_vision::TextLine>> {
+        Ok(hangui_windows::ocr::read(image)?
+            .into_iter()
+            .map(|line| hangui_vision::TextLine {
+                text: line.text,
+                rect: line.rect,
+                confidence: OS_OCR_CONFIDENCE,
+            })
+            .collect())
+    }
+
+    fn read_regions(
+        &self,
+        image: &hangui_core::Image,
+        regions: &[hangui_core::Bounds],
+    ) -> Result<Vec<Option<hangui_vision::TextLine>>> {
+        regions
+            .iter()
+            .map(|&region| {
+                // Small labels (one sign on a key) read better a size up.
+                let Ok(part) = image.crop(region) else {
+                    return Ok(None);
+                };
+                let part = hangui_vision::upscale(&part, 2);
+                let lines = hangui_windows::ocr::read(&part)?;
+                let text: Vec<String> = lines.into_iter().map(|line| line.text).collect();
+                let text = text.join(" ");
+                Ok((!text.trim().is_empty()).then(|| hangui_vision::TextLine {
+                    text,
+                    rect: region,
+                    confidence: hangui_vision::REGION_CONFIDENCE,
+                }))
+            })
+            .collect()
+    }
+}
+
+/// Which OCR reads pixels on Windows: the OS's when the profile has an OCR
+/// language (batch 12 task 4: not worse than `ocrs` and nothing to
+/// download), else `ocrs`. `HANGUI_OCR=ocrs|os` picks one (the comparison of
+/// task 4).
+#[cfg(target_os = "windows")]
+fn reader() -> Box<dyn hangui_vision::TextReader> {
+    match std::env::var("HANGUI_OCR").as_deref() {
+        Ok("ocrs") => Box::new(hangui_vision::Ocr::new()),
+        Ok("os") => Box::new(WindowsOcr),
+        _ if hangui_windows::ocr::available() => Box::new(WindowsOcr),
+        _ => Box::new(hangui_vision::Ocr::new()),
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn provider() -> hangui_vision::VisionProvider {
+    hangui_vision::VisionProvider::new(Box::new(WindowsScreen), reader())
+}
+
 /// §5 `hangui fetch ocr`: the models into the cache now (CI, machines that
 /// will have no network later).
 pub fn fetch(format: Format) -> Result<()> {
@@ -82,8 +186,23 @@ pub fn checks(app: Option<&str>, others: &[Check]) -> Vec<Check> {
     if let Some(app) = app {
         out.push(window_check(app, others));
     }
-    out.push(hangui_vision::doctor());
+    out.push(ocr_check());
     out
+}
+
+/// Whether text can be read off pixels: the cached `ocrs` models, or on
+/// Windows the OCR of the OS, which needs none (batch 12).
+fn ocr_check() -> Check {
+    #[cfg(target_os = "windows")]
+    if hangui_windows::ocr::available() && std::env::var("HANGUI_OCR").as_deref() != Ok("ocrs") {
+        return Check {
+            name: "ocr_models".to_owned(),
+            status: CheckStatus::Ok,
+            detail: Some("vision: Windows OCR (Windows.Media.Ocr), nothing to download".to_owned()),
+            fix: None,
+        };
+    }
+    hangui_vision::doctor()
 }
 
 #[cfg(target_os = "linux")]
@@ -159,13 +278,71 @@ fn window_check(app: &str, others: &[Check]) -> Check {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+/// The vision line of `doctor` on Windows: whether `app` has a window to
+/// read, and whether its pixels are the only map (no UIA tree).
+#[cfg(target_os = "windows")]
+fn window_check(app: &str, others: &[Check]) -> Check {
+    let wanted = app.to_lowercase();
+    let windows: Vec<hangui_windows::TopWindow> = hangui_windows::top_windows()
+        .into_iter()
+        .filter(|window| {
+            window.app.to_lowercase().contains(&wanted)
+                || window.title.to_lowercase().contains(&wanted)
+                || window.pid.to_string() == wanted
+        })
+        .collect();
+    let Some(first) = windows.first() else {
+        return Check {
+            name: "vision".to_owned(),
+            status: CheckStatus::Missing,
+            detail: Some(format!(
+                "vision: {app} has no visible window to read pixels from"
+            )),
+            fix: Some("restore a minimised window; a window on another virtual desktop is \
+                       cloaked and shows nothing"
+                .to_owned()),
+        };
+    };
+    let tree = others
+        .iter()
+        .any(|check| check.name == format!("app:{app}") && check.status == CheckStatus::Ok);
+    let selector = format!("application[pid=\"{}\"]", first.pid);
+    let ocr = if hangui_windows::ocr::available() {
+        "Windows OCR"
+    } else {
+        "ocrs"
+    };
+    Check {
+        name: "vision".to_owned(),
+        status: CheckStatus::Ok,
+        detail: Some(if tree {
+            format!(
+                "vision: also readable from pixels with {ocr} \
+                 (`hangui tree --source vision '{selector}'`)"
+            )
+        } else {
+            format!(
+                "vision: {} window(s) of pid {} with no tree: pixels are the map ({ocr})",
+                windows.len(),
+                first.pid
+            )
+        }),
+        fix: (!tree).then(|| {
+            format!(
+                "hangui tree --source vision '{selector}'; act with `hangui do invoke` on its \
+                 nodes (clicks at their centre)"
+            )
+        }),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn window_check(app: &str, _others: &[Check]) -> Check {
     Check {
         name: "vision".to_owned(),
         status: CheckStatus::Missing,
         detail: Some(format!(
-            "vision: windows of {app} are not captured on {} yet (Windows: batch 12)",
+            "vision: windows of {app} are not captured on {} yet (macOS: batch 14)",
             std::env::consts::OS
         )),
         fix: None,

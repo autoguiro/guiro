@@ -213,10 +213,15 @@ fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
     probe::linux_provider(probe::prefer(command), command.needs_tree())
 }
 
-/// `tree --all` walks the UIA RawView, everything else the ControlView (batch 11).
+/// UIA merged with the probes and the pixels of every window (batch 12);
+/// `tree --all` walks the UIA RawView, everything else the ControlView
+/// (batch 11).
 #[cfg(target_os = "windows")]
-fn platform_provider(command: &Command) -> Result<hangui_windows::UiaProvider> {
-    hangui_windows::UiaProvider::connect(matches!(command, Command::Tree { all: true, .. }))
+fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
+    probe::windows_provider(
+        probe::prefer(command),
+        matches!(command, Command::Tree { all: true, .. }),
+    )
 }
 
 fn no_provider() -> Error {

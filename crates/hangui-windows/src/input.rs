@@ -1,0 +1,312 @@
+//! OS input on Windows (batch 12 task 2): `SendInput` with the mouse in
+//! absolute coordinates of the virtual screen, keys by scan code
+//! (`keys.rs`), text as characters (`KEYEVENTF_UNICODE`).
+//!
+//! The coordinates are physical pixels, the same as UIA's `BoundingRectangle`
+//! (§1): the provider declares Per-Monitor-V2 before anything else
+//! (platform-notes.md, Windows).
+
+use std::time::Duration;
+
+use hangui_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
+use windows::Win32::Foundation::{GetLastError, HWND, POINT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE,
+    MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
+    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, SendInput, VIRTUAL_KEY,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GA_ROOT, GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SetCursorPos,
+    SetForegroundWindow, WindowFromPoint,
+};
+
+use crate::keys::{self, Stroke, Typed};
+use crate::process;
+
+/// What `--dry-run` names as the input path.
+pub(crate) const BACKEND: &str = "SendInput";
+
+/// `click --at`, `type`, `key` (§8 `input`); keys and text go to the window
+/// under `focus_at` first, when given (`type --into`, vision's `type`).
+pub(crate) fn send(
+    action: &Action,
+    at: Option<(i32, i32)>,
+    focus_at: Option<(i32, i32)>,
+) -> Result<()> {
+    action.validate()?;
+    // Parse before anything moves: a typo must not click first.
+    let chord = match action.kind {
+        ActionKind::Key => Some(Chord::parse(action.chord.as_deref().unwrap_or_default())?),
+        ActionKind::Click if at.is_none() => {
+            return Err(Error::usage("`click` needs a position or an element"));
+        }
+        ActionKind::Click | ActionKind::Type => None,
+        other => {
+            return Err(Error::usage(format!(
+                "`{other}` is a semantic action, not OS input"
+            )));
+        }
+    };
+    if let Some((x, y)) = focus_at {
+        activate_at(x, y);
+    }
+    match (action.kind, at, chord) {
+        (ActionKind::Click, Some((x, y)), _) => click(x, y, action.button, action.count),
+        (ActionKind::Key, _, Some(chord)) => press(&chord),
+        _ => type_text(action.text.as_deref().unwrap_or_default()),
+    }
+}
+
+/// Moves the pointer to `(x, y)` and clicks `count` times.
+pub(crate) fn click(x: i32, y: i32, button: MouseButton, count: u32) -> Result<()> {
+    check_target(Some((x, y)))?;
+    let (dx, dy) = normalized(x, y);
+    let absolute = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+    send_all(&[mouse(absolute, dx, dy)])?;
+    // The normalized grid is coarser than a pixel on a wide virtual screen:
+    // put the pointer exactly where it was asked.
+    if process::cursor().ok() != Some((x, y)) {
+        // SAFETY: plain call with screen coordinates.
+        let _ = unsafe { SetCursorPos(x, y) };
+    }
+    let (down, up) = match button {
+        MouseButton::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+        MouseButton::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+        MouseButton::Middle => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+    };
+    // One batch: a double click must reach the queue inside the system's
+    // double-click time, with nothing in between.
+    let mut events = Vec::new();
+    for _ in 0..count.max(1) {
+        events.push(mouse(down, 0, 0));
+        events.push(mouse(up, 0, 0));
+    }
+    send_all(&events)
+}
+
+/// Presses a chord: modifiers in order, the key, releases in reverse.
+pub(crate) fn press(chord: &Chord) -> Result<()> {
+    check_target(None)?;
+    let strokes: Vec<Stroke> = chord
+        .modifiers
+        .iter()
+        .chain(std::iter::once(&chord.key))
+        .map(|&code| {
+            keys::stroke(code).ok_or_else(|| {
+                Error::unsupported(format!("key code {code} has no Windows equivalent"))
+            })
+        })
+        .collect::<Result<_>>()?;
+    let mut events: Vec<INPUT> = strokes.iter().map(|&s| key(s, false)).collect();
+    events.extend(strokes.iter().rev().map(|&s| key(s, true)));
+    send_all(&events)
+}
+
+/// Types `text` as characters, line breaks and tabs as their keys.
+pub(crate) fn type_text(text: &str) -> Result<()> {
+    check_target(None)?;
+    let mut events = Vec::new();
+    for item in keys::typed(text) {
+        match item {
+            Typed::Skip => {}
+            Typed::Key(stroke) => {
+                events.push(key(stroke, false));
+                events.push(key(stroke, true));
+            }
+            Typed::Unit(unit) => {
+                events.push(unicode(unit, false));
+                events.push(unicode(unit, true));
+            }
+        }
+    }
+    // Large texts go in slices: one huge batch can overflow a slow
+    // application's input queue.
+    for slice in events.chunks(200) {
+        send_all(slice)?;
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(())
+}
+
+/// Brings the window under `(x, y)` to the foreground, so the keys go there
+/// (Linux: `activate_at`). Windows lets only the foreground process move the
+/// foreground; a press of Alt first is what it accepts as user intent.
+pub(crate) fn activate_at(x: i32, y: i32) {
+    // SAFETY: window lookups by point and handle; no pointers kept.
+    unsafe {
+        let window = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
+        if window.is_invalid() || GetForegroundWindow() == window {
+            return;
+        }
+        if !SetForegroundWindow(window).as_bool() {
+            let alt = Stroke::Scan {
+                code: 0x38,
+                extended: false,
+            };
+            let _ = send_all(&[key(alt, false), key(alt, true)]);
+            let _ = SetForegroundWindow(window);
+        }
+    }
+    // Let the activation reach the window before the keys do.
+    std::thread::sleep(Duration::from_millis(50));
+}
+
+/// UIPI drops input aimed at a more privileged window without a word
+/// (platform-notes.md, Windows): refuse it here instead of reporting "ok".
+fn check_target(at: Option<(i32, i32)>) -> Result<()> {
+    // SAFETY: window lookups; no pointers kept.
+    let window: HWND = unsafe {
+        match at {
+            Some((x, y)) => GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT),
+            None => GetForegroundWindow(),
+        }
+    };
+    if window.is_invalid() {
+        return Ok(());
+    }
+    let mut pid = 0u32;
+    // SAFETY: `pid` is written by the call.
+    unsafe { GetWindowThreadProcessId(window, Some(&raw mut pid)) };
+    if pid == 0 {
+        return Ok(());
+    }
+    match process::elevated_above_us(pid, process::integrity(None)) {
+        None => Ok(()),
+        Some(level) => {
+            let name = process::exe_name(pid).unwrap_or_else(|| format!("pid {pid}"));
+            Err(Error::new(
+                ErrorCode::PermissionDenied,
+                format!(
+                    "{name} runs at {level} integrity: Windows drops input sent to it from \
+                     this process"
+                ),
+            )
+            .with_fix(process::ELEVATION_FIX))
+        }
+    }
+}
+
+fn send_all(events: &[INPUT]) -> Result<()> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    let size = i32::try_from(std::mem::size_of::<INPUT>()).unwrap_or(i32::MAX);
+    // SAFETY: `events` are fully initialized INPUT structures.
+    let sent = unsafe { SendInput(events, size) };
+    if usize::try_from(sent).unwrap_or(0) == events.len() {
+        return Ok(());
+    }
+    // SAFETY: reads this thread's last error.
+    let err = unsafe { GetLastError() };
+    Err(Error::new(
+        ErrorCode::PermissionDenied,
+        format!(
+            "SendInput delivered {sent} of {} events ({err:?})",
+            events.len()
+        ),
+    )
+    .with_fix(
+        "Windows blocks synthetic input while the workstation is locked or a secure desktop \
+         (UAC, Ctrl+Alt+Del) is shown: unlock it and retry",
+    ))
+}
+
+/// Screen pixel → the 0..65535 grid of `MOUSEEVENTF_ABSOLUTE` over the whole
+/// virtual screen. Windows maps `n` back to `n * width / 65536`, so the
+/// rounding here is upwards.
+fn normalized(x: i32, y: i32) -> (i32, i32) {
+    // SAFETY: plain metric queries.
+    let (left, top, width, height) = unsafe {
+        (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXVIRTUALSCREEN).max(1),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1),
+        )
+    };
+    (
+        grid(x - left, width),
+        grid(y - top, height),
+    )
+}
+
+fn grid(offset: i32, size: i32) -> i32 {
+    let offset = i64::from(offset.clamp(0, size - 1));
+    let size = i64::from(size);
+    i32::try_from((offset * 65_536 + size - 1) / size).unwrap_or(65_535)
+}
+
+fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32) -> INPUT {
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx,
+                dy,
+                mouseData: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+fn key(stroke: Stroke, up: bool) -> INPUT {
+    let (vk, scan, mut flags) = match stroke {
+        Stroke::Scan { code, extended } => {
+            let mut flags = KEYEVENTF_SCANCODE;
+            if extended {
+                flags |= KEYEVENTF_EXTENDEDKEY;
+            }
+            (0, code, flags)
+        }
+        Stroke::Vk(vk) => (vk, 0, KEYBD_EVENT_FLAGS(0)),
+    };
+    if up {
+        flags |= KEYEVENTF_KEYUP;
+    }
+    keyboard(vk, scan, flags)
+}
+
+fn unicode(unit: u16, up: bool) -> INPUT {
+    let mut flags = KEYEVENTF_UNICODE;
+    if up {
+        flags |= KEYEVENTF_KEYUP;
+    }
+    keyboard(0, unit, flags)
+}
+
+fn keyboard(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                wScan: scan,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_grid_lands_on_the_pixel_asked_for() {
+        for size in [1920, 2560, 3840, 5760, 7] {
+            for offset in [0, 1, size / 2, size - 1] {
+                let n = i64::from(grid(offset, size));
+                assert!(n <= 65_535, "{offset}/{size}");
+                assert_eq!(n * i64::from(size) / 65_536, i64::from(offset), "{offset}/{size}");
+            }
+        }
+    }
+}

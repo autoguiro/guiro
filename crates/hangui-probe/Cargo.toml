@@ -11,3 +11,7 @@ repository.workspace = true
 hangui-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+# Batch 12: named pipes of §9, and `hangui launch` with the probe injected.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { workspace = true }
