@@ -25,7 +25,7 @@
 | 17 | SDK Python                                    | ⬜     |
 | 18 | SDK Go                                        | ⬜     |
 | 19 | SDK TypeScript/JavaScript                     | ⬜     |
-| 20 | SDK C#                                        | ⬜     |
+| 20 | SDK C#                                        | 🟡     |
 | 21 | Руководство для ИИ, публикация SDK            | ⬜     |
 
 ## Стенды
