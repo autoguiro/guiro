@@ -427,12 +427,6 @@ fn a_fixture_has_no_screen_to_send_input_to_or_capture() {
         &["key", "ctrl+s"],
         &["type", "hello"],
         &["screenshot", "--screen", "-o", "never-written.png"],
-        &[
-            "screenshot",
-            r#"button[name="Scan"]"#,
-            "-o",
-            "never-written.png",
-        ],
     ] {
         let output = with_sample(args);
         assert_eq!(
@@ -443,6 +437,25 @@ fn a_fixture_has_no_screen_to_send_input_to_or_capture() {
         );
     }
     assert!(!Path::new("never-written.png").exists());
+}
+
+#[test]
+fn a_fixture_element_screenshot_is_a_grey_png_of_its_bounds() {
+    // §8: the fixture has no pixels, but an element or a window has bounds,
+    // so `screenshot` writes a grey image of that size (the HTTP conformance
+    // suite checks the PNG path on any OS).
+    let file = std::env::temp_dir().join(format!("hangui-cli-shot-{}.png", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let output = with_sample(&[
+        "screenshot",
+        r#"button[name="Scan"]"#,
+        "-o",
+        file.to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let bytes = std::fs::read(&file).expect("png written");
+    let _ = std::fs::remove_file(&file);
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
 }
 
 #[test]

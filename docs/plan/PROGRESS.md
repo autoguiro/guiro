@@ -21,7 +21,7 @@
 | 13 | macOS: чтение                                 | ⬜     |
 | 14 | macOS: действия, ввод, захват                 | ⬜     |
 | 15 | Релиз                                         | ⬜     |
-| 16 | Локальный HTTP API (`hangui serve`)           | 🟡     |
+| 16 | Локальный HTTP API (`hangui serve`)           | 🟡 код готов, ждёт VM |
 | 17 | SDK Python                                    | ⬜     |
 | 18 | SDK Go                                        | ⬜     |
 | 19 | SDK TypeScript/JavaScript                     | ⬜     |
@@ -77,6 +77,9 @@
   над кнопкой kesl-gui выбирает её; `y` (OSC 52) → `hangui find '<скопированное>'` находит ровно её;
   скриншот терминала в PROGRESS. Если на GNOME/Wayland `pointer` ответит `unsupported`, `c` выключается
   с этим сообщением — тогда приёмка в X11-сеансе; записать, что дал стенд. Плюс `scripts/e2e-tui.py`.
+- **16:** `scripts/e2e-http.sh` с умолчаниями (curl: `launch` kesl-gui с зондом `qt5/5.9` → `find`/`act` «View» →
+  `wait` «Protection Center» → `tree` → `close` → `shutdown`) на VM; плюс `conformance/run.py` против Linux-бинаря
+  из `scripts/conformance-release.sh` там же.
 
 ## Открытые вопросы владельцу
 
@@ -294,3 +297,15 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - Исправлено (правка 02): `hangui-linux` `parent` окна давал `None` (корень приложения и рабочий стол — оба `…/root`);
   теперь `None` только у приложения (§8). contracts.md не менялся. Приёмка kesl-gui — «Долг приёмки на VM».
 - D18: 09 даёт Linux +156 176, Windows +273 408 Б; со 08 — **5 890 080** / **3 518 464 Б**. Тесты: Windows 150, WSL 183.
+
+**16 (2026-12-09)** — `hangui serve` (§10): крейт `hangui-http` (axum 0.8, tokio current-thread, `spawn_blocking` под одним Mutex),
+общий слой операций `hangui_core::ops` (Host, автоожидание §10.4, `selector_report`) — его же берёт MCP. Стенд: Windows + WSL/WSLg.
+- `conformance/` (34 проверки, `run.py` на stdlib) + Rust-раннер; `scripts/conformance-release.sh` — release-бинарь и набор в `dist/`,
+  прогон вне дерева: **34/34** на Windows и в WSL (`HANGUI_BIN=dist/hangui-0.1.0-<os>-x86_64`).
+- Стенд (проверено): `scripts/e2e-http.sh` в WSL — Qt-testapp 5.9.5 с зондом, «View» → «Protection Center» — PASS; gtk3-sample
+  по AT-SPI — PASS. Windows: WinForms-образец — launch/find/selector/tree/close PASS, `act` → 501 `unsupported` (действия — 12).
+- Найдено: у WinForms `AutomationId` = номер HWND, `selector_for` выбирает нестабильный `*[id="461426"]` — для 11/12.
+- Изменено поведение: MCP `launch` на Windows без зонда теперь запускает программу (раньше `unsupported`); фикстура даёт серый PNG.
+- contracts: §5 `serve`, §7 Host → `hangui_core::Host`, §8 `selector_candidates` и скриншот фикстуры, §10.1–10.4 по реализации, §11.5.
+- D18: Linux 5 890 080 → **6 433 824 Б** (+9 %), Windows 3 518 464 → **4 279 808 Б** (+22 %: axum/hyper); NEEDED — libc, libm,
+  libgcc_s. Тесты: Windows 168, WSL 201. Приёмка kesl-gui — «Долг приёмки на VM».

@@ -129,7 +129,8 @@ hangui click (<selector> | --at X,Y) [--button B] [--count N]
 hangui type <text> [--into <selector>]
 hangui key <chord>
 hangui wait <selector> [--gone] [--state S] [--timeout MS]
-hangui serve [--port N] [...]               локальный HTTP API (§10)
+hangui serve [--port N] [--host A] [--token T] [--keep-apps] [--exit-with PID]
+                                            локальный HTTP API (§10)
 hangui a11y (status | enable)               только Linux
 hangui mcp                                  MCP-сервер по stdio
 hangui tui                                  интерактивный инспектор
@@ -191,7 +192,7 @@ JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..
 | `press_key` | `chord` | результат §4 |
 | `wait_for` | `selector`, `gone?`, `timeout_ms?` | узел или `timeout` |
 | `doctor` | `app?` | список проверок; для `app` — его ступени |
-| `selector_for` | `ref` | устойчивый селектор для теста (§10.3 `selector`; пачка 16) |
+| `selector_for` | `ref` | устойчивый селектор для теста (тот же порядок, что §10.3 `selector`; HTTP вдобавок отдаёт `alternatives`) |
 
 Ссылки живут до следующего `snapshot` в этой сессии (D7).
 Строка `snapshot` — формат §5 с префиксом `[eN] `; `find`, `inspect`,
@@ -200,7 +201,8 @@ JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..
 (`hangui_mcp`, пачка 08): у недочитанного узла ` … N children`, в конце
 подсказка. Ошибка инструмента — `isError: true` и текст §6 (`error_text`) с
 `fix`. Реализация — `crates/hangui-mcp`; платформа (провайдер, `launch`,
-`doctor`) приходит через трейт `hangui_mcp::Host`.
+`doctor`) приходит через трейт `hangui_core::Host` (пачка 16 вынесла его в ядро,
+`hangui_mcp::Host` — реэкспорт; см. §10).
 
 ## 8. Трейт `Provider` (сигнатуры зафиксированы пачкой 01)
 
@@ -263,7 +265,9 @@ node, &TreeOptions { depth, all, source })` по одному вызову `chil
 уровень. Поиск по селектору (§3) — `hangui_core::find` / `find_one`; они тоже
 читают только нужные уровни. `hangui_core::FixtureProvider` (§5 `--fixture`) —
 эталонная реализация поверх JSON-дерева: на ней тестируются ядро и CLI до
-появления платформенных крейтов.
+появления платформенных крейтов. Её `screenshot` (пачка 16) — серый PNG
+размером `bounds` элемента или первого окна приложения (так SDK проверяют
+путь PNG без графики); `Shot::Screen`, `at_point`, `input` — `unsupported`.
 
 События (`watch`) — пачка 03: `subscribe` регистрирует виды в источнике,
 `next_event` ждёт одно событие не дольше `timeout` и перечитывает узел, поэтому
@@ -280,7 +284,8 @@ node, &TreeOptions { depth, all, source })` по одному вызову `chil
 `hangui_core::selector_for(provider, handle, node) -> Result<String>`: самый
 короткий уникальный из `application[…] >> *[id=…]`, `application[…] >>
 role[name=…]` и пути `application[…] > *:nth(N) > …`; селектор ограничен
-приложением, как в §11.3. Несколько провайдеров (a11y, зонд, CDP, vision)
+приложением, как в §11.3. `selector_candidates` (пачка 16) отдаёт все
+уникальные из них в том же порядке — первый совпадает с `selector_for`. Несколько провайдеров (a11y, зонд, CDP, vision)
 объединяет `hangui_core::MergedProvider::new(providers, prefer: Option<Source>)`
 (пачка 05): ключи оборачиваются как `"<номер провайдера>|<ключ>"`; на один
 pid — одно приложение: первый провайдер (a11y), у чьего узла есть дети
@@ -323,63 +328,104 @@ hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
 ```
 
 - `--port`: по умолчанию **7357** (D15); `0` — свободный порт от ОС.
-  Порт занят → exit 10 `port_in_use` (в `fix` — кто занимает, если ОС
-  сказала, и `--port 0`).
-- `--exit-with PID`: сервер завершается, когда процесс PID умер (SDK
-  передаёт свой pid — упавший прогон тестов не оставляет сервер).
-- Готовность — одна JSON-строка в stdout, остальные логи — в stderr:
-  `{"event":"listening","url":"http://127.0.0.1:7357","port":7357,"pid":…,"state_file":"…"}`
+  Порт занят → exit 10 `port_in_use`; в `fix` — pid чужого `hangui serve`,
+  если есть его файл состояния, иначе «другая программа» / «ОС не даёт
+  порт» (на Windows — диапазон исключённых портов, `netsh int ipv4 show
+  excludedportrange protocol=tcp`), и совет `--port 0`.
+- `--exit-with PID`: сервер завершается, когда процесс PID умер (проверка
+  раз в 500 мс; SDK передаёт свой pid — упавший прогон тестов не оставляет сервер).
+- Готовность — одна JSON-строка в stdout, больше в stdout ничего не пишется:
+  `{"event":"listening","url":"http://127.0.0.1:7357","port":7357,"pid":…,"state_file":"…"}`.
+  В stderr — по строке на запрос (`hangui: POST /v1/act 200 12 ms`); читать
+  его обязательно (в файл или поток), иначе полный pipe остановит сервер.
+- Ошибка запуска — exit-код §6 и **последней строкой stderr** — ошибка §6
+  одной строкой JSON (у `serve` всегда JSON, флага `--format` нет).
 - Файл состояния `serve-<port>.json` (`{url,port,pid,token,version,protocol}`,
-  права только владельца): Linux/macOS — `$XDG_RUNTIME_DIR/hangui/`
-  (иначе `$TMPDIR/hangui-<uid>/`), Windows — `%LOCALAPPDATA%\hangui\run\`.
-  Удаляется при остановке.
-- Остановка: `POST /v1/shutdown`, Ctrl+C/SIGTERM, смерть `--exit-with`.
-  Приложения, запущенные через `launch`, закрываются, если нет `--keep-apps`.
+  права только владельца — каталог 0700, файл 0600): Linux/macOS —
+  `$XDG_RUNTIME_DIR/hangui/` (иначе `$TMPDIR/hangui-<uid>/`), Windows —
+  `%LOCALAPPDATA%\hangui\run\`. Удаляется при остановке.
+- Остановка: `POST /v1/shutdown` (ответ уходит, затем выход с кодом 0),
+  Ctrl+C/SIGTERM, смерть `--exit-with`. Приложения, запущенные через
+  `launch`, закрываются (§10.3 `close`, 5000 мс), если нет `--keep-apps`.
+- Запросы к провайдеру выполняются по одному (мьютекс, `spawn_blocking`);
+  `health` и `shutdown` его не ждут. Паника обработчика — `500 internal`,
+  сервер продолжает работу.
 
 ### 10.2 Безопасность
 
-- По умолчанию слушает только `127.0.0.1`. `--host` не-loopback — только
-  вместе с `--token`.
-- Каждый запрос, кроме `GET /v1/health`, несёт
-  `Authorization: Bearer <token>`; токен — `--token` или случайный (в файле
-  состояния).
-- Отказ `403 forbidden`: нет/неверный токен; заголовок `Origin` есть
-  (запрос из браузера); `Host` не `127.0.0.1:<port>`/`localhost:<port>`
-  (DNS rebinding).
+- По умолчанию слушает только `127.0.0.1`. `--host` не-loopback без
+  `--token` — exit 2 `usage`.
+- Проверки в таком порядке, каждая — `403 forbidden`: заголовок `Origin`
+  есть (запрос из браузера; **включая** `GET /v1/health`); `Host` не
+  `127.0.0.1:<port>`/`localhost:<port>` (или `<--host>:<port>`) — DNS
+  rebinding; нет/неверный `Authorization: Bearer <token>` — у всех запросов,
+  кроме `GET /v1/health`. Токен — `--token` или случайный (48 hex-символов,
+  в файле состояния); в `fix` отказа — путь файла состояния.
 
 ### 10.3 Эндпоинты
 
 | Запрос | Тело | Ответ |
 |---|---|---|
 | `GET /v1/health` | — | `{"name":"hangui","version":"…","protocol":1,"pid":…,"fixture":false}` |
-| `GET /v1/doctor?app=…` | — | `{"checks":[…]}` |
-| `GET /v1/apps` | — | `{"apps":[Node]}` (у каждого — `sources`) |
-| `POST /v1/launch` | `command`, `args?`, `env?`, `cwd?`, `probe?` (`auto`\|`qt5`\|`qt6`\|`none`), `cdp?`, `timeout_ms?`=10000 | `{"pid":…,"app":Node,"sources":[…]}` — после появления окна |
+| `GET /v1/doctor?app=…` | — | `{"checks":[…]}`; на `--fixture` — проверка `fixture` |
+| `GET /v1/apps` | — | `{"apps":[Node]}`, у каждого — `sources` (пока `[source]`; несколько — когда слияние их покажет) |
+| `POST /v1/launch` | `command`, `args?`, `env?` (объект, добавляется к окружению), `cwd?`, `probe?` (`auto`\|`qt5`\|`qt6`\|`none`), `cdp?`, `timeout_ms?`=10000 | `{"pid":…,"app":Node,"sources":[…],"log":"…"}` — после появления приложения с этим pid в дереве |
 | `POST /v1/close` | `pid`, `timeout_ms?`=5000 | `{"ok":true,"killed":false}` |
-| `POST /v1/tree` | `selector?`, `depth?`, `all?`, `source?`, `format?` (`json`\|`text`) | Node с `children` \| `{"text":"…"}` |
+| `POST /v1/tree` | `selector?`, `depth?`, `all?`, `source?`, `format?` (`json`\|`text`) | Node с `children` (несколько корней — массив) \| `{"text":"…"}` |
 | `POST /v1/find` | `selector`, `timeout_ms?`=0 | `{"nodes":[Node]}` |
 | `POST /v1/inspect` | `selector` \| `at:{x,y}` \| `focused:true`, `timeout_ms?`=5000 | Node |
 | `POST /v1/act` | `action` (§4), `selector?`, `at?`, `value?`, `text?`, `chord?`, `button?`, `count?`, `no_fallback?`, `timeout_ms?`=5000 | результат §4 |
 | `POST /v1/wait` | `selector`, `gone?`, `state?`, `timeout_ms?`=5000 | Node \| `{"gone":true}` |
-| `POST /v1/screenshot` | `selector?` \| `app?`, `timeout_ms?` | `image/png` |
-| `POST /v1/selector` | `at:{x,y}` \| `focused:true` \| `selector` | `{"selector":"…","unique":true,"alternatives":[…]}` |
+| `POST /v1/screenshot` | `selector?` \| `app?` \| `screen?:true`, `timeout_ms?`=5000 | `image/png` |
+| `POST /v1/selector` | `at:{x,y}` \| `focused:true` \| `selector`, `timeout_ms?`=0 | `{"selector":"…","unique":true,"alternatives":[…]}` |
 | `POST /v1/fixture/reset` | — | `{"ok":true}`; без `--fixture` → `unsupported` |
 | `POST /v1/shutdown` | — | `{"ok":true}`, затем выход |
 
 Ошибка — тело §6, статус: `usage` 400, `forbidden` 403, `permission_denied`
 403, `not_found` 404, `timeout` 408, `ambiguous` 409, `stale` 410,
 `disabled` 422, `internal` 500, `unsupported` 501. Клиент различает ошибки
-по полю `error`, статус — для людей и `curl`.
+по полю `error`, статус — для людей и `curl`. `port_in_use` по HTTP не
+приходит (только exit 10 при запуске).
+
+Уточнения (пачка 16, сверено с реализацией и набором совместимости):
+
+- Неизвестный путь — `404 not_found`; не тот метод — `400 usage`; тело не
+  JSON или поле не того типа — `400 usage`; пустое тело = `{}`. Неизвестные
+  поля тела игнорируются (новый клиент не ломает старый сервер, §11.5).
+- `launch`: на `--fixture` — `unsupported`; `cdp` — `unsupported` до пачки 10.
+  Без зонда (`probe: none`; на Windows/macOS — и `auto`, зондов там ещё нет)
+  сервер ждёт приложение с этим pid в дереве до `timeout_ms`; процесс
+  вышел раньше — `internal` с путём лога (лаунчер, передавший работу другому
+  процессу: искать приложение через `apps`). Запущенный pid запоминается.
+- `close`: только pid, запущенные этим сервером, иначе `404 not_found`.
+  Мягко — Linux/macOS `SIGTERM`, Windows `WM_CLOSE` всем окнам верхнего
+  уровня процесса; не вышел за `timeout_ms` — `SIGKILL`/`TerminateProcess`,
+  `killed: true`.
+- `tree`: один корень — сам узел, несколько — массив; узел, обрезанный
+  `depth`, — `children: []` и настоящий `child_count`.
+- `find`: ничего не нашлось — `404 not_found` (как CLI); `count()` в SDK
+  превращает это в 0.
+- `inspect`, `selector`: ровно одно из `selector`/`at`/`focused`, иначе `usage`.
+- `act`: `at` — только для `click` (экранные координаты §1); `type`/`key`
+  без `selector` — ввод в фокус; ответ без элемента —
+  `{"ok":true,"action":…,"via":"input"}` без `target`. `chord` проверяется
+  до обращения к провайдеру (`usage`).
+- `wait` — это `hangui_core::wait_for` (§8), общий с CLI и MCP: события плюс
+  опрос раз в 250 мс; `ambiguous` и прочие ошибки, кроме
+  `not_found`/`stale`, заканчивают ожидание сразу своим кодом.
 
 ### 10.4 Автоожидание
 
-`act`, `inspect`, `screenshot` с селектором и `find`/`wait` с
-`timeout_ms > 0` перечитывают дерево каждые 100 мс до выполнения условия:
-`act` — ровно одно совпадение с `visible` и `enabled`; `inspect`,
-`screenshot` — ровно одно; `find` — хотя бы одно; `wait` — по `gone`/`state`.
-`timeout_ms: 0` — одна попытка, ошибка сразу. По истечении — `timeout`, в
-котором `cause` — последняя причина (`not_found`, `ambiguous` с
-`candidates`, `disabled`).
+`act`, `inspect`, `screenshot` с селектором и `find` с `timeout_ms > 0`
+перечитывают дерево каждые 100 мс до выполнения условия: `act` — ровно одно
+совпадение с `visible` и `enabled`; `inspect`, `screenshot` — ровно одно;
+`find` — хотя бы одно. Ждут сквозь `not_found`, `stale`, `ambiguous`,
+`disabled`; любая другая ошибка (`usage`, `unsupported`,
+`permission_denied`, …) возвращается сразу. `timeout_ms: 0` — одна попытка,
+ошибка сразу своим кодом. По истечении — `timeout`, в котором `cause` —
+последняя причина (`not_found`, `ambiguous` с `candidates`, `disabled`).
+Реализация — `hangui_core::auto_wait` (общий слой операций, пачка 16);
+`wait` — §10.3 выше.
 
 ## 11. Общий контракт SDK (репозитории `hangui-<язык>`, пачки 17–20)
 
@@ -453,7 +499,9 @@ SDK живут в отдельных репозиториях (README D20) и с
   `hangui serve --port 0 --fixture sample-app.json`. Набор — артефакт
   релиза hangui `hangui-conformance-<версия>.tar.gz`: `cases.json` (запрос →
   ожидаемый ответ/ошибка) и `fixtures/sample-app.json`; в репозитории
-  hangui — каталог `conformance/`. CI SDK скачивает набор и бинарь той
+  hangui — каталог `conformance/`; формат и правила раннера —
+  `conformance/README.md`, эталонный раннер — `conformance/run.py`
+  (только стандартная библиотека Python). CI SDK скачивает набор и бинарь той
   версии hangui, под которую выпускается SDK (файл версии в корне
   репозитория SDK), исходники hangui ему не нужны.
 - Версия SDK = версия hangui: SDK выходит после релиза hangui той же
