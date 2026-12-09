@@ -67,7 +67,12 @@ pub fn wait_for(
             return Err(err);
         }
         let slice = deadline.saturating_duration_since(Instant::now()).min(poll);
-        let _ = provider.next_event(slice);
+        let started = Instant::now();
+        // A provider without events (the fixture, one that cannot subscribe)
+        // answers at once: sleep the rest of the slice instead of spinning.
+        if !matches!(provider.next_event(slice), Ok(Some(_))) {
+            std::thread::sleep(slice.saturating_sub(started.elapsed()));
+        }
     }
 }
 

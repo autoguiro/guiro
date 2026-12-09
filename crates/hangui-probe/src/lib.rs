@@ -26,7 +26,7 @@ pub use detect::{Detected, QtInfo, detect_qt};
 pub use doctor::checks as doctor;
 pub use elf::{DynamicInfo, read_dynamic};
 #[cfg(target_os = "linux")]
-pub use launch::{Launched, ProbeChoice, launch};
+pub use launch::{Launched, ProbeChoice, launch, launch_in};
 pub use map::{native_role_name, role_for};
 pub use protocol::{Hello, Transport};
 pub use provider::ProbeProvider;

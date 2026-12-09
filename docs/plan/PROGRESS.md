@@ -21,7 +21,7 @@
 | 13 | macOS: чтение                                 | ⬜     |
 | 14 | macOS: действия, ввод, захват                 | ⬜     |
 | 15 | Релиз                                         | ⬜     |
-| 16 | Локальный HTTP API (`hangui serve`)           | ⬜     |
+| 16 | Локальный HTTP API (`hangui serve`)           | 🟡 код готов, ждёт VM |
 | 17 | SDK Python                                    | ⬜     |
 | 18 | SDK Go                                        | ⬜     |
 | 19 | SDK TypeScript/JavaScript                     | ⬜     |
@@ -45,6 +45,17 @@
   Цель AT-SPI — `tests/apps/gtk3-sample.py` (GTK3 + libatk-bridge, есть режим
   `--no-a11y`: видимое окно без дерева, как kesl-gui).
 - **2026-12-08:** диска VM по-прежнему нет (в папке VM только `.vmx`/`.nvram`/логи).
+- **2026-12-09: новые стенды** (временные VM владельца, удалит после проверки hangui;
+  ставить в них можно что угодно без root). Доступ по ключу `~/.ssh/id_ed25519`;
+  sudo по-прежнему требует пароль — команды с root запускает владелец.
+  - `ssh beta@debian` (Tailscale, ~450 мс): Debian 13 trixie, 8 ядер, 7 ГБ,
+    с 2026-12-09 Wayland-сессия на seat0 (`wayland-0` + Xwayland), AT-SPI запущен, есть `gnome-calculator`, GTK3 для
+    `tests/apps/gtk3-sample.py`, Rust 1.100.1 (rustup, `~/.cargo/bin`).
+    Заменяет Ubuntu VM для долга приёмки, включая пункты про Wayland.
+    kesl-gui не установлен: `~/kesl-gui_12.5.0-1569_amd64.deb` лежит на машине, но
+    требует пакет `kesl (= 12.5.0-1569)`, которого нет — его даёт владелец.
+  - `ssh beta@betals-mac`: macOS 26.7.2 (x86_64), 4 ядра, 8 ГБ, Command Line Tools
+    (без полного Xcode), Rust 1.100.1 (rustup). Стенд для пачек 13 и 14.
 
 ## Долг приёмки на VM
 
@@ -77,6 +88,9 @@
   над кнопкой kesl-gui выбирает её; `y` (OSC 52) → `hangui find '<скопированное>'` находит ровно её;
   скриншот терминала в PROGRESS. Если на GNOME/Wayland `pointer` ответит `unsupported`, `c` выключается
   с этим сообщением — тогда приёмка в X11-сеансе; записать, что дал стенд. Плюс `scripts/e2e-tui.py`.
+- **16:** `scripts/e2e-http.sh` с умолчаниями (curl: `launch` kesl-gui с зондом `qt5/5.9` → `find`/`act` «View» →
+  `wait` «Protection Center» → `tree` → `close` → `shutdown`) на VM; плюс `conformance/run.py` против Linux-бинаря
+  из `scripts/conformance-release.sh` там же.
 
 - **07:** снимок kesl-gui без зонда (`XGetImage`) и gnome-calculator: `hangui tree --source vision` —
   доля прочитанных подписей и время; `python3 scripts/vision-compare.py 'application[name="kesl-gui"]'
@@ -306,6 +320,20 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   теперь `None` только у приложения (§8). contracts.md не менялся. Приёмка kesl-gui — «Долг приёмки на VM».
 - D18: 09 даёт Linux +156 176, Windows +273 408 Б; со 08 — **5 890 080** / **3 518 464 Б**. Тесты: Windows 150, WSL 183.
 
+**Правка (2026-12-09)** — `--at -3,421` (окно за краем экрана) теперь значение, а не флаг clap; `find` пропускает приложение, которое реестр AT-SPI ещё держит после выхода (`stale` на его детях), а не обрывает поиск. Тесты: Windows 152, WSL 185.
+
+**16 (2026-12-09)** — `hangui serve` (§10): крейт `hangui-http` (axum 0.8, tokio current-thread, `spawn_blocking` под одним Mutex),
+общий слой операций `hangui_core::ops` (Host, автоожидание §10.4, `selector_report`) — его же берёт MCP. Стенд: Windows + WSL/WSLg.
+- `conformance/` (34 проверки, `run.py` на stdlib) + Rust-раннер; `scripts/conformance-release.sh` — release-бинарь и набор в `dist/`,
+  прогон вне дерева: **34/34** на Windows и в WSL (`HANGUI_BIN=dist/hangui-0.1.0-<os>-x86_64`).
+- Стенд (проверено): `scripts/e2e-http.sh` в WSL — Qt-testapp 5.9.5 с зондом, «View» → «Protection Center» — PASS; gtk3-sample
+  по AT-SPI — PASS. Windows: WinForms-образец — launch/find/selector/tree/close PASS, `act` → 501 `unsupported` (действия — 12).
+- Найдено: у WinForms `AutomationId` = номер HWND, `selector_for` выбирает нестабильный `*[id="461426"]` — для 11/12.
+- Изменено поведение: MCP `launch` на Windows без зонда теперь запускает программу (раньше `unsupported`); фикстура даёт серый PNG.
+- contracts: §5 `serve`, §7 Host → `hangui_core::Host`, §8 `selector_candidates` и скриншот фикстуры, §10.1–10.4 по реализации, §11.5.
+- D18: Linux 5 890 080 → **6 433 824 Б** (+9 %), Windows 3 518 464 → **4 279 808 Б** (+22 %: axum/hyper); NEEDED — libc, libm,
+  libgcc_s. Тесты (после слияния с master): Windows 170, WSL 203. Приёмка kesl-gui — «Долг приёмки на VM».
+
 **07 (2026-12-09)** — `crates/hangui-vision` (`ocrs` 0.14 вместо 0.13 — последняя, `rten` 0.28), `hangui fetch ocr`. Стенд: WSL/WSLg.
 - Снимок → OCR (детектор плитками, строки делятся по пробелам) + прямоугольники (заливка, рамка) → `text`/`button`/`edit`,
   вложенность; ключ ищется по рамке без текста и дочитывается. Модели ONNX — `<cache>/hangui/models/` (12 МБ, sha256 вшиты;
@@ -313,7 +341,7 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - WSL, `scripts/vision-compare.py`: gtk3-sample против a11y — подписи 15–16/17, IoU > 0,5 у 10/17 (плоские кнопки — только
   текст), 0,9–1,9 с; Qt 5.9.5 против зонда — 3/4 и 3/4, 0,5 с. Ниже 90% → вопрос владельцу. `do invoke` «7», «5» → «75».
 - MCP (проверено на стенде): Qt-приложение с зондом, `snapshot source: vision` → карта + PNG; `act set_value` «Vision» и
-  `invoke` «Greet» по ссылкам vision → в карте зонда «Hello, Vision». Для этого `Host::open_for(source)` в `hangui-mcp`.
-- contracts §5 (`fetch ocr --format`, ` @x,y wxh` у vision, модели OCR), §7 (`source` у `snapshot`), §8 (ключ vision). §10 (16) не тронут.
-- D18: Linux 5 890 080 → **10 172 048 Б** (+4,3 МБ: `rten`/`ocrs` + `ureq`/`rustls`/ring); Windows → **5 012 992 Б** (+1,5 МБ: только
-  скачивание; провайдер vision на Windows — пачка 12, OCR вырезает LTO). Тесты: Windows 169, WSL 202. kesl-gui — долг VM.
+  `invoke` «Greet» по ссылкам vision → в карте зонда «Hello, Vision». Для этого `open_for(source)` в `hangui_core::Host` (16).
+- contracts §5 (`fetch ocr --format`, ` @x,y wxh` у vision, модели OCR), §7 (`source` у `snapshot`; `open_for` в трейте `Host` пачки 16), §8 (ключ vision).
+- D18 (после слияния с 16): Linux 6 433 824 → **10 667 536 Б** (+4,2 МБ: `rten`/`ocrs` + `ureq`/`rustls`/ring); Windows 4 279 808 →
+  **5 703 168 Б** (+1,4 МБ: только скачивание; vision на Windows — пачка 12, OCR вырезает LTO). Тесты: Windows 189, WSL 222.

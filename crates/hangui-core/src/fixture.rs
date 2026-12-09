@@ -6,8 +6,9 @@ use serde::Deserialize;
 
 use crate::action::{Action, ActionKind, ActionOutcome, Via};
 use crate::error::{Error, Result};
+use crate::image::Image;
 use crate::node::{Node, State};
-use crate::provider::{Check, CheckStatus, Event, EventKind, Handle, Provider};
+use crate::provider::{Check, CheckStatus, Event, EventKind, Handle, Provider, Shot};
 use crate::render::label;
 
 /// One action the fixture actually performed, in order.
@@ -338,6 +339,44 @@ impl Provider for FixtureProvider {
             via,
             target,
         })
+    }
+
+    /// A recorded tree has no pixels, but a test of the PNG path needs an
+    /// image of the right size (batch 16: SDKs test `screenshot` on the
+    /// fixture): a plain grey rectangle of the element's `bounds`, or of the
+    /// application's first window with bounds. The screen is `unsupported`.
+    fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        let fixture = self.lock();
+        let bounds = match shot {
+            Shot::Element(handle) => {
+                let node = &at(&fixture.apps, &indices(handle)?)?.node;
+                node.bounds.or(node.window_bounds).ok_or_else(|| {
+                    Error::unsupported(format!(
+                        "{} has no bounds in the fixture",
+                        label(node.role, node.name.as_deref())
+                    ))
+                })?
+            }
+            Shot::App(name) => fixture
+                .apps
+                .iter()
+                .filter(|app| {
+                    app.node.name.as_deref() == Some(name.as_str())
+                        || app.node.pid.is_some_and(|pid| pid.to_string() == *name)
+                })
+                .flat_map(|app| &app.children)
+                .find_map(|window| window.node.bounds)
+                .ok_or_else(|| {
+                    Error::not_found(format!("no window of {name:?} with bounds in the fixture"))
+                })?,
+            Shot::Screen => {
+                return Err(Error::unsupported("the fixture provider has no screen"));
+            }
+        };
+        let width = u32::try_from(bounds.w.max(1)).unwrap_or(1);
+        let height = u32::try_from(bounds.h.max(1)).unwrap_or(1);
+        let pixels = usize::try_from(u64::from(width) * u64::from(height)).unwrap_or(0);
+        Image::new(width, height, [0xc0, 0xc0, 0xc0, 0xff].repeat(pixels))
     }
 
     fn doctor(&self) -> Vec<Check> {
