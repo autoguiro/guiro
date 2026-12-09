@@ -550,7 +550,8 @@ pub fn find_in(
             // An application the OS will not let us read (UIPI on Windows)
             // is skipped by a search that did not name it: it must not hide
             // the others, and `wait` must keep waiting through it. Naming it
-            // (`application[…] >> …`) reports `permission_denied`.
+            // (`application[…] >> …`) reports `permission_denied`. One that
+            // has exited is skipped inside `walk` (`children_unless_gone`).
             match walked {
                 Err(err) if err.code == ErrorCode::PermissionDenied => {}
                 other => other?,
@@ -581,7 +582,7 @@ fn walk(
     seen: &mut HashSet<Handle>,
     out: &mut Vec<Match>,
 ) -> Result<()> {
-    for (handle, node) in provider.children(parent)? {
+    for (handle, node) in children_unless_gone(provider, parent, path)? {
         if !seen.insert(handle.clone()) {
             continue;
         }
@@ -599,6 +600,28 @@ fn walk(
     Ok(())
 }
 
+/// The children of `parent`, where `path` is the path down to it. An
+/// application that has exited may still be listed by the registry for a few
+/// seconds (WSLg keeps a killed one), and reading it answers `stale`: it has
+/// no children, so a search skips it instead of stopping, and the other
+/// applications, or the new instance of the same one, still answer. `stale`
+/// below an application is not skipped: there it means an element moved
+/// while the search read a live application, and an empty answer would be a
+/// wrong `not_found`.
+fn children_unless_gone(
+    provider: &dyn Provider,
+    parent: &Handle,
+    path: &[PathStep],
+) -> Result<Vec<(Handle, Node)>> {
+    // A path of one step is the application itself: `find_in` starts every
+    // path with the application.
+    let is_application = path.len() == 1;
+    match provider.children(parent) {
+        Err(err) if err.code == ErrorCode::Stale && is_application => Ok(Vec::new()),
+        other => other,
+    }
+}
+
 fn expand(
     provider: &dyn Provider,
     current: Vec<Match>,
@@ -613,7 +636,9 @@ fn expand(
     for matched in current {
         match combinator {
             Combinator::Child => {
-                for (handle, node) in provider.children(&matched.handle)? {
+                for (handle, node) in
+                    children_unless_gone(provider, &matched.handle, &matched.path)?
+                {
                     if step.matches(&node) && nth_ok(step, &mut counters, &matched.handle) {
                         let mut path = matched.path.clone();
                         path.push(PathStep::of(&node));
