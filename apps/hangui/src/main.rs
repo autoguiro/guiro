@@ -1,6 +1,8 @@
 mod cli;
+mod host;
 mod mcp;
 mod probe;
+mod process;
 mod tui;
 
 use std::process::ExitCode;
@@ -60,6 +62,23 @@ fn run(cli: &Cli) -> Result<()> {
         } => return probe::launch(command, *probe, *cdp, *timeout, *format),
         // The session opens its provider at the first tool that needs one.
         Command::Mcp => return mcp::serve(cli.fixture.clone()),
+        Command::Serve {
+            port,
+            host,
+            token,
+            keep_apps,
+            exit_with,
+        } => {
+            let options = hangui_http::Options {
+                port: *port,
+                host: host.clone(),
+                token: token.clone(),
+                fixture: cli.fixture.clone(),
+                keep_apps: *keep_apps,
+                exit_with: *exit_with,
+            };
+            return hangui_http::serve(options, Box::new(host::PlatformHost { fixture: None }));
+        }
         _ => {}
     }
 
@@ -165,9 +184,11 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Tui => tui::run(provider),
         Command::Version { format } => version(*format),
         // Answered before a provider is opened: they work without a tree.
-        Command::Doctor { .. } | Command::A11y { .. } | Command::Launch { .. } | Command::Mcp => {
-            Ok(())
-        }
+        Command::Doctor { .. }
+        | Command::A11y { .. }
+        | Command::Launch { .. }
+        | Command::Mcp
+        | Command::Serve { .. } => Ok(()),
     }
 }
 

@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/hangui-core",
+    "crates/hangui-http",
     "crates/hangui-linux",
     "crates/hangui-mcp",
     "crates/hangui-probe",
@@ -18,6 +19,7 @@ repository = "https://github.com/insigmo/hangui"
 
 [workspace.dependencies]
 hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
+hangui-http = { path = "crates/hangui-http", version = "0.1.0" }
 hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
 hangui-mcp = { path = "crates/hangui-mcp", version = "0.1.0" }
 hangui-probe = { path = "crates/hangui-probe", version = "0.1.0" }
@@ -90,6 +92,13 @@ base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # Batch 09 (D12): `hangui tui`. The `crossterm` backend is re-exported as
 # `ratatui::crossterm`, so the two versions cannot drift apart.
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+# Batch 16 (D14): `hangui serve`, the local HTTP API of contracts.md §10.
+# HTTP/1 only; no tracing, forms or WebSocket.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+# The token of `hangui serve` (§10.2); already in the tree through rmcp.
+getrandom = "0.4"
+# `serve`: owner-only state file, `close` and `--exit-with` (kill, waitpid).
+libc = "0.2"
 
 # D18 / architecture.md «Поставка»: budget is 10 MB per binary.
 # `panic` stays `unwind` until `serve`/`mcp` exist and prove they survive a

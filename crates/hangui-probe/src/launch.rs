@@ -163,10 +163,28 @@ fn log_tail(path: &Path) -> String {
 /// Starts `command` (program and arguments) and, with a probe, waits up to
 /// `timeout` for it to answer.
 pub fn launch(command: &[String], choice: ProbeChoice, timeout: Duration) -> Result<Launched> {
+    launch_in(command, choice, timeout, &[], None)
+}
+
+/// [`launch`] with variables added to the inherited environment and another
+/// working directory (§10.3 `launch` `env`, `cwd`; batch 16). A program path
+/// with a `/` is taken relative to `cwd`.
+pub fn launch_in(
+    command: &[String],
+    choice: ProbeChoice,
+    timeout: Duration,
+    env: &[(String, String)],
+    cwd: Option<&Path>,
+) -> Result<Launched> {
     let (program, args) = command
         .split_first()
         .ok_or_else(|| Error::usage("`launch` needs a command after `--`"))?;
-    let program = resolve(program)?;
+    let program = match cwd {
+        Some(dir) if program.contains('/') && !program.starts_with('/') => {
+            resolve(&dir.join(program).display().to_string())?
+        }
+        _ => resolve(program)?,
+    };
     let (qt, probe, note) = choose(&program, choice)?;
 
     let dir = socket_dir();
@@ -189,6 +207,10 @@ pub fn launch(command: &[String], choice: ProbeChoice, timeout: Duration) -> Res
         .stderr(err)
         // Its own process group: Ctrl+C in hangui's terminal does not reach it.
         .process_group(0);
+    cmd.envs(env.iter().map(|(key, value)| (key, value)));
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
     if let Some(build) = &probe {
         let preload = match std::env::var("LD_PRELOAD") {
             Ok(existing) if !existing.is_empty() => {

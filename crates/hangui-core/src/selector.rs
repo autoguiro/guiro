@@ -673,11 +673,43 @@ pub fn selector_for(provider: &dyn Provider, handle: &Handle, node: &Node) -> Re
     if node.role == Role::Application {
         return Ok(head);
     }
+    for text in short_candidates(&head, node).into_iter().flatten() {
+        if addresses_exactly(provider, &text, handle)? {
+            return Ok(text);
+        }
+    }
+    path_selector(provider, &head, handle, node)
+}
+
+/// Every selector [`selector_for`] would consider that addresses exactly
+/// this node, best first: the `id`, the role and `name`, the `:nth` path
+/// (always unique, so the list is never empty). §10.3 `selector` answers the
+/// first and lists the rest as `alternatives`.
+pub fn selector_candidates(
+    provider: &dyn Provider,
+    handle: &Handle,
+    node: &Node,
+) -> Result<Vec<String>> {
+    let head = app_head(provider, node)?;
+    if node.role == Role::Application {
+        return Ok(vec![head]);
+    }
+    let mut out = Vec::new();
+    for text in short_candidates(&head, node).into_iter().flatten() {
+        if addresses_exactly(provider, &text, handle)? {
+            out.push(text);
+        }
+    }
+    out.push(path_selector(provider, &head, handle, node)?);
+    Ok(out)
+}
+
+/// `head >> *[id="…"]` and `head >> role[name="…"]`, where the value can be
+/// written: §3 has no escapes, so a `"` in it falls through to the next.
+fn short_candidates(head: &str, node: &Node) -> [Option<String>; 2] {
     let by_id = node
         .native_id
         .as_deref()
-        // §3 has no escapes: a `"` in the value cannot be written, so such an
-        // id falls through to the name and then to the path.
         .filter(|id| !id.is_empty() && !id.contains('"'))
         .map(|id| format!("{head} >> *[id=\"{id}\"]"));
     let by_name = node
@@ -685,14 +717,7 @@ pub fn selector_for(provider: &dyn Provider, handle: &Handle, node: &Node) -> Re
         .as_deref()
         .filter(|name| !name.is_empty() && !name.contains('"'))
         .map(|name| format!("{head} >> {}[name=\"{name}\"]", node.role));
-    for candidate in [by_id, by_name] {
-        if let Some(text) = candidate
-            && addresses_exactly(provider, &text, handle)?
-        {
-            return Ok(text);
-        }
-    }
-    path_selector(provider, &head, handle, node)
+    [by_id, by_name]
 }
 
 /// `application[name="…"]`, or `application[pid="…"]` when the name is not
