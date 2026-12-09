@@ -21,7 +21,7 @@
 | 13 | macOS: чтение                                 | ⬜     |
 | 14 | macOS: действия, ввод, захват                 | ⬜     |
 | 15 | Релиз                                         | ⬜     |
-| 16 | Локальный HTTP API (`hangui serve`)           | ⬜     |
+| 16 | Локальный HTTP API (`hangui serve`)           | 🟡     |
 | 17 | SDK Python                                    | ⬜     |
 | 18 | SDK Go                                        | ⬜     |
 | 19 | SDK TypeScript/JavaScript                     | ⬜     |
