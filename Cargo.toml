@@ -5,6 +5,7 @@ members = [
     "crates/hangui-linux",
     "crates/hangui-mcp",
     "crates/hangui-probe",
+    "crates/hangui-vision",
     "crates/hangui-windows",
     "apps/hangui",
 ]
@@ -21,6 +22,7 @@ hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
 hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
 hangui-mcp = { path = "crates/hangui-mcp", version = "0.1.0" }
 hangui-probe = { path = "crates/hangui-probe", version = "0.1.0" }
+hangui-vision = { path = "crates/hangui-vision", version = "0.1.0" }
 hangui-windows = { path = "crates/hangui-windows", version = "0.1.0" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
@@ -91,6 +93,22 @@ base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # `ratatui::crossterm`, so the two versions cannot drift apart.
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 
+# Batch 07: the `vision` rung. `ocrs` is pure Rust (D18); the models are not
+# in the binary but downloaded at first use (`onnx`: the format the model host
+# serves). `rten-imageproc` finds the word boxes: `ocrs` keeps its own private.
+ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-imageproc = "0.28"
+rten-tensor = "0.28"
+# Model download: rustls with `ring` (no OpenSSL, no cmake), roots from the OS
+# store through the platform verifier (D18, architecture.md «Поставка»).
+ureq = { version = "3.6", default-features = false, features = [
+    "rustls-no-provider",
+    "platform-verifier",
+] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+sha2 = { version = "0.11", default-features = false }
+
 # D18 / architecture.md «Поставка»: budget is 10 MB per binary.
 # `panic` stays `unwind` until `serve`/`mcp` exist and prove they survive a
 # handler panic; `opt-level` is "s" pending the size-vs-OCR-speed measurement.
@@ -99,3 +117,20 @@ lto = "fat"
 codegen-units = 1
 strip = true
 opt-level = "s"
+
+# `ocrs` and `rten` are unusably slow without optimisation (their README), and
+# tests and debug builds of hangui run OCR too.
+[profile.dev.package.rten]
+opt-level = 3
+[profile.dev.package.rten-tensor]
+opt-level = 3
+[profile.dev.package.rten-imageproc]
+opt-level = 3
+[profile.dev.package.rten-vecmath]
+opt-level = 3
+[profile.dev.package.rten-simd]
+opt-level = 3
+[profile.dev.package.rten-gemm]
+opt-level = 3
+[profile.dev.package.ocrs]
+opt-level = 3

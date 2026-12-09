@@ -15,6 +15,7 @@ path = "src/main.rs"
 hangui-core = { workspace = true }
 hangui-mcp = { workspace = true }
 hangui-probe = { workspace = true }
+hangui-vision = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

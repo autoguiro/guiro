@@ -39,6 +39,14 @@ pub fn node_line(node: &Node, indent: usize) -> String {
         let actions: Vec<String> = node.actions.iter().map(ToString::to_string).collect();
         line.push_str(&format!(" ({})", actions.join(",")));
     }
+    // A map read from pixels has nothing but places to tell its elements
+    // apart; the place in the window is what a model clicks (§7 `click_at`).
+    if node.source == crate::node::Source::Vision
+        && node.role != Role::Application
+        && let Some(b) = node.window_bounds
+    {
+        line.push_str(&format!(" @{},{} {}x{}", b.x, b.y, b.w, b.h));
+    }
     line
 }
 

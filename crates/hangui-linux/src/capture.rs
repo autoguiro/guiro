@@ -249,7 +249,7 @@ pub(crate) fn pids_named(windows: &[Placed], name: &str) -> Vec<u32> {
 }
 
 /// `/proc/<pid>/comm`: what `ps` shows (15 characters at most).
-fn process_name(pid: u32) -> Option<String> {
+pub(crate) fn process_name(pid: u32) -> Option<String> {
     let text = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
     Some(text.trim().to_owned())
 }

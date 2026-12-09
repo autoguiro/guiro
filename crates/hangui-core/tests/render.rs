@@ -285,3 +285,24 @@ fn an_error_text_lists_candidates_and_the_fix() {
   fix: narrow the selector"#
     );
 }
+
+#[test]
+fn a_vision_line_ends_with_its_place_in_the_window() {
+    let mut node = Node::new(Role::Button, Source::Vision);
+    node.name = Some("View".to_owned());
+    node.actions = vec![ActionKind::Invoke];
+    node.states = [State::Enabled, State::Visible].into();
+    node.window_bounds = Some(Bounds {
+        x: 24,
+        y: 428,
+        w: 56,
+        h: 40,
+    });
+    assert_eq!(
+        node_line(&node, 1),
+        r#"  button "View" (invoke) @24,428 56x40"#
+    );
+    // Other sources keep the line of §5 as it was.
+    node.source = Source::Probe;
+    assert_eq!(node_line(&node, 0), r#"button "View" (invoke)"#);
+}

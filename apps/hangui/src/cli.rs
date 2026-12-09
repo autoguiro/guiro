@@ -177,6 +177,15 @@ pub enum Command {
         timeout: u64,
     },
 
+    /// Download what hangui fetches at first use, ahead of time (§5)
+    Fetch {
+        /// `ocr`: the models of the vision rung (batch 07)
+        #[arg(value_enum)]
+        what: FetchArg,
+        #[arg(long, value_enum, default_value = "text")]
+        format: Format,
+    },
+
     /// MCP server on stdin/stdout for an AI agent (§7, batch 08)
     Mcp,
 
@@ -200,6 +209,7 @@ impl Command {
             | Command::Find { format, .. }
             | Command::Inspect { format, .. }
             | Command::Launch { format, .. }
+            | Command::Fetch { format, .. }
             | Command::Version { format } => *format,
             Command::Do { .. }
             | Command::A11y { .. }
@@ -258,6 +268,12 @@ pub enum A11yCommand {
 pub enum Format {
     Text,
     Json,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum FetchArg {
+    /// The OCR models of `tree --source vision`
+    Ocr,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
