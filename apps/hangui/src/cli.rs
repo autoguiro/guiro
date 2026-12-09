@@ -88,8 +88,9 @@ pub enum Command {
     Inspect {
         /// The node to print; omit it with `--at` or `--focused`
         selector: Option<String>,
-        /// Hit-test a screen position (§5 `--at X,Y`)
-        #[arg(long, value_name = "X,Y")]
+        /// Hit-test a screen position (§5 `--at X,Y`); a window partly
+        /// off-screen has negative coordinates, so `-3,421` is a value
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
         at: Option<String>,
         /// The element that has the keyboard focus
         #[arg(long)]
@@ -128,8 +129,9 @@ pub enum Command {
     Click {
         /// The element to click; omit it with `--at`
         selector: Option<String>,
-        /// Screen position, in the coordinates of `bounds` (§1)
-        #[arg(long, value_name = "X,Y")]
+        /// Screen position, in the coordinates of `bounds` (§1); may be
+        /// negative
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
         at: Option<String>,
         #[arg(long, value_enum, value_name = "B", default_value = "left")]
         button: ButtonArg,
