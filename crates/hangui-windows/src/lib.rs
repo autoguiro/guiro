@@ -1,16 +1,27 @@
 //! Windows provider of hangui: UI Automation (`CUIAutomation8` on a COM MTA
-//! thread) for the tree, hit-test, focus and events (batch 11). Actions,
-//! input and capture arrive with batch 12.
+//! thread) for the tree, hit-test, focus and events (batch 11); actions over
+//! UIA patterns, `SendInput`, window capture and the OCR of the OS for the
+//! vision rung (batch 12).
 //!
-//! The ControlType → §2 table (`map`) is plain data and builds on every OS,
-//! so its tests run on Linux too.
+//! The ControlType → §2 table (`map`) and the key table (`keys`) are plain
+//! data and build on every OS, so their tests run on Linux too.
 
-// Only the tests use it off Windows.
+// Only the tests use them off Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod keys;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod map;
 
 #[cfg(target_os = "windows")]
+mod act;
+#[cfg(target_os = "windows")]
+mod capture;
+#[cfg(target_os = "windows")]
 mod com;
+#[cfg(target_os = "windows")]
+mod input;
+#[cfg(target_os = "windows")]
+pub mod ocr;
 #[cfg(target_os = "windows")]
 mod doctor;
 #[cfg(target_os = "windows")]
@@ -28,3 +39,28 @@ mod uia;
 pub use doctor::checks as doctor;
 #[cfg(target_os = "windows")]
 pub use provider::UiaProvider;
+
+#[cfg(target_os = "windows")]
+pub use capture::{TopWindow, capture_screen, capture_window, top_windows};
+
+/// OS input for the vision rung (§8 `input`; `hangui_vision::Screen`): a click
+/// at `at`, keys and text into the window under `focus_at`.
+///
+/// # Errors
+/// `permission_denied` when Windows drops the input (UIPI, a locked
+/// workstation), `usage` for a bad chord.
+#[cfg(target_os = "windows")]
+pub fn send_input(
+    action: &hangui_core::Action,
+    at: Option<(i32, i32)>,
+    focus_at: Option<(i32, i32)>,
+) -> hangui_core::Result<()> {
+    input::send(action, at, focus_at)
+}
+
+/// The input path, for `--dry-run`.
+#[cfg(target_os = "windows")]
+#[must_use]
+pub fn input_backend() -> &'static str {
+    input::BACKEND
+}

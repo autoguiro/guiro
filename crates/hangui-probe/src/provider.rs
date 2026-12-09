@@ -132,6 +132,13 @@ impl ProbeProvider {
         Self::with_connector(Box::new(crate::socket::SocketConnector))
     }
 
+    /// Probes on this machine: the named pipes of §9 (batch 12).
+    #[cfg(target_os = "windows")]
+    #[must_use]
+    pub fn connect() -> Self {
+        Self::with_connector(Box::new(crate::pipe::PipeConnector))
+    }
+
     /// Whether any application answers through a probe now.
     pub fn has_apps(&self) -> bool {
         self.discover();

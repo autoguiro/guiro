@@ -16,7 +16,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId,
     UIA_ExpandCollapseExpandCollapseStatePropertyId, UIA_FullDescriptionPropertyId,
     UIA_HasKeyboardFocusPropertyId, UIA_HeadingLevelPropertyId, UIA_HelpTextPropertyId,
-    UIA_IsDialogPropertyId, UIA_IsEnabledPropertyId,
+    UIA_IsDialogPropertyId, UIA_IsEnabledPropertyId, UIA_LegacyIAccessibleDefaultActionPropertyId,
     UIA_IsExpandCollapsePatternAvailablePropertyId, UIA_IsGridItemPatternAvailablePropertyId,
     UIA_IsInvokePatternAvailablePropertyId, UIA_IsKeyboardFocusablePropertyId,
     UIA_IsOffscreenPropertyId, UIA_IsRangeValuePatternAvailablePropertyId,
@@ -73,6 +73,7 @@ const PROPERTIES: &[UIA_PROPERTY_ID] = &[
     UIA_LegacyIAccessibleValuePropertyId,
     UIA_LegacyIAccessibleRolePropertyId,
     UIA_LegacyIAccessibleStatePropertyId,
+    UIA_LegacyIAccessibleDefaultActionPropertyId,
 ];
 
 /// What a provider handle carries for an element (§8 `Handle::data`).
@@ -313,6 +314,19 @@ impl Uia {
         self.entry(fresh)
     }
 
+    /// Re-reads one element with its raw properties (which patterns it has),
+    /// for an action (batch 12).
+    pub fn fresh(&self, element: &IUIAutomationElement) -> Result<(Props, Node)> {
+        // SAFETY: UIA call on the COM thread with a live object.
+        let fresh = unsafe { element.BuildUpdatedCache(&self.one) }
+            .map_err(|err| com_error("reading an element", &err))?;
+        let props = self.props(&fresh)?;
+        let count = self.child_count(&fresh)?;
+        let app = props.pid.and_then(|pid| self.app_name(pid));
+        let node = map::node(&props, app, count);
+        Ok((props, node))
+    }
+
     /// An element whose properties are cached → handle and node; the child
     /// count costs one more call.
     pub fn entry(&self, element: IUIAutomationElement) -> Result<(Handle, Node)> {
@@ -361,6 +375,33 @@ impl Uia {
                 Err(err) => Err(com_error("reading the parent", &err)),
             }
         }
+    }
+
+    /// The top-level window an element is drawn in (`screenshot <selector>`):
+    /// the nearest ancestor with a window handle, then its root.
+    pub fn root_window(&self, element: &IUIAutomationElement) -> Result<Option<HWND>> {
+        let mut current = element.clone();
+        for _ in 0..64 {
+            // SAFETY: UIA calls on the COM thread with live objects.
+            let hwnd = unsafe { current.CurrentNativeWindowHandle() }.unwrap_or_default();
+            if !hwnd.is_invalid() {
+                // SAFETY: a lookup by handle.
+                let root = unsafe {
+                    windows::Win32::UI::WindowsAndMessaging::GetAncestor(
+                        hwnd,
+                        windows::Win32::UI::WindowsAndMessaging::GA_ROOT,
+                    )
+                };
+                return Ok(Some(if root.is_invalid() { hwnd } else { root }));
+            }
+            // SAFETY: as above.
+            match unsafe { self.walker.GetParentElement(&current) } {
+                Ok(parent) => current = parent,
+                Err(err) if is_null(&err) => return Ok(None),
+                Err(err) => return Err(com_error("reading the parent", &err)),
+            }
+        }
+        Ok(None)
     }
 
     /// The application pid a top-level window belongs to (see [`TopLevel`]).
@@ -436,6 +477,7 @@ impl Uia {
             legacy_value: text(UIA_LegacyIAccessibleValuePropertyId)?,
             legacy_role: unsigned(UIA_LegacyIAccessibleRolePropertyId)?,
             legacy_state: unsigned(UIA_LegacyIAccessibleStatePropertyId)?,
+            legacy_default_action: text(UIA_LegacyIAccessibleDefaultActionPropertyId)?,
         })
     }
 

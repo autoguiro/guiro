@@ -1,18 +1,18 @@
 //! The probe rung in the CLI (batch 05): `hangui launch`, and on Linux the
 //! provider that merges the AT-SPI tree with the probes'.
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use hangui_core::Source;
 use hangui_core::{Error, Result};
 use serde_json::json;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::cli::Command;
 use crate::cli::{Format, ProbeArg};
 
 /// The source `tree --source S` asks for: an application that has several
 /// shows that one (task 5).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn prefer(command: &Command) -> Option<Source> {
     match command {
         Command::Tree { source, .. } => (*source).map(Into::into),
@@ -235,4 +235,23 @@ pub fn start(
             )
         }),
     })
+}
+
+/// The ladder on Windows (batch 12): UIA, the probes (named pipes), and the
+/// pixels of every window last, as on Linux. `raw_view` walks the UIA
+/// RawView (`tree --all`).
+#[cfg(target_os = "windows")]
+pub fn windows_provider(
+    prefer: Option<Source>,
+    raw_view: bool,
+) -> Result<hangui_core::MergedProvider> {
+    let uia = hangui_windows::UiaProvider::connect(raw_view)?;
+    Ok(hangui_core::MergedProvider::new(
+        vec![
+            Box::new(uia),
+            Box::new(hangui_probe::ProbeProvider::connect()),
+            Box::new(crate::vision::provider()),
+        ],
+        prefer,
+    ))
 }
