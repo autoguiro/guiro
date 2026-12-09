@@ -23,8 +23,8 @@
 | 15 | Релиз                                         | ⬜     |
 | 16 | Локальный HTTP API (`hangui serve`)           | 🟡 код готов, ждёт VM |
 | 17 | SDK Python                                    | ⬜     |
-| 18 | SDK Go                                        | ⬜     |
-| 19 | SDK TypeScript/JavaScript                     | 🟡     |
+| 18 | SDK Go                                        | 🟡 код готов, ждёт 15 и VM |
+| 19 | SDK TypeScript/JavaScript                     | 🟡 код готов, ждёт 15 и VM |
 | 20 | SDK C#                                        | ⬜     |
 | 21 | Руководство для ИИ, публикация SDK            | ⬜     |
 
@@ -91,6 +91,14 @@
 - **16:** `scripts/e2e-http.sh` с умолчаниями (curl: `launch` kesl-gui с зондом `qt5/5.9` → `find`/`act` «View» →
   `wait` «Protection Center» → `tree` → `close` → `shutdown`) на VM; плюс `conformance/run.py` против Linux-бинаря
   из `scripts/conformance-release.sh` там же.
+- **18:** в `hangui-go`: `HANGUI_STAND_APP=/opt/kaspersky/kesl/libexec/kesl-gui go test -run TestStandKeslGUI -v
+  ./examples` (`hanguitest.Start` + `Launch` + `Invoke` «View» → «Protection Center», без ИИ) — дважды: без сервера
+  (свой) и при запущенном `hangui serve` (лог: `own: false`); селекторы теста не проверены на kesl-gui. После 15 —
+  на чистой VM без hangui `go test ./examples` дважды: первый качает (строки §11.6 в stderr), второй — из кэша.
+- **19:** в `hangui-js`: `cd examples/vitest && npm i && KESL_GUI=/opt/kaspersky/kesl/libexec/kesl-gui npx vitest run kesl-gui`
+  (`globalSetup` + `useApp` с зондом `qt5`, `invoke` «View» → `wait` «Protection Center», закрытие, без ИИ) — дважды: без сервера
+  и при запущенном `hangui serve`; селекторы теста на kesl-gui не проверены. После 15 — на чистой VM без hangui `npm i` пакета и
+  `node -e "import('hangui').then(h=>h.launch(...))"` дважды: первый качает (строки §11.6 в stderr), второй — из кэша.
 
 - **07:** снимок kesl-gui без зонда (`XGetImage`) и gnome-calculator: `hangui tree --source vision` —
   доля прочитанных подписей и время; `python3 scripts/vision-compare.py 'application[name="kesl-gui"]'
@@ -345,3 +353,28 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - contracts §5 (`fetch ocr --format`, ` @x,y wxh` у vision, модели OCR), §7 (`source` у `snapshot`; `open_for` в трейте `Host` пачки 16), §8 (ключ vision).
 - D18 (после слияния с 16): Linux 6 433 824 → **10 667 536 Б** (+4,2 МБ: `rten`/`ocrs` + `ureq`/`rustls`/ring); Windows 4 279 808 →
   **5 703 168 Б** (+1,4 МБ: только скачивание; vision на Windows — пачка 12, OCR вырезает LTO). Тесты: Windows 189, WSL 222.
+
+**18 (2026-12-10)** — Go SDK в отдельном репозитории `C:\Users\beta_win\git\hangui-go` (ветка master, `a86df72`; GitHub
+`insigmo/hangui-go` ещё не создан — origin и push после владельца). Модуль `github.com/insigmo/hangui-go`, Go 1.22, только stdlib.
+- §11.2–11.4: `IsRunning`/`Connect`/`Start`/`Launch` (свой сервер с `--exit-with`, чужой не трогает), `Client`/`App`/`Locator`,
+  функциональные опции, `*hangui.Error` + `errors.Is`; §11.6 `EnsureBinary` (PATH → кэш → скачивание, блокировка, stderr),
+  `cmd/hangui-fetch`, `go generate` → `checksums_gen.go` (пока пустая: релиза нет); `hanguitest` (Start/Main/Launch/OnFailure).
+- Проверено (локальная сборка п. 12 пачки 16, `HANGUI_BIN`): Windows и Linux/WSL (бинарь b07) — `go test ./...` зелёный,
+  conformance **33/33 + shutdown**, §11.5-скачивание с поддельным релизом (кэш, неверная сумма, `HANGUI_DOWNLOAD=0`, два процесса →
+  одна загрузка); `go vet`, `staticcheck` (linux/darwin/windows) чисты. Ждёт 15: CI (`.github/workflows/ci.yml`), таблица сумм, VM.
+- Отклонение: артефакты упавшего теста — не в `t.TempDir()` (он удаляется после теста), а в `HANGUI_ARTIFACTS_DIR`/`$TMP/hangui-artifacts`.
+- Для hangui (в SDK не обходилось): `serve --fixture <нет файла>` печатает ready и падает `usage` лишь на запросе — проверять при
+  запуске; ошибки clap у `serve` (`--no-such-flag`) — не JSON §6 в stderr (§10.1 обещает JSON); формат `checksums.json` в §11.6 не
+  описан (генератор принимает `{имя: sha256}`); скриншот `App` по `application[pid=…]` — `unsupported` (нет `bounds`), SDK шлёт
+  `app: <имя>` — при двух экземплярах неоднозначно, нужен `pid` в `/v1/screenshot`; тип `cdp` в `/v1/launch` не указан (SDK — `true`).
+
+**19 (2026-12-10)** — TS/JS SDK в отдельном репозитории `C:\Users\beta_win\git\hangui-js` (ветка master, `a56fc2e`; GitHub
+`insigmo/hangui-js` ещё не создан — origin и push после владельца; npm-имя `hangui` на 2026-12-09 свободно). Пакет `hangui`: TS → ESM+CJS+`.d.ts`
+(tsup), Node ≥18, без зависимостей; `start`/`connect`/`isRunning`/`launch`/`ensureBinary`, `Hangui`/`App`/`Locator`, `await using`, ошибки §11.4
+по подтипам; §11.6 на `node:http(s)` + `CONNECT` для `HTTPS_PROXY` (один путь вместо fetch), блокировка, `npx hangui fetch`; `hangui/global-setup`,
+`hangui/global-teardown` (Jest), `hangui/test` (`useHangui`, `useApp`, `withArtifacts`; артефакты сами — только в Vitest через `onTestFailed`).
+- Проверено (локальная сборка п. 12 пачки 16, Windows, Node 24): `npm test` **74/74** — conformance **33/33 + shutdown**, API на фикстуре,
+  §11.5-скачивание (поддельный релиз, кэш, сумма, 404, редирект, `HANGUI_DOWNLOAD=0`, два процесса → одна загрузка, PATH, прокси), ESM и CJS;
+  примеры Vitest/Jest/`node:test` на фикстуре зелёные; живой `launch charmap.exe` → дерево и закрытие (действия на Windows — 12). Node 18 и
+  Linux/macOS — только в CI (`.github/workflows/ci.yml`), ждёт 15 вместе с таблицей сумм и VM.
+- Для hangui — те же находки, что у 18: формат `checksums.json` не описан (генератор принимает `{ключ: sha256}`), скриншот `App` без `pid`.
