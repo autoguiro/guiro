@@ -321,4 +321,4 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - Изменено поведение: MCP `launch` на Windows без зонда теперь запускает программу (раньше `unsupported`); фикстура даёт серый PNG.
 - contracts: §5 `serve`, §7 Host → `hangui_core::Host`, §8 `selector_candidates` и скриншот фикстуры, §10.1–10.4 по реализации, §11.5.
 - D18: Linux 5 890 080 → **6 433 824 Б** (+9 %), Windows 3 518 464 → **4 279 808 Б** (+22 %: axum/hyper); NEEDED — libc, libm,
-  libgcc_s. Тесты: Windows 168, WSL 201. Приёмка kesl-gui — «Долг приёмки на VM».
+  libgcc_s. Тесты (после слияния с master): Windows 170, WSL 203. Приёмка kesl-gui — «Долг приёмки на VM».
