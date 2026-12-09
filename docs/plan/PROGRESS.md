@@ -49,9 +49,9 @@
   ставить в них можно что угодно без root). Доступ по ключу `~/.ssh/id_ed25519`;
   sudo по-прежнему требует пароль — команды с root запускает владелец.
   - `ssh beta@debian` (Tailscale, ~450 мс): Debian 13 trixie, 8 ядер, 7 ГБ,
-    X11-сессия на seat0 (Xorg), AT-SPI запущен, есть `gnome-calculator`, GTK3 для
+    с 2026-12-09 Wayland-сессия на seat0 (`wayland-0` + Xwayland), AT-SPI запущен, есть `gnome-calculator`, GTK3 для
     `tests/apps/gtk3-sample.py`, Rust 1.100.1 (rustup, `~/.cargo/bin`).
-    Заменяет Ubuntu VM для долга приёмки, кроме пунктов про Wayland.
+    Заменяет Ubuntu VM для долга приёмки, включая пункты про Wayland.
     kesl-gui не установлен: `~/kesl-gui_12.5.0-1569_amd64.deb` лежит на машине, но
     требует пакет `kesl (= 12.5.0-1569)`, которого нет — его даёт владелец.
   - `ssh beta@betals-mac`: macOS 26.7.2 (x86_64), 4 ядра, 8 ГБ, Command Line Tools
