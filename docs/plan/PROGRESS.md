@@ -45,6 +45,17 @@
   Цель AT-SPI — `tests/apps/gtk3-sample.py` (GTK3 + libatk-bridge, есть режим
   `--no-a11y`: видимое окно без дерева, как kesl-gui).
 - **2026-12-08:** диска VM по-прежнему нет (в папке VM только `.vmx`/`.nvram`/логи).
+- **2026-12-09: новые стенды** (временные VM владельца, удалит после проверки hangui;
+  ставить в них можно что угодно без root). Доступ по ключу `~/.ssh/id_ed25519`;
+  sudo по-прежнему требует пароль — команды с root запускает владелец.
+  - `ssh beta@debian` (Tailscale, ~450 мс): Debian 13 trixie, 8 ядер, 7 ГБ,
+    X11-сессия на seat0 (Xorg), AT-SPI запущен, есть `gnome-calculator`, GTK3 для
+    `tests/apps/gtk3-sample.py`, Rust 1.100.1 (rustup, `~/.cargo/bin`).
+    Заменяет Ubuntu VM для долга приёмки, кроме пунктов про Wayland.
+    kesl-gui не установлен: `~/kesl-gui_12.5.0-1569_amd64.deb` лежит на машине, но
+    требует пакет `kesl (= 12.5.0-1569)`, которого нет — его даёт владелец.
+  - `ssh beta@betals-mac`: macOS 26.7.2 (x86_64), 4 ядра, 8 ГБ, Command Line Tools
+    (без полного Xcode), Rust 1.100.1 (rustup). Стенд для пачек 13 и 14.
 
 ## Долг приёмки на VM
 
