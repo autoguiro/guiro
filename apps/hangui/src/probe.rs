@@ -20,18 +20,23 @@ pub fn prefer(command: &Command) -> Option<Source> {
     }
 }
 
-/// AT-SPI and the probes as one provider. Without an accessibility bus the
-/// desktop (OS input and capture, batch 06) stands in for AT-SPI when the
-/// command needs no tree or a probe answers for some application.
+/// The whole ladder as one provider: AT-SPI, the probes, and the pixels of
+/// every window (batch 07), last, so that an application shows its pixel
+/// map only when nothing richer has one (or `--source vision` asks for it).
+/// Without an accessibility bus the desktop (OS input and capture, batch 06)
+/// stands in for AT-SPI when the command needs no tree, a probe answers for
+/// some application, or the map asked for is the pixels'.
 #[cfg(target_os = "linux")]
 pub fn linux_provider(
     prefer: Option<Source>,
     needs_tree: bool,
 ) -> Result<hangui_core::MergedProvider> {
     let probe = hangui_probe::ProbeProvider::connect();
-    let desktop = hangui_linux::connect(needs_tree && !probe.has_apps())?;
+    let vision = crate::vision::provider();
+    let pixels_will_do = prefer == Some(Source::Vision) && vision.has_windows();
+    let desktop = hangui_linux::connect(needs_tree && !probe.has_apps() && !pixels_will_do)?;
     Ok(hangui_core::MergedProvider::new(
-        vec![desktop, Box::new(probe)],
+        vec![desktop, Box::new(probe), Box::new(vision)],
         prefer,
     ))
 }

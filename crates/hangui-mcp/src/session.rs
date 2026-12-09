@@ -27,6 +27,13 @@ pub trait Host: Send + 'static {
     /// The provider for this session. Opened at the first tool that needs a
     /// tree, so the server answers `initialize` even where there is none.
     fn open(&self) -> Result<Box<dyn Provider>>;
+    /// The provider for `snapshot` with `source`: an application that has
+    /// several sources shows that one. Its handles must route like those of
+    /// `open` (the same ladder), since `act` and `inspect` use `open`'s.
+    fn open_for(&self, source: Source) -> Result<Box<dyn Provider>> {
+        let _ = source;
+        self.open()
+    }
     /// §5 `launch`: start `command` (program and arguments) with a probe.
     fn launch(&self, command: &[String], probe: &str) -> Result<Launched>;
     /// §5 `doctor [app]`.
@@ -250,6 +257,8 @@ impl Refs {
 pub struct Session {
     host: Box<dyn Host>,
     provider: Option<Arc<dyn Provider>>,
+    /// `open_for` the source of the last `snapshot` that named one.
+    sourced: Option<(Source, Arc<dyn Provider>)>,
     refs: Refs,
     budget: usize,
 }
@@ -259,6 +268,7 @@ impl Session {
         Self {
             host,
             provider: None,
+            sourced: None,
             refs: Refs::default(),
             budget: SNAPSHOT_BUDGET,
         }
@@ -276,6 +286,7 @@ impl Session {
     pub fn close(&mut self) {
         self.refs.clear();
         self.provider = None;
+        self.sourced = None;
     }
 
     fn provider(&mut self) -> Result<Arc<dyn Provider>> {
@@ -284,6 +295,17 @@ impl Session {
         }
         let provider: Arc<dyn Provider> = Arc::from(self.host.open()?);
         self.provider = Some(provider.clone());
+        Ok(provider)
+    }
+
+    fn provider_for(&mut self, source: Source) -> Result<Arc<dyn Provider>> {
+        if let Some((cached, provider)) = &self.sourced
+            && *cached == source
+        {
+            return Ok(provider.clone());
+        }
+        let provider: Arc<dyn Provider> = Arc::from(self.host.open_for(source)?);
+        self.sourced = Some((source, provider.clone()));
         Ok(provider)
     }
 
@@ -345,8 +367,11 @@ impl Session {
     // -- snapshot ------------------------------------------------------------
 
     pub fn snapshot(&mut self, args: &SnapshotArgs) -> Result<Reply> {
-        let provider = self.provider()?;
         let source = args.source.as_deref().map(parse_source).transpose()?;
+        let provider = match source {
+            Some(wanted) => self.provider_for(wanted)?,
+            None => self.provider()?,
+        };
         let mut roots = self.roots(&*provider, args.app.as_deref(), args.selector.as_deref())?;
         if let Some(wanted) = source {
             roots.retain(|(_, node)| node.source == wanted);

@@ -2,6 +2,7 @@ mod cli;
 mod mcp;
 mod probe;
 mod tui;
+mod vision;
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use clap::Parser;
 use serde::Serialize;
 use serde_json::json;
 
-use cli::{A11yCommand, Cli, Command, Format};
+use cli::{A11yCommand, Cli, Command, FetchArg, Format};
 use hangui_core::{
     Action, ActionKind, Check, CheckStatus, Chord, Error, ErrorCode, EventKind, FixtureProvider,
     Handle, MouseButton, Node, PROTOCOL, Provider, Result, Selector, Shot, State, TreeOptions,
@@ -60,6 +61,10 @@ fn run(cli: &Cli) -> Result<()> {
         } => return probe::launch(command, *probe, *cdp, *timeout, *format),
         // The session opens its provider at the first tool that needs one.
         Command::Mcp => return mcp::serve(cli.fixture.clone()),
+        Command::Fetch {
+            what: FetchArg::Ocr,
+            format,
+        } => return vision::fetch(*format),
         _ => {}
     }
 
@@ -165,9 +170,11 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Tui => tui::run(provider),
         Command::Version { format } => version(*format),
         // Answered before a provider is opened: they work without a tree.
-        Command::Doctor { .. } | Command::A11y { .. } | Command::Launch { .. } | Command::Mcp => {
-            Ok(())
-        }
+        Command::Doctor { .. }
+        | Command::A11y { .. }
+        | Command::Launch { .. }
+        | Command::Fetch { .. }
+        | Command::Mcp => Ok(()),
     }
 }
 
@@ -199,12 +206,17 @@ fn doctor(app: Option<&str>, format: Format) -> Result<()> {
 fn checks(app: Option<&str>) -> Vec<Check> {
     let mut checks = hangui_linux::doctor(app);
     checks.extend(hangui_probe::doctor(app));
+    let vision = vision::checks(app, &checks);
+    checks.extend(vision);
     checks
 }
 
 #[cfg(target_os = "windows")]
 fn checks(app: Option<&str>) -> Vec<Check> {
-    hangui_windows::doctor(app)
+    let mut checks = hangui_windows::doctor(app);
+    let vision = vision::checks(app, &checks);
+    checks.extend(vision);
+    checks
 }
 
 /// `doctor` answers everywhere (§5, D10): it says what is missing rather than

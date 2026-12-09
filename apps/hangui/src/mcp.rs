@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use hangui_core::{Check, Error, FixtureProvider, Provider, Result};
+use hangui_core::{Check, Error, FixtureProvider, Provider, Result, Source};
 use hangui_mcp::{Host, Launched, Session, serve_stdio};
 
 use crate::cli::ProbeArg;
@@ -24,7 +24,14 @@ impl Host for CliHost {
         if let Some(path) = &self.fixture {
             return Ok(Box::new(FixtureProvider::from_file(path)?));
         }
-        platform_provider()
+        platform_provider(None)
+    }
+
+    fn open_for(&self, source: Source) -> Result<Box<dyn Provider>> {
+        if let Some(path) = &self.fixture {
+            return Ok(Box::new(FixtureProvider::from_file(path)?));
+        }
+        platform_provider(Some(source))
     }
 
     fn launch(&self, command: &[String], probe: &str) -> Result<Launched> {
@@ -57,16 +64,16 @@ impl Host for CliHost {
 /// probes are rediscovered on every `apps`, and a missing AT-SPI bus is not
 /// fatal (the probes and the desktop's input and capture still answer).
 #[cfg(target_os = "linux")]
-fn platform_provider() -> Result<Box<dyn Provider>> {
-    Ok(Box::new(crate::probe::linux_provider(None, false)?))
+fn platform_provider(prefer: Option<Source>) -> Result<Box<dyn Provider>> {
+    Ok(Box::new(crate::probe::linux_provider(prefer, false)?))
 }
 
 #[cfg(target_os = "windows")]
-fn platform_provider() -> Result<Box<dyn Provider>> {
+fn platform_provider(_prefer: Option<Source>) -> Result<Box<dyn Provider>> {
     Ok(Box::new(hangui_windows::UiaProvider::connect(false)?))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-fn platform_provider() -> Result<Box<dyn Provider>> {
+fn platform_provider(_prefer: Option<Source>) -> Result<Box<dyn Provider>> {
     Err(crate::no_provider())
 }

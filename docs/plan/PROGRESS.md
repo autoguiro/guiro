@@ -12,7 +12,7 @@
 | 04 | Linux: семантические действия                 | ✅     |
 | 05 | Зонд Qt: из PoC в продукт, kesl-gui           | 🟡 код готов, ждёт VM |
 | 06 | Linux: ввод и захват                          | 🟡 код готов, ждёт VM |
-| 07 | Визуальный слой                               | 🟡     |
+| 07 | Визуальный слой                               | 🟡 код готов, ждёт VM |
 | 08 | MCP-сервер                                    | 🟡 код готов, ждёт VM |
 | 09 | TUI-инспектор                                 | 🟡 код готов, ждёт VM |
 | 10 | CDP и матрица Linux                           | ⬜     |
@@ -78,6 +78,12 @@
   скриншот терминала в PROGRESS. Если на GNOME/Wayland `pointer` ответит `unsupported`, `c` выключается
   с этим сообщением — тогда приёмка в X11-сеансе; записать, что дал стенд. Плюс `scripts/e2e-tui.py`.
 
+- **07:** снимок kesl-gui без зонда (`XGetImage`) и gnome-calculator: `hangui tree --source vision` —
+  доля прочитанных подписей и время; `python3 scripts/vision-compare.py 'application[name="kesl-gui"]'
+  --truth probe --expect Scan,Update,Reports,Settings,View --min-iou 0.8` (kesl-gui запущен через
+  `hangui launch`, зонд — правда); `hangui do invoke` по `vision`-узлу «View» → «Protection Center» (на
+  Wayland — через портал); MCP `snapshot` kesl-gui с `source: vision` → карта и PNG.
+
 ## Открытые вопросы владельцу
 
 - **01, стоп-и-спроси (§3):** значение фильтра селектора не экранируется — `"` в значении
@@ -87,6 +93,11 @@
   терминала администратора: `hangui tree 'application[name="Taskmgr"]'` должен дать дерево.
 - **11, рендер §5:** UIA-имена бывают многострочными (`text "Line 1,⏎Column 1"` в строке состояния
   Блокнота) — строка дерева рвётся. Заменять перевод строки при печати (ядро) или в провайдере?
+- **07, стоп-и-спроси (качество OCR):** на заменах в WSL `ocrs` читает 88–94% подписей gtk3-sample и
+  3/4 (75%) кнопок Qt-приложения — ниже порога 90%. Ошибки — одиночные знаки и заглавные
+  («7»→«T», «=»→«E», «Quit»→«Ouit»); увеличение строки при распознавании (x2, x3) их не исправляет.
+  Замер на kesl-gui — долг VM. Если там тоже < 90%: оставить `ocrs` или брать OCR ОС
+  (Tesseract — внешняя зависимость, против D18; Windows.Media.Ocr — только Windows)?
 
 ## Журнал
 
@@ -294,3 +305,15 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - Исправлено (правка 02): `hangui-linux` `parent` окна давал `None` (корень приложения и рабочий стол — оба `…/root`);
   теперь `None` только у приложения (§8). contracts.md не менялся. Приёмка kesl-gui — «Долг приёмки на VM».
 - D18: 09 даёт Linux +156 176, Windows +273 408 Б; со 08 — **5 890 080** / **3 518 464 Б**. Тесты: Windows 150, WSL 183.
+
+**07 (2026-12-09)** — `crates/hangui-vision` (`ocrs` 0.14 вместо 0.13 — последняя, `rten` 0.28), `hangui fetch ocr`. Стенд: WSL/WSLg.
+- Снимок → OCR (детектор плитками, строки делятся по пробелам) + прямоугольники (заливка, рамка) → `text`/`button`/`edit`,
+  вложенность; ключ ищется по рамке без текста и дочитывается. Модели ONNX — `<cache>/hangui/models/` (12 МБ, sha256 вшиты;
+  `ureq`+`rustls`/ring). `invoke` — клик в центр, `set_value` — клик + ctrl+a + ввод (`via: input`); `doctor` предлагает vision.
+- WSL, `scripts/vision-compare.py`: gtk3-sample против a11y — подписи 15–16/17, IoU > 0,5 у 10/17 (плоские кнопки — только
+  текст), 0,9–1,9 с; Qt 5.9.5 против зонда — 3/4 и 3/4, 0,5 с. Ниже 90% → вопрос владельцу. `do invoke` «7», «5» → «75».
+- MCP (проверено на стенде): Qt-приложение с зондом, `snapshot source: vision` → карта + PNG; `act set_value` «Vision» и
+  `invoke` «Greet» по ссылкам vision → в карте зонда «Hello, Vision». Для этого `Host::open_for(source)` в `hangui-mcp`.
+- contracts §5 (`fetch ocr --format`, ` @x,y wxh` у vision, модели OCR), §7 (`source` у `snapshot`), §8 (ключ vision). §10 (16) не тронут.
+- D18: Linux 5 890 080 → **10 172 048 Б** (+4,3 МБ: `rten`/`ocrs` + `ureq`/`rustls`/ring); Windows → **5 012 992 Б** (+1,5 МБ: только
+  скачивание; провайдер vision на Windows — пачка 12, OCR вырезает LTO). Тесты: Windows 169, WSL 202. kesl-gui — долг VM.

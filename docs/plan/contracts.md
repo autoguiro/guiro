@@ -134,7 +134,8 @@ hangui a11y (status | enable)               только Linux
 hangui mcp                                  MCP-сервер по stdio
 hangui tui                                  интерактивный инспектор
 hangui version [--format text|json]         {"name":"hangui","version":"…","protocol":1,"os":"linux","arch":"x86_64"}
-hangui fetch ocr                            скачать модели OCR в кэш заранее (architecture.md «Поставка»)
+hangui fetch ocr [--format text|json]       скачать модели OCR в кэш заранее (architecture.md «Поставка»),
+                                            json: {dir,files}
 ```
 
 `--fixture <file.json>` (скрытый) — подставляет провайдер-фикстуру вместо ОС.
@@ -152,6 +153,19 @@ window "Kaspersky Endpoint Security" [focused]
 `selectable` (они есть почти у каждого узла); если у узла **с действиями** нет
 `enabled`, вместо него печатается `disabled` — так выключенный элемент виден в
 карте, которую читает ИИ (D9).
+
+Узел `vision` (кроме приложения) кончается местом в окне, ` @x,y wxh`
+(`window_bounds`): по нему модель сверяет строку с PNG окна.
+
+Модели OCR (пачка 07) не входят в бинарь: `<cache>/hangui/models/`
+(`<cache>` как в §11.6 п. 3) — `text-detection.onnx`, `text-recognition.onnx`;
+адрес — `<base>/models/<файл>`, `<base>` — `HANGUI_DOWNLOAD_URL`, иначе
+хранилище моделей `ocrs`. sha256 и размер вшиты в бинарь; запись во
+временный файл и атомарное переименование; `HANGUI_DOWNLOAD=0`,
+`HANGUI_DOWNLOAD_TIMEOUT_MS` и строки `hangui:` в stderr — как в §11.6.
+Скачиваются при первом чтении `vision` или `hangui fetch ocr`. Сеть, HTTP или
+сумма — `internal`, `HANGUI_DOWNLOAD=0` — `unsupported`; `fix` — адреса файлов и
+каталог, куда положить их вручную.
 
 ## 6. Ошибки и коды выхода
 
@@ -181,7 +195,7 @@ JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..
 |---|---|---|
 | `list_apps` | — | приложения (имя, pid, доступные ступени) |
 | `launch` | `command`, `args?`, `probe?` | pid; приложение с зондом |
-| `snapshot` | `app?`, `selector?`, `depth?`, `source?` | текстовое дерево со ссылками `[e12]`; для `vision` — плюс PNG окна |
+| `snapshot` | `app?`, `selector?`, `depth?`, `source?` | текстовое дерево со ссылками `[e12]`; `source` показывает эту ступень и у приложения, у которого есть богаче; для `vision` — плюс PNG окна |
 | `screenshot` | `app` \| `ref` | PNG |
 | `click_at` | `app`, `x`, `y` (в окне) | результат §4, `via: input` |
 | `find` | `selector` | узлы со ссылками |
@@ -253,7 +267,8 @@ pub struct Check {
 
 `Handle` — непрозрачный платформенный указатель (AT-SPI: bus name + object
 path; UIA: элемент + RuntimeId; AX: `AXUIElementRef`; зонд: pid + id объекта;
-vision: окно + прямоугольник). Равенство, хэш и `Debug` — по ключу; ключ
+vision: ключ `v<pid>/w<окно>/<роль>@x,y,w,h`, прямоугольник в окне; при
+перечитывании элемент ищется по прямоугольнику с IoU > 0,5). Равенство, хэш и `Debug` — по ключу; ключ
 остаётся прежним между вызовами, умерший элемент → `stale`. `apps()` отдаёт
 `Handle` вместе с `Node`, иначе в приложение нельзя спуститься.
 

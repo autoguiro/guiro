@@ -206,7 +206,7 @@ fn applications(bus: &Arc<Bus>, app: Option<&str>) -> Vec<Check> {
             detail: Some(if found {
                 "a11y: the application has a tree on the accessibility bus".to_owned()
             } else {
-                "a11y: no tree; probe: not launched through `hangui launch`; vision: not built yet"
+                "a11y: no tree on the accessibility bus (the probe and vision lines say what else there is)"
                     .to_owned()
             }),
             fix: if found {
@@ -303,7 +303,8 @@ fn windows_without_tree(pids: &[u32], app: Option<&str>) -> Vec<Check> {
             fix: Some(
                 "the toolkit publishes no AT-SPI tree (a Qt built without the bridge, or \
                  accessibility is off): use `hangui launch --probe auto -- <cmd>` for the \
-                 in-process probe"
+                 in-process probe, or read the window from its pixels: \
+                 `hangui tree --source vision 'application[pid=\"<pid>\"]'`"
                     .to_owned(),
             ),
         })

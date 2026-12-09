@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use hangui_core::{
     Action, ActionKind, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, FixtureProvider,
-    Handle, Image, Node, Provider, Result, Shot,
+    Handle, Image, Node, Provider, Result, Shot, Source,
 };
 use hangui_mcp::{
     ActArgs, ClickAtArgs, DoctorArgs, FindArgs, Host, LaunchArgs, Launched, PressKeyArgs, RefArgs,
@@ -460,6 +460,61 @@ fn a_vision_map_comes_with_its_image() {
         .call(|s| s.snapshot(&SnapshotArgs::default()))
         .unwrap();
     assert!(reply.png.is_none());
+}
+
+/// The probe's map by default, the pixels' one when `source` asks for it.
+struct TwoSources {
+    probe: Desk,
+    vision: Desk,
+}
+
+impl Host for TwoSources {
+    fn open(&self) -> Result<Box<dyn Provider>> {
+        Ok(Box::new(self.probe.clone()))
+    }
+    fn open_for(&self, source: Source) -> Result<Box<dyn Provider>> {
+        assert_eq!(source, Source::Vision);
+        Ok(Box::new(self.vision.clone()))
+    }
+    fn launch(&self, _: &[String], _: &str) -> Result<Launched> {
+        unreachable!()
+    }
+    fn doctor(&self, _: Option<&str>) -> Vec<Check> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_snapshot_of_one_source_opens_the_provider_that_shows_it() {
+    let app = |source: &str, button: &str| {
+        Desk::new(
+            FixtureProvider::from_json(&format!(
+                r#"{{"role":"application","name":"kesl-gui","pid":7,"source":"{source}",
+                    "states":["enabled"],"children":[{{"role":"button","name":"{button}",
+                    "source":"{source}","states":["enabled","visible"]}}]}}"#
+            ))
+            .unwrap(),
+        )
+    };
+    let mut session = Session::new(Box::new(TwoSources {
+        probe: app("probe", "Scan"),
+        vision: app("vision", "View"),
+    }));
+    let snapshot = |session: &mut Session, source: Option<&str>| {
+        session
+            .call(|s| {
+                s.snapshot(&SnapshotArgs {
+                    source: source.map(str::to_owned),
+                    ..SnapshotArgs::default()
+                })
+            })
+            .unwrap()
+    };
+    let reply = snapshot(&mut session, None);
+    assert!(reply.text.contains(r#"button "Scan""#), "{}", reply.text);
+    let reply = snapshot(&mut session, Some("vision"));
+    assert!(reply.text.contains(r#"button "View""#), "{}", reply.text);
+    assert!(reply.png.is_some());
 }
 
 #[test]
