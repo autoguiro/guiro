@@ -41,7 +41,7 @@ pub enum Command {
         /// Which probe: `auto` picks one by the Qt the binary links
         #[arg(long, value_enum, default_value = "auto")]
         probe: ProbeArg,
-        /// Start Chromium/Electron with CDP (batch 10)
+        /// Start Chromium/Electron with a DevTools port: the CDP rung (Linux)
         #[arg(long)]
         cdp: bool,
         /// How long to wait for the probe to answer, in milliseconds

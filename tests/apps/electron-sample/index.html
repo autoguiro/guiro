@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>hangui electron sample</title>
+<style>
+  body { font: 14px sans-serif; margin: 0; }
+  [role=menubar] { display: flex; gap: 4px; background: #eee; padding: 4px; }
+  [role=menubar] > div { padding: 2px 8px; cursor: default; }
+  [role=menu] { position: absolute; background: #fff; border: 1px solid #999; padding: 4px; }
+  [role=tablist] { display: flex; gap: 4px; margin: 8px; }
+  [role=tab][aria-selected=true] { font-weight: bold; }
+  main { padding: 8px; }
+</style>
+</head>
+<body>
+<div role="menubar" aria-label="Main menu">
+  <div role="menuitem" id="menu-file" tabindex="0" aria-haspopup="menu" aria-expanded="false">File</div>
+  <div role="menuitem" id="menu-help" tabindex="-1">Help</div>
+</div>
+<div role="menu" id="file-menu" aria-label="File" hidden>
+  <div role="menuitem" id="menu-new" tabindex="-1">New</div>
+  <div role="menuitem" id="menu-quit" tabindex="-1">Quit</div>
+</div>
+<div role="tablist" aria-label="Pages">
+  <div role="tab" id="tab-main" aria-selected="true" tabindex="0">Main</div>
+  <div role="tab" id="tab-lists" aria-selected="false" tabindex="-1">Lists</div>
+</div>
+<main>
+  <label for="name">Name</label>
+  <input id="name" type="text" value="">
+  <button id="greet">Greet</button>
+  <p id="greeting" role="status">Nobody greeted</p>
+  <label><input id="remember" type="checkbox"> Remember</label>
+  <p><button id="toggle-advanced" aria-expanded="false" aria-controls="advanced">Advanced</button></p>
+  <section id="advanced" aria-label="Advanced options" hidden>
+    <button id="reset">Reset</button>
+    <button id="disabled-button" disabled>Disabled</button>
+  </section>
+  <ul id="lists" aria-label="Fruit" hidden>
+    <li>Apple</li><li>Pear</li>
+  </ul>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  $('greet').addEventListener('click', () => {
+    $('greeting').textContent = 'Hello, ' + ($('name').value || 'nobody');
+  });
+  $('reset').addEventListener('click', () => {
+    $('name').value = '';
+    $('greeting').textContent = 'Nobody greeted';
+  });
+  $('toggle-advanced').addEventListener('click', (e) => {
+    const open = e.currentTarget.getAttribute('aria-expanded') !== 'true';
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+    $('advanced').hidden = !open;
+  });
+  $('menu-file').addEventListener('mousedown', (e) => {
+    const open = $('file-menu').hidden;
+    $('file-menu').hidden = !open;
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+    const r = e.currentTarget.getBoundingClientRect();
+    $('file-menu').style.left = r.left + 'px';
+    $('file-menu').style.top = r.bottom + 'px';
+  });
+  $('menu-new').addEventListener('click', () => {
+    $('file-menu').hidden = true;
+    $('menu-file').setAttribute('aria-expanded', 'false');
+    $('greeting').textContent = 'New document';
+  });
+  $('menu-quit').addEventListener('click', () => window.close());
+  for (const tab of document.querySelectorAll('[role=tab]')) {
+    tab.addEventListener('click', () => {
+      for (const t of document.querySelectorAll('[role=tab]')) {
+        t.setAttribute('aria-selected', String(t === tab));
+      }
+      $('lists').hidden = tab.id !== 'tab-lists';
+    });
+  }
+</script>
+</body>
+</html>

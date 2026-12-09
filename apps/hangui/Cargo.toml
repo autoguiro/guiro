@@ -26,6 +26,7 @@ ratatui = { workspace = true }
 libc = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+hangui-cdp = { workspace = true }
 hangui-linux = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]

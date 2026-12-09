@@ -45,6 +45,7 @@ impl Host for PlatformHost {
         let started = crate::probe::start(
             &request.command,
             probe,
+            request.cdp,
             u64::try_from(request.timeout.as_millis()).unwrap_or(u64::MAX),
             &request.env,
             request.cwd.as_deref(),

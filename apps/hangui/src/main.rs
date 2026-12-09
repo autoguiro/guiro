@@ -235,6 +235,7 @@ fn doctor(app: Option<&str>, format: Format) -> Result<()> {
 fn checks(app: Option<&str>) -> Vec<Check> {
     let mut checks = hangui_linux::doctor(app);
     checks.extend(hangui_probe::doctor(app));
+    checks.extend(hangui_cdp::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
     checks
