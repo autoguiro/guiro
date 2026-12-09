@@ -60,6 +60,8 @@ pub struct LaunchRequest {
     pub cwd: Option<PathBuf>,
     /// How long to wait for the probe (and, over HTTP, for the window).
     pub timeout: Duration,
+    /// Start with a DevTools port for the CDP rung (§5 `--cdp`, batch 10).
+    pub cdp: bool,
 }
 
 impl LaunchRequest {
@@ -71,6 +73,7 @@ impl LaunchRequest {
             env: Vec::new(),
             cwd: None,
             timeout: Duration::from_millis(10_000),
+            cdp: false,
         }
     }
 }

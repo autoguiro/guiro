@@ -23,22 +23,79 @@ pub fn prefer(command: &Command) -> Option<Source> {
 /// The whole ladder as one provider: AT-SPI, the probes, and the pixels of
 /// every window (batch 07), last, so that an application shows its pixel
 /// map only when nothing richer has one (or `--source vision` asks for it).
+/// CDP (batch 10) goes first: an application started with `launch --cdp` is
+/// Chromium, whose AT-SPI tree is a window frame unless the renderer was
+/// forced to publish it, and the one over CDP is the renderer's own.
 /// Without an accessibility bus the desktop (OS input and capture, batch 06)
-/// stands in for AT-SPI when the command needs no tree, a probe answers for
-/// some application, or the map asked for is the pixels'.
+/// stands in for AT-SPI when the command needs no tree, a probe or CDP
+/// answers for some application, or the map asked for is the pixels'.
 #[cfg(target_os = "linux")]
 pub fn linux_provider(
     prefer: Option<Source>,
     needs_tree: bool,
 ) -> Result<hangui_core::MergedProvider> {
+    let cdp = hangui_cdp::CdpProvider::connect();
     let probe = hangui_probe::ProbeProvider::connect();
     let vision = crate::vision::provider();
     let pixels_will_do = prefer == Some(Source::Vision) && vision.has_windows();
-    let desktop = hangui_linux::connect(needs_tree && !probe.has_apps() && !pixels_will_do)?;
+    let desktop = hangui_linux::connect(
+        needs_tree && !probe.has_apps() && !cdp.has_apps() && !pixels_will_do,
+    )?;
     Ok(hangui_core::MergedProvider::new(
-        vec![desktop, Box::new(probe), Box::new(vision)],
+        vec![Box::new(cdp), desktop, Box::new(probe), Box::new(vision)],
         prefer,
     ))
+}
+
+/// `launch --cdp`: Chromium/Electron with a DevTools port (batch 10).
+#[cfg(target_os = "linux")]
+fn start_cdp(
+    command: &[String],
+    probe: ProbeArg,
+    timeout_ms: u64,
+    env: &[(String, String)],
+    cwd: Option<&std::path::Path>,
+) -> Result<Started> {
+    use hangui_core::Provider;
+
+    if matches!(probe, ProbeArg::Qt5 | ProbeArg::Qt6) {
+        return Err(Error::usage(
+            "`--cdp` starts Chromium/Electron; a Qt probe does not go with it",
+        ));
+    }
+    let launched = hangui_cdp::launch(
+        command,
+        std::time::Duration::from_millis(timeout_ms),
+        env,
+        cwd,
+    )?;
+    // The page may take a moment to exist after the port opens.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
+    let app = loop {
+        let found = hangui_cdp::CdpProvider::connect()
+            .apps()?
+            .into_iter()
+            .map(|(_, node)| node)
+            .find(|node| node.pid == Some(launched.pid));
+        match found {
+            Some(node) if node.child_count > 0 || std::time::Instant::now() >= deadline => {
+                break Some(node);
+            }
+            None if std::time::Instant::now() >= deadline => break None,
+            _ => std::thread::sleep(std::time::Duration::from_millis(200)),
+        }
+    };
+    Ok(Started {
+        pid: launched.pid,
+        program: launched.program,
+        probe: None,
+        app_name: Some(launched.app),
+        app,
+        sources: vec!["cdp"],
+        log: launched.log,
+        note: None,
+        cdp_port: Some(launched.port),
+    })
 }
 
 /// What `launch` started: printed by the CLI, reported by MCP's `launch`.
@@ -56,6 +113,8 @@ pub struct Started {
     pub log: std::path::PathBuf,
     /// Why there is no probe, when `auto` decided to start without one.
     pub note: Option<String>,
+    /// The DevTools port, when started with `--cdp` (batch 10).
+    pub cdp_port: Option<u16>,
 }
 
 /// §5 `hangui launch [--probe auto|qt5|qt6|none] [--cdp] -- <cmd> [args]`.
@@ -66,12 +125,7 @@ pub fn launch(
     timeout_ms: u64,
     format: Format,
 ) -> Result<()> {
-    if cdp {
-        return Err(Error::unsupported(
-            "`--cdp` arrives with batch 10 (CDP and the Linux matrix)",
-        ));
-    }
-    let started = start(command, probe, timeout_ms, &[], None)?;
+    let started = start(command, probe, cdp, timeout_ms, &[], None)?;
     if let Some(note) = &started.note {
         eprintln!("hangui: {note}");
     }
@@ -84,6 +138,9 @@ pub fn launch(
             );
             if let Some(probe) = &started.probe {
                 println!("  probe   {probe}");
+            }
+            if let Some(port) = started.cdp_port {
+                println!("  cdp     DevTools on 127.0.0.1:{port}");
             }
             if let Some(app) = &started.app_name {
                 println!("  app     {app}");
@@ -110,6 +167,7 @@ pub fn launch(
 pub fn start(
     command: &[String],
     probe: ProbeArg,
+    cdp: bool,
     timeout_ms: u64,
     env: &[(String, String)],
     cwd: Option<&std::path::Path>,
@@ -117,6 +175,9 @@ pub fn start(
     use hangui_core::Provider;
     use hangui_probe::ProbeChoice;
 
+    if cdp {
+        return start_cdp(command, probe, timeout_ms, env, cwd);
+    }
     let choice = match probe {
         ProbeArg::Auto => ProbeChoice::Auto,
         ProbeArg::Qt5 => ProbeChoice::Qt5,
@@ -169,6 +230,7 @@ pub fn start(
         },
         log: launched.log,
         note: launched.note,
+        cdp_port: None,
     })
 }
 
@@ -179,10 +241,18 @@ pub fn start(
 pub fn start(
     command: &[String],
     probe: ProbeArg,
+    cdp: bool,
     _timeout_ms: u64,
     env: &[(String, String)],
     cwd: Option<&std::path::Path>,
 ) -> Result<Started> {
+    if cdp {
+        return Err(Error::unsupported(format!(
+            "the CDP rung is wired on Linux so far, not on {}",
+            std::env::consts::OS
+        ))
+        .with_fix("launch without `--cdp`: the accessibility tree is the map"));
+    }
     if matches!(probe, ProbeArg::Qt5 | ProbeArg::Qt6) {
         return Err(Error::unsupported(format!(
             "probes are injected on Linux so far; {} arrives with its own batch (Windows: 12)",
@@ -228,6 +298,7 @@ pub fn start(
         app: None,
         sources: Vec::new(),
         log,
+        cdp_port: None,
         note: (probe == ProbeArg::Auto).then(|| {
             format!(
                 "no probes for {} yet: started without one",

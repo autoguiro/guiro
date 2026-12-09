@@ -186,11 +186,6 @@ impl Service {
             return Err(Error::unsupported("a fixture server starts no processes")
                 .with_fix("run `hangui serve` without `--fixture` to launch applications"));
         }
-        if request.cdp {
-            return Err(Error::unsupported(
-                "`cdp` arrives with batch 10 (CDP and the Linux matrix)",
-            ));
-        }
         let mut command = vec![request.command];
         command.extend(request.args);
         let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(10_000));
@@ -200,6 +195,7 @@ impl Service {
             env: request.env.into_iter().collect(),
             cwd: request.cwd.map(PathBuf::from),
             timeout,
+            cdp: request.cdp,
         };
         let launched = self.host.launch(&launch)?;
         let pid = launched.pid;

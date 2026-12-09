@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/hangui-cdp",
     "crates/hangui-core",
     "crates/hangui-http",
     "crates/hangui-linux",
@@ -19,7 +20,8 @@ license = "MIT"
 repository = "https://github.com/insigmo/hangui"
 
 [workspace.dependencies]
-hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
+hangui-cdp = { path = "crates/hangui-cdp", version = "0.1.0" }
+hangui-core ={ path = "crates/hangui-core", version = "0.1.0" }
 hangui-http = { path = "crates/hangui-http", version = "0.1.0" }
 hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
 hangui-mcp = { path = "crates/hangui-mcp", version = "0.1.0" }
@@ -109,6 +111,10 @@ ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
 rten-imageproc = "0.28"
 rten-tensor = "0.28"
+# Batch 10: the CDP rung. A synchronous WebSocket client over a plain
+# TcpStream (DevTools listens on loopback, no TLS); CDP messages stay
+# serde_json values, so no generated protocol crate enters the binary (D18).
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 # Model download: rustls with `ring` (no OpenSSL, no cmake), roots from the OS
 # store through the platform verifier (D18, architecture.md «Поставка»).
 ureq = { version = "3.6", default-features = false, features = [
