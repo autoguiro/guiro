@@ -22,7 +22,7 @@
 | 14 | macOS: действия, ввод, захват                 | ⬜     |
 | 15 | Релиз                                         | ⬜     |
 | 16 | Локальный HTTP API (`hangui serve`)           | 🟡 код готов, ждёт VM |
-| 17 | SDK Python                                    | 🟡     |
+| 17 | SDK Python                                    | 🟡 код готов, ждёт релиза (15) |
 | 18 | SDK Go                                        | ⬜     |
 | 19 | SDK TypeScript/JavaScript                     | ⬜     |
 | 20 | SDK C#                                        | ⬜     |
@@ -345,3 +345,16 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - contracts §5 (`fetch ocr --format`, ` @x,y wxh` у vision, модели OCR), §7 (`source` у `snapshot`; `open_for` в трейте `Host` пачки 16), §8 (ключ vision).
 - D18 (после слияния с 16): Linux 6 433 824 → **10 667 536 Б** (+4,2 МБ: `rten`/`ocrs` + `ureq`/`rustls`/ring); Windows 4 279 808 →
   **5 703 168 Б** (+1,4 МБ: только скачивание; vision на Windows — пачка 12, OCR вырезает LTO). Тесты: Windows 189, WSL 222.
+
+**17 (2026-12-10)** — SDK Python, локальный репозиторий `C:\Users\beta_win\git\hangui-python` (ветка master; GitHub-репозиторий
+`insigmo/hangui-python` ещё не создан — origin и push после создания). Пакет `hangui` 0.1.0, stdlib, hatchling, `py.typed`, pytest11.
+- Сделано: §11.1–11.6, `python -m hangui fetch`, плагин pytest (`hangui`, `hangui_app`, `--hangui-*`, артефакты упавшего теста),
+  `examples/test_sample_app.py`, CI-файл (3 ОС × 3.9/3.13, бинарь и набор — из релиза по `HANGUI_VERSION`; не запускался — нет репозитория и релиза).
+- Проверено (локальная сборка `scripts/conformance-release.sh`): conformance через SDK 34/34, всего 102 теста на Windows (3.9 и 3.13),
+  103 в WSL (Linux); тесты §11.5 на скачивание — против поддельного релиза; `mypy --strict` (win/linux/darwin) и `ruff` чисты.
+- Стенд WSLg, gtk3-sample: тест в три строки (`hangui_app` → `invoke` «7» → `wait` display=7) под pytest без ИИ — PASS; второй прогон при
+  запущенном `hangui serve` его использует и не останавливает — PASS; упавший тест кладёт дерево в `tmp_path` (снимок: `unsupported`, окно Wayland).
+- Ждёт релиза (15)/VM: CI в GitHub, `pip install` + скачивание на чистой VM (gnome-calculator), тест на kesl-gui. Имя `hangui` на PyPI свободно (2026-12-10).
+- Задачи для hangui: формат `checksums.json` не записан в §11.6 (SDK принимает 3 формы, `scripts/gen_checksums.py`) — зафиксировать в 15;
+  `serve --fixture <нет файла>` стартует и слушает вместо ошибки запуска; `screenshot` `app` — только имя, двух экземпляров не различить (нужен pid);
+  `conformance-release.sh` в Git Bash: `python3` — заглушка WindowsApps (exit 49), прогон набора не идёт, бинарь и архив собираются.
