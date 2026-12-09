@@ -25,3 +25,6 @@ rustc-ice-*.txt
 
 # Local release build and conformance archive (scripts/conformance-release.sh)
 /dist/
+
+# Python bytecode (scripts imported by other scripts)
+__pycache__/
