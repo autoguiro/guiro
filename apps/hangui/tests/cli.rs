@@ -420,6 +420,32 @@ fn input_and_capture_arguments_are_checked_first() {
     assert!(stderr(&output).contains("frob, zz"), "{}", stderr(&output));
 }
 
+/// A window partly off-screen has negative coordinates: `--at -3,5` is a
+/// value for `parse_point`, not an unknown flag for the argument parser.
+#[test]
+fn a_negative_point_reaches_parse_point() {
+    for command in ["inspect", "click"] {
+        // Past `parse_point`, the fixture has no screen: exit 5 (unsupported),
+        // not the parser's exit 2.
+        let output = with_sample(&[command, "--at", "-3,5"]);
+        assert_eq!(output.status.code(), Some(5), "{}", stderr(&output));
+        assert!(
+            stderr(&output).contains("unsupported"),
+            "{}",
+            stderr(&output)
+        );
+
+        // The message is `parse_point`'s own, so the value got there whole.
+        let output = with_sample(&[command, "--at", "-x,5"]);
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        assert!(
+            stderr(&output).contains("`-x` is not a coordinate"),
+            "{}",
+            stderr(&output)
+        );
+    }
+}
+
 #[test]
 fn a_fixture_has_no_screen_to_send_input_to_or_capture() {
     for args in [
