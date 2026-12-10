@@ -15,6 +15,20 @@ fn check(name: &str, status: CheckStatus, detail: String, fix: Option<&str>) -> 
     }
 }
 
+/// What `doctor <app>` matches against application names and window titles,
+/// lowercased: the program's stem for `notepad.exe` or a path to an `.exe`
+/// (`apps` names an application by its stem), the text as given otherwise.
+/// The toolkit and probe checks take the path itself.
+#[must_use]
+pub fn app_query(app: &str) -> String {
+    let lower = app.to_lowercase();
+    let file = lower.rsplit(['\\', '/']).next().unwrap_or(&lower);
+    match file.strip_suffix(".exe") {
+        Some(stem) if !stem.is_empty() => stem.to_owned(),
+        _ => lower,
+    }
+}
+
 /// Every check; with `app`, also whether that application can be read.
 #[must_use]
 pub fn checks(app: Option<&str>) -> Vec<Check> {
@@ -97,7 +111,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
     }
 
     if let Some(wanted) = app {
-        let wanted_lower = wanted.to_lowercase();
+        let wanted_lower = app_query(wanted);
         let found: Vec<_> = apps
             .iter()
             .filter(|(_, node)| {
@@ -171,4 +185,23 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_query;
+
+    #[test]
+    fn app_query_takes_the_stem_of_a_program() {
+        assert_eq!(app_query("notepad.exe"), "notepad");
+        assert_eq!(app_query("Notepad.EXE"), "notepad");
+        assert_eq!(
+            app_query(r"C:\Apps\Qt Test\hangui_qt5_testapp.exe"),
+            "hangui_qt5_testapp"
+        );
+        assert_eq!(app_query("C:/Apps/viewer.exe"), "viewer");
+        assert_eq!(app_query("Untitled - Notepad"), "untitled - notepad");
+        assert_eq!(app_query("1234"), "1234");
+        assert_eq!(app_query(".exe"), ".exe");
+    }
 }

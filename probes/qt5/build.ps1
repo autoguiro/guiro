@@ -38,14 +38,19 @@ New-Item -ItemType Directory -Force $outDir | Out-Null
 $obj = Join-Path ([IO.Path]::GetTempPath()) "hangui_qt5_probe-$PID.obj"
 
 $includes = @('', 'QtCore', 'QtGui', 'QtWidgets', 'QtNetwork', 'QtQuick', 'QtQml') |
-    ForEach-Object { "/I`"$(Join-Path $inc $_)`"" }
+    ForEach-Object { "/I`"$((Join-Path $inc $_).TrimEnd('\'))`"" }
+# TrimEnd: Join-Path with '' ends in '\', and '\"' escapes the closing quote
+# for cl, which then swallows the rest of the command line.
 $libs = 'Qt5Core.lib Qt5Gui.lib Qt5Widgets.lib Qt5Network.lib Qt5Quick.lib Qt5Qml.lib'
 # /Zc:__cplusplus and /permissive- as Qt 5.15 requires; QT_NO_DEBUG matches a
 # release Qt; /MD links the same CRT as the Qt DLLs.
 $cl = "cl /nologo /LD /O2 /EHsc /MD /std:c++17 /Zc:__cplusplus /permissive- " +
       "/DQT_NO_DEBUG /DUNICODE /D_UNICODE $($includes -join ' ') `"$src`" " +
       "/Fo`"$obj`" /Fe`"$Out`" /link /LIBPATH:`"$lib`" $libs"
-cmd /c "`"$vcvars`" >nul && $cl"
+# Everything to stdout: in Windows PowerShell 5.1 a native program's stderr
+# under ErrorActionPreference=Stop is a terminating error, and vcvars64.bat
+# writes "'vswhere.exe' is not recognized" there on a normal machine.
+cmd /c "`"$vcvars`" >nul 2>&1 && $cl 2>&1"
 if ($LASTEXITCODE -ne 0) { throw "cl failed ($LASTEXITCODE)" }
 Remove-Item -ErrorAction SilentlyContinue $obj, ([IO.Path]::ChangeExtension($Out, '.exp')), ([IO.Path]::ChangeExtension($Out, '.lib'))
 "built $Out"
