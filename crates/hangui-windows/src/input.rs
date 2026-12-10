@@ -1,4 +1,4 @@
-//! OS input on Windows (batch 12 task 2): `SendInput` with the mouse in
+﻿//! OS input on Windows (batch 12 task 2): `SendInput` with the mouse in
 //! absolute coordinates of the virtual screen, keys by scan code
 //! (`keys.rs`), text as characters (`KEYEVENTF_UNICODE`).
 //!
@@ -11,11 +11,11 @@ use std::time::Duration;
 use hangui_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
 use windows::Win32::Foundation::{GetLastError, HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+    GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE,
     MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
     MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
-    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, SendInput, VIRTUAL_KEY,
+    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MAPVK_VK_TO_VSC_EX, MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_CAPITAL, VkKeyScanExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
@@ -105,30 +105,97 @@ pub(crate) fn press(chord: &Chord) -> Result<()> {
     send_all(&events)
 }
 
-/// Types `text` as characters, line breaks and tabs as their keys.
+/// Pause after a key of `type`: Windows 11 Notepad drops keys sent 2 ms apart
+/// (10 of 12 texts lost some), none at 10 ms (platform-notes.md).
+const KEY_PACE: Duration = Duration::from_millis(10);
+/// Pause after a `VK_PACKET` character: an application reads the character
+/// of a packet from its thread's input state when it translates the message,
+/// so packets that queue up while it is busy all come out as the last one
+/// (Windows 11 Notepad: "ab cd" typed at once gives "ab dd"; 15 ms apart
+/// was enough there, platform-notes.md).
+const PACKET_PACE: Duration = Duration::from_millis(25);
+
+/// Types `text`: a character the keyboard layout of the foreground window
+/// has goes as its key (scan code, with Shift), any other as a
+/// `KEYEVENTF_UNICODE` packet; line breaks and tabs as their keys.
 pub(crate) fn type_text(text: &str) -> Result<()> {
     check_target(None)?;
-    let mut events = Vec::new();
+    let layout = Layout::of_foreground();
     for item in keys::typed(text) {
-        match item {
-            Typed::Skip => {}
-            Typed::Key(stroke) => {
-                events.push(key(stroke, false));
-                events.push(key(stroke, true));
-            }
-            Typed::Unit(unit) => {
-                events.push(unicode(unit, false));
-                events.push(unicode(unit, true));
+        let (events, pace) = match item {
+            Typed::Skip => continue,
+            Typed::Key(stroke) => (vec![key(stroke, false), key(stroke, true)], KEY_PACE),
+            Typed::Unit(unit) => match layout.strokes(unit) {
+                Some(events) => (events, KEY_PACE),
+                None => (vec![unicode(unit, false), unicode(unit, true)], PACKET_PACE),
+            },
+        };
+        send_all(&events)?;
+        std::thread::sleep(pace);
+    }
+    Ok(())
+}
+
+/// The keyboard layout of the foreground window's thread and Caps Lock.
+struct Layout {
+    hkl: HKL,
+    caps: bool,
+}
+
+impl Layout {
+    fn of_foreground() -> Self {
+        // SAFETY: plain queries about the foreground window and key state.
+        unsafe {
+            let thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+            Self {
+                hkl: GetKeyboardLayout(thread),
+                caps: GetKeyState(i32::from(VK_CAPITAL.0)) & 1 != 0,
             }
         }
     }
-    // Large texts go in slices: one huge batch can overflow a slow
-    // application's input queue.
-    for slice in events.chunks(200) {
-        send_all(slice)?;
-        std::thread::sleep(Duration::from_millis(5));
+
+    /// The key events that type `unit` on this layout: the key alone or with
+    /// Shift. `None` for a character the layout lacks or reaches only with
+    /// Ctrl/Alt (AltGr), and for surrogates.
+    fn strokes(&self, unit: u16) -> Option<Vec<INPUT>> {
+        let ch = char::from_u32(u32::from(unit))?;
+        // SAFETY: layout queries by value.
+        let found = unsafe { VkKeyScanExW(unit, self.hkl) };
+        if found == -1 {
+            return None;
+        }
+        let [vk, mods] = found.to_le_bytes();
+        let mut shift = match mods {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
+        // Caps Lock flips Shift for letters (layouts with CAPLOK do so).
+        if self.caps && ch.is_alphabetic() {
+            shift = !shift;
+        }
+        // SAFETY: layout query by value.
+        let scan = unsafe { MapVirtualKeyExW(u32::from(vk), MAPVK_VK_TO_VSC_EX, Some(self.hkl)) };
+        let code = u16::try_from(scan & 0xFF).ok().filter(|&c| c != 0)?;
+        let stroke = Stroke::Scan {
+            code,
+            extended: scan & 0xFF00 == 0xE000,
+        };
+        let shift_key = Stroke::Scan {
+            code: 0x2A,
+            extended: false,
+        };
+        let mut events = Vec::with_capacity(4);
+        if shift {
+            events.push(key(shift_key, false));
+        }
+        events.push(key(stroke, false));
+        events.push(key(stroke, true));
+        if shift {
+            events.push(key(shift_key, true));
+        }
+        Some(events)
     }
-    Ok(())
 }
 
 /// Brings the window under `(x, y)` to the foreground, so the keys go there
