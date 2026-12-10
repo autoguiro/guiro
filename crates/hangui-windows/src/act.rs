@@ -12,15 +12,14 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use hangui_core::{Action, ActionKind, Error, ErrorCode, Node, Result, State, label};
-use windows::Win32::Foundation::{E_NOTIMPL, E_INVALIDARG};
+use windows::Win32::Foundation::{E_INVALIDARG, E_NOTIMPL};
 use windows::Win32::UI::Accessibility::{
     IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern,
     IUIAutomationLegacyIAccessiblePattern, IUIAutomationRangeValuePattern,
-    IUIAutomationScrollItemPattern, IUIAutomationSelectionItemPattern,
-    IUIAutomationTogglePattern, IUIAutomationValuePattern, UIA_E_ELEMENTNOTENABLED,
-    UIA_E_INVALIDOPERATION, UIA_E_NOTSUPPORTED, UIA_ExpandCollapsePatternId,
-    UIA_InvokePatternId, UIA_LegacyIAccessiblePatternId, UIA_PATTERN_ID,
-    UIA_RangeValuePatternId, UIA_ScrollItemPatternId, UIA_SelectionItemPatternId,
+    IUIAutomationScrollItemPattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern,
+    IUIAutomationValuePattern, UIA_E_ELEMENTNOTENABLED, UIA_E_INVALIDOPERATION, UIA_E_NOTSUPPORTED,
+    UIA_ExpandCollapsePatternId, UIA_InvokePatternId, UIA_LegacyIAccessiblePatternId,
+    UIA_PATTERN_ID, UIA_RangeValuePatternId, UIA_ScrollItemPatternId, UIA_SelectionItemPatternId,
     UIA_TogglePatternId, UIA_ValuePatternId,
 };
 use windows::core::{BSTR, Interface};
@@ -140,9 +139,7 @@ fn choose(
         )
     };
     Ok(match action.kind {
-        ActionKind::Invoke if props.invoke => {
-            Call::Invoke(pattern(element, UIA_InvokePatternId)?)
-        }
+        ActionKind::Invoke if props.invoke => Call::Invoke(pattern(element, UIA_InvokePatternId)?),
         ActionKind::Invoke => match props.legacy_default_action.as_deref() {
             Some(name) if !name.trim().is_empty() => Call::DefaultAction(
                 pattern(element, UIA_LegacyIAccessiblePatternId)?,
@@ -156,9 +153,10 @@ fn choose(
             if props.value && !props.value_read_only {
                 Call::Value(pattern(element, UIA_ValuePatternId)?, value)
             } else if props.range_value && !props.range_read_only {
-                let number: f64 = value.trim().parse().map_err(|_| {
-                    Error::usage(format!("{what} takes a number, not {value:?}"))
-                })?;
+                let number: f64 = value
+                    .trim()
+                    .parse()
+                    .map_err(|_| Error::usage(format!("{what} takes a number, not {value:?}")))?;
                 Call::Range(pattern(element, UIA_RangeValuePatternId)?, number)
             } else if props.value || props.range_value {
                 return Err(Error::unsupported(format!("{what} is read-only")));
@@ -166,9 +164,7 @@ fn choose(
                 return Err(missing("Value or RangeValue"));
             }
         }
-        ActionKind::Toggle if props.toggle => {
-            Call::Toggle(pattern(element, UIA_TogglePatternId)?)
-        }
+        ActionKind::Toggle if props.toggle => Call::Toggle(pattern(element, UIA_TogglePatternId)?),
         ActionKind::Toggle => return Err(missing("Toggle")),
         ActionKind::Expand | ActionKind::Collapse => {
             if !props.expand_collapse {

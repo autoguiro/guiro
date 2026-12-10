@@ -32,13 +32,12 @@ fn engine() -> Result<&'static OcrEngine> {
             .map_err(|err| err.message())
     }) {
         Ok(engine) => Ok(&engine.0),
-        Err(message) => Err(Error::unsupported(format!(
-            "Windows OCR is not available: {message}"
-        ))
-        .with_fix(
-            "add an OCR language: Settings > Time & language > Language & region > a \
+        Err(message) => Err(
+            Error::unsupported(format!("Windows OCR is not available: {message}")).with_fix(
+                "add an OCR language: Settings > Time & language > Language & region > a \
              language > Language options > Optical character recognition",
-        )),
+            ),
+        ),
     }
 }
 
@@ -60,10 +59,16 @@ pub fn available() -> bool {
 /// `unsupported` without an OCR language; `internal` when WinRT fails.
 pub fn read(image: &Image) -> Result<Vec<OcrLine>> {
     let engine = engine()?;
-    let max = OcrEngine::MaxImageDimension().unwrap_or(2600).max(OVERLAP * 4);
+    let max = OcrEngine::MaxImageDimension()
+        .unwrap_or(2600)
+        .max(OVERLAP * 4);
     let mut out: Vec<OcrLine> = Vec::new();
     for tile in tiles(image.width, image.height, max) {
-        let part = if tile.x == 0 && tile.y == 0 && tile.w as u32 == image.width && tile.h as u32 == image.height {
+        let part = if tile.x == 0
+            && tile.y == 0
+            && tile.w as u32 == image.width
+            && tile.h as u32 == image.height
+        {
             image.clone()
         } else {
             image.crop(tile)?
@@ -71,7 +76,10 @@ pub fn read(image: &Image) -> Result<Vec<OcrLine>> {
         for mut line in read_one(engine, &part)? {
             line.rect.x += tile.x;
             line.rect.y += tile.y;
-            if !out.iter().any(|seen| seen.text == line.text && overlaps(seen.rect, line.rect)) {
+            if !out
+                .iter()
+                .any(|seen| seen.text == line.text && overlaps(seen.rect, line.rect))
+            {
                 out.push(line);
             }
         }
@@ -96,8 +104,9 @@ fn read_one(engine: &OcrEngine, image: &Image) -> Result<Vec<OcrLine>> {
         .map_err(|err| fail("the buffer", err))?;
     let width = i32::try_from(image.width).unwrap_or(i32::MAX);
     let height = i32::try_from(image.height).unwrap_or(i32::MAX);
-    let bitmap = SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Bgra8, width, height)
-        .map_err(|err| fail("the bitmap", err))?;
+    let bitmap =
+        SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Bgra8, width, height)
+            .map_err(|err| fail("the bitmap", err))?;
     let result = engine
         .RecognizeAsync(&bitmap)
         .and_then(|operation| operation.join())
@@ -239,7 +248,15 @@ mod tests {
         ]);
         let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
         assert_eq!(texts, ["Edit", "View", "Plain text"]);
-        assert_eq!(lines[2].rect, Bounds { x: 400, y: 10, w: 100, h: 20 });
+        assert_eq!(
+            lines[2].rect,
+            Bounds {
+                x: 400,
+                y: 10,
+                w: 100,
+                h: 20
+            }
+        );
     }
 
     #[test]

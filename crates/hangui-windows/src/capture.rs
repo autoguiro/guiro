@@ -107,15 +107,8 @@ unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> BOOL {
 fn cloaked(hwnd: HWND) -> bool {
     let mut value = 0u32;
     // SAFETY: `value` is a u32, the size DWMWA_CLOAKED writes.
-    unsafe {
-        DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CLOAKED,
-            std::ptr::addr_of_mut!(value).cast(),
-            4,
-        )
-    }
-    .is_ok_and(|()| value != 0)
+    unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, std::ptr::addr_of_mut!(value).cast(), 4) }
+        .is_ok_and(|()| value != 0)
 }
 
 /// The visible frame of a window; `GetWindowRect` where DWM has none.

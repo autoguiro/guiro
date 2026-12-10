@@ -128,7 +128,7 @@ impl hangui_vision::TextReader for WindowsOcr {
                 let lines = hangui_windows::ocr::read(&part)?;
                 let text: Vec<String> = lines.into_iter().map(|line| line.text).collect();
                 let text = text.join(" ");
-                Ok((!text.trim().is_empty()).then(|| hangui_vision::TextLine {
+                Ok((!text.trim().is_empty()).then_some(hangui_vision::TextLine {
                     text,
                     rect: region,
                     confidence: hangui_vision::REGION_CONFIDENCE,
@@ -302,9 +302,11 @@ fn window_check(app: &str, others: &[Check]) -> Check {
             detail: Some(format!(
                 "vision: {app} has no visible window to read pixels from"
             )),
-            fix: Some("restore a minimised window; a window on another virtual desktop is \
+            fix: Some(
+                "restore a minimised window; a window on another virtual desktop is \
                        cloaked and shows nothing"
-                .to_owned()),
+                    .to_owned(),
+            ),
         };
     };
     let tree = others

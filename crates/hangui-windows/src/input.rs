@@ -1,4 +1,4 @@
-﻿//! OS input on Windows (batch 12 task 2): `SendInput` with the mouse in
+//! OS input on Windows (batch 12 task 2): `SendInput` with the mouse in
 //! absolute coordinates of the virtual screen, keys by scan code
 //! (`keys.rs`), text as characters (`KEYEVENTF_UNICODE`).
 //!
@@ -11,11 +11,12 @@ use std::time::Duration;
 use hangui_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
 use windows::Win32::Foundation::{GetLastError, HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE,
-    MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
-    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MAPVK_VK_TO_VSC_EX, MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_CAPITAL, VkKeyScanExW,
+    GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
+    KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
+    KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC_EX, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP,
+    MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK,
+    MOUSEINPUT, MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_CAPITAL, VkKeyScanExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
@@ -294,10 +295,7 @@ fn normalized(x: i32, y: i32) -> (i32, i32) {
             GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1),
         )
     };
-    (
-        grid(x - left, width),
-        grid(y - top, height),
-    )
+    (grid(x - left, width), grid(y - top, height))
 }
 
 fn grid(offset: i32, size: i32) -> i32 {
@@ -372,7 +370,11 @@ mod tests {
             for offset in [0, 1, size / 2, size - 1] {
                 let n = i64::from(grid(offset, size));
                 assert!(n <= 65_535, "{offset}/{size}");
-                assert_eq!(n * i64::from(size) / 65_536, i64::from(offset), "{offset}/{size}");
+                assert_eq!(
+                    n * i64::from(size) / 65_536,
+                    i64::from(offset),
+                    "{offset}/{size}"
+                );
             }
         }
     }
