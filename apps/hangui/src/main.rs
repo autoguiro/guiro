@@ -61,7 +61,11 @@ fn run(cli: &Cli) -> Result<()> {
     // `doctor` and `a11y` report on the environment, so they must also work
     // when there is no tree to read (D10).
     match &cli.command {
-        Command::Doctor { app, format } => return doctor(app.as_deref(), *format),
+        Command::Doctor {
+            app,
+            format,
+            request,
+        } => return doctor(app.as_deref(), *format, *request),
         Command::A11y { command } => return a11y(command),
         Command::Launch {
             probe,
@@ -100,18 +104,18 @@ fn run(cli: &Cli) -> Result<()> {
         Some(path) => Some(FixtureProvider::from_file(path)?),
         None => None,
     };
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     let platform = match &fixture {
         Some(_) => None,
         None => Some(platform_provider(&cli.command)?),
     };
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     let provider: &dyn Provider = match (&fixture, &platform) {
         (Some(fixture), _) => fixture,
         (None, Some(platform)) => platform,
         (None, None) => return Err(no_provider()),
     };
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     let provider: &dyn Provider = match &fixture {
         Some(fixture) => fixture,
         None => return Err(no_provider()),
@@ -219,6 +223,12 @@ fn platform_provider(command: &Command) -> Result<hangui_windows::UiaProvider> {
     hangui_windows::UiaProvider::connect(matches!(command, Command::Tree { all: true, .. }))
 }
 
+/// AX; without the Accessibility permission every command stops here (batch 13).
+#[cfg(target_os = "macos")]
+fn platform_provider(_command: &Command) -> Result<hangui_macos::AxProvider> {
+    hangui_macos::AxProvider::connect()
+}
+
 fn no_provider() -> Error {
     Error::unsupported(format!(
         "this build has no provider for {}",
@@ -227,8 +237,25 @@ fn no_provider() -> Error {
     .with_fix("pass --fixture <file.json> to work against a recorded tree")
 }
 
-fn doctor(app: Option<&str>, format: Format) -> Result<()> {
+fn doctor(app: Option<&str>, format: Format, request: bool) -> Result<()> {
+    if request {
+        request_permission()?;
+    }
     print_checks(&checks(app), format)
+}
+
+/// `doctor --request`: the system's Accessibility prompt (batch 13).
+#[cfg(target_os = "macos")]
+fn request_permission() -> Result<()> {
+    let _ = hangui_macos::request_accessibility();
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn request_permission() -> Result<()> {
+    Err(Error::unsupported(
+        "`doctor --request` asks macOS for the Accessibility permission",
+    ))
 }
 
 #[cfg(target_os = "linux")]
@@ -248,9 +275,17 @@ fn checks(app: Option<&str>) -> Vec<Check> {
     checks
 }
 
+#[cfg(target_os = "macos")]
+fn checks(app: Option<&str>) -> Vec<Check> {
+    let mut checks = hangui_macos::doctor(app);
+    let vision = vision::checks(app, &checks);
+    checks.extend(vision);
+    checks
+}
+
 /// `doctor` answers everywhere (§5, D10): it says what is missing rather than
 /// failing, so the reader knows which batch brings it.
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 fn checks(_app: Option<&str>) -> Vec<Check> {
     vec![Check {
         name: "provider".to_owned(),
@@ -260,7 +295,7 @@ fn checks(_app: Option<&str>) -> Vec<Check> {
             std::env::consts::OS
         )),
         fix: Some(
-            "macOS arrives with batch 13; until then \
+            "hangui reads Linux, Windows and macOS; elsewhere \
              pass --fixture <file.json> to work against a recorded tree"
                 .to_owned(),
         ),

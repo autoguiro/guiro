@@ -1,0 +1,21 @@
+[package]
+name = "hangui-macos"
+description = "macOS provider for hangui: Accessibility (AX) tree, hit-test, focus and events"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+hangui-core = { workspace = true }
+
+# D5: objc2 bindings of ApplicationServices (AX), CoreFoundation and the one
+# AppKit class hangui needs (`NSWorkspace.runningApplications`).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true }
+objc2-application-services = { workspace = true }
+objc2-core-foundation = { workspace = true }
+objc2-app-kit = { workspace = true }
+objc2-foundation = { workspace = true }
+libc = { workspace = true }
