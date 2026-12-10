@@ -62,7 +62,8 @@
     теряет `pidfd`** (~1000 за 40 мин прогонов) и после 1024 fd перестаёт принимать
     клиентов: сеанс перезапускает `cinnamon --replace`, а AT-SPI-вызовы к повисшим
     приложениям висят. На 2026-12-10 03:40 сеанс в этом состоянии — нужен перезапуск
-    Cinnamon (Alt+F2 `r`) или перелогин.
+    Cinnamon (Alt+F2 `r`) или перелогин. В 15:11 то же: у `cinnamon` 1024 fd, `doctor` в сеансе висит; обход без
+    перезапуска — вложенный `Xephyr :3` + `dbus-run-session` (`~/kesl-run.sh`).
   - `ssh beta@betals-mac`: macOS 26.7.2 (x86_64), 4 ядра, 8 ГБ, Command Line Tools
     (без полного Xcode), Rust 1.100.1 (rustup). Стенд для пачек 13 и 14.
     С 2026-12-10 Accessibility выдан `/usr/libexec/sshd-keygen-wrapper` (так TCC видит
@@ -85,8 +86,17 @@
   `focus` на GTK4 → `unsupported`.
 - **05:** `hangui launch -- /opt/kaspersky/kesl/libexec/kesl-gui` (зонд `qt5/5.9` из `HANGUI_PROBE_DIR`),
   `tree 'application[name="kesl-gui"]'` = карта PoC; `do invoke '*[name="View"]'` → «Protection Center»;
-  `do invoke '*[name="Reports"]'` выключенной → exit 9; `watch --hover` над кнопкой kesl-gui; `doctor kesl-gui`
-  без моста; `scripts/e2e-probe.sh` на VM.
+  `do invoke '*[name="Reports"]'` выключенной → exit 9; `watch --hover` над кнопкой kesl-gui; ~~`doctor kesl-gui`
+  без моста~~; `scripts/e2e-probe.sh` на VM.
+  **2026-12-10, `ssh beta@debian`:** `kesl-gui_12.5.0-1569_amd64.deb` распакован без root
+  (`dpkg-deb --fsys-tarfile … | tar -x --no-same-permissions --delay-directory-restore`, иначе `dpkg -x` падает на
+  каталогах 0555) в `~/kesl-x`; зонд `qt5/5.9` собран в WSL против собственных `libQt5*.so.5` kesl (5.9.5,
+  `--no-undefined` прошёл) → `~/probes/qt5/5.9/`. `doctor` (вложенный `Xephyr :3`, `dbus-run-session`):
+  `toolkit Qt 5.9.5`, `warning atspi_bridge AT-SPI: no bridge (Qt 5.9.5 built without atspi)`,
+  `ok probe: available through hangui launch … (build for Qt 5.9)` — п. 6 закрыт. Сам kesl-gui без службы `kesl`
+  молча выходит с кодом 1 и **без зонда тоже** (ищет `/etc/opt/kaspersky/kesl/ca.crt` и т.п.), поэтому `launch`
+  отвечает «exited before the probe answered». Остальное — после `sudo apt install ./kesl_12.5.0-1569_amd64.deb
+  ./kesl-gui_12.5.0-1569_amd64.deb` (пакет `kesl` даёт владелец). Обёртки стенда: `~/kesl-env.sh`, `~/kesl-run.sh`.
 - **06:** `hangui screenshot --app kesl-gui -o k.png` без диалогов; портал на GNOME/Wayland —
   первый `click --at` показывает диалог, второй нет (`doctor`: `portal_token ok`), версия портала ≥ 2
   (иначе стоп-и-спроси пачки); `scripts/e2e-input.sh` с умолчаниями (gnome-calculator: «7» по
