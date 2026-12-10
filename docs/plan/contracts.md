@@ -232,7 +232,9 @@ JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..
 `fix`. Реализация — `crates/hangui-mcp`; платформа (провайдер, `launch`,
 `doctor`) приходит через трейт `hangui_core::Host` (пачка 16 вынесла его в ядро,
 `hangui_mcp::Host` — реэкспорт; см. §10). `snapshot` с `source` берёт провайдер
-`Host::open_for(source)` (пачка 07; по умолчанию — `open`).
+`Host::open_for(source)` (пачка 07; по умолчанию — `open`); ссылка помнит этот
+источник, и `act`/`inspect`/`type_text`/`screenshot`/`selector_for` по ней идут
+в тот же провайдер (долг 12: у провайдера `open` нет соединения с зондом).
 
 ## 8. Трейт `Provider` (сигнатуры зафиксированы пачкой 01)
 

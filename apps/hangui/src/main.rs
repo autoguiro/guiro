@@ -317,7 +317,9 @@ fn print_checks(checks: &[Check], format: Format) -> Result<()> {
         Format::Text => {
             for check in checks {
                 println!(
-                    "{:<8}{:<24}{}",
+                    // 23 + a space: a longer name (`app:<path>`) still
+                    // stands apart from its detail.
+                    "{:<8}{:<23} {}",
                     status_text(check.status),
                     check.name,
                     check.detail.as_deref().unwrap_or("")

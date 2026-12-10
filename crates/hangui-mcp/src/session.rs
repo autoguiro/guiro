@@ -173,10 +173,13 @@ pub struct RefArgs {
 // ---- refs (D7) ------------------------------------------------------------
 
 /// `e1`, `e2`, … for the handles of this session. `snapshot` starts the table
-/// over; `find`, `inspect` and `wait_for` add to it.
+/// over; `find`, `inspect` and `wait_for` add to it. Each ref remembers the
+/// source of the `snapshot` that gave it (`None`: the default provider): a
+/// handle is acted on by the provider that read it, since another one holds
+/// no connection to its probe.
 #[derive(Default)]
 struct Refs {
-    handles: Vec<Handle>,
+    handles: Vec<(Handle, Option<Source>)>,
     by_key: HashMap<String, usize>,
 }
 
@@ -186,18 +189,18 @@ impl Refs {
         self.by_key.clear();
     }
 
-    fn add(&mut self, handle: &Handle) -> String {
+    fn add(&mut self, handle: &Handle, source: Option<Source>) -> String {
         let index = *self
             .by_key
             .entry(handle.key().to_owned())
             .or_insert_with(|| {
-                self.handles.push(handle.clone());
+                self.handles.push((handle.clone(), source));
                 self.handles.len() - 1
             });
         format!("e{}", index + 1)
     }
 
-    fn get(&self, text: &str) -> Result<Handle> {
+    fn get(&self, text: &str) -> Result<(Handle, Option<Source>)> {
         let name = text.trim().trim_start_matches('[').trim_end_matches(']');
         let index = name
             .strip_prefix('e')
@@ -275,6 +278,14 @@ impl Session {
         let provider: Arc<dyn Provider> = Arc::from(self.host.open_for(source)?);
         self.sourced = Some((source, provider.clone()));
         Ok(provider)
+    }
+
+    /// The provider a ref's handle came from (`Refs`).
+    fn provider_of(&mut self, source: Option<Source>) -> Result<Arc<dyn Provider>> {
+        match source {
+            Some(source) => self.provider_for(source),
+            None => self.provider(),
+        }
     }
 
     /// Runs one tool and makes its error say how to recover (task 3): the
@@ -363,7 +374,7 @@ impl Session {
         self.refs.clear();
         let mut out = String::new();
         for &root in &walk.roots {
-            walk.render(root, 0, &mut self.refs, &mut out);
+            walk.render(root, 0, &mut self.refs, source, &mut out);
         }
         if walk.truncated {
             out.push_str(&format!(
@@ -420,7 +431,7 @@ impl Session {
         }
         let mut out = String::new();
         for matched in &matches {
-            let reference = self.refs.add(&matched.handle);
+            let reference = self.refs.add(&matched.handle, None);
             out.push_str(&format!(
                 "[{reference}] {}\n      in {}\n",
                 node_line(&matched.node, 0),
@@ -431,10 +442,10 @@ impl Session {
     }
 
     pub fn inspect(&mut self, args: &TargetArgs) -> Result<Reply> {
-        let provider = self.provider()?;
-        let handle = self.target(&*provider, args.target.as_deref(), args.selector.as_deref())?;
+        let (provider, handle, source) =
+            self.target(args.target.as_deref(), args.selector.as_deref())?;
         let node = provider.node(&handle)?;
-        let reference = self.refs.add(&handle);
+        let reference = self.refs.add(&handle, source);
         let mut out = format!("[{reference}] {}", node_details(&node));
         let address = selector_for(&*provider, &handle, &node)
             .unwrap_or_else(|err| format!("(none: {})", err.message));
@@ -443,22 +454,29 @@ impl Session {
     }
 
     pub fn selector_for(&mut self, args: &RefArgs) -> Result<Reply> {
-        let provider = self.provider()?;
-        let handle = self.refs.get(&args.target)?;
+        let (handle, source) = self.refs.get(&args.target)?;
+        let provider = self.provider_of(source)?;
         let node = provider.node(&handle)?;
         Ok(Reply::text(selector_for(&*provider, &handle, &node)?))
     }
 
-    /// The one element a ref or a selector names.
+    /// The one element a ref or a selector names, with the provider that
+    /// reads it and the ref's source.
     fn target(
-        &self,
-        provider: &dyn Provider,
+        &mut self,
         reference: Option<&str>,
         selector: Option<&str>,
-    ) -> Result<Handle> {
+    ) -> Result<(Arc<dyn Provider>, Handle, Option<Source>)> {
         match (reference, selector) {
-            (Some(reference), None) => self.refs.get(reference),
-            (None, Some(selector)) => Ok(find_one(provider, &Selector::parse(selector)?)?.handle),
+            (Some(reference), None) => {
+                let (handle, source) = self.refs.get(reference)?;
+                Ok((self.provider_of(source)?, handle, source))
+            }
+            (None, Some(selector)) => {
+                let provider = self.provider()?;
+                let handle = find_one(&*provider, &Selector::parse(selector)?)?.handle;
+                Ok((provider, handle, None))
+            }
             _ => Err(Error::usage(
                 "pass either `ref` or `selector` (one of them)",
             )),
@@ -478,28 +496,28 @@ impl Session {
             }
             _ => {}
         }
-        let provider = self.provider()?;
-        let handle = self.target(&*provider, args.target.as_deref(), args.selector.as_deref())?;
+        let (provider, handle, source) =
+            self.target(args.target.as_deref(), args.selector.as_deref())?;
         let action = Action {
             value: args.value.clone(),
             ..Action::new(kind)
         };
-        self.perform(&*provider, &handle, &action)
+        self.perform(&*provider, &handle, source, &action)
     }
 
     pub fn type_text(&mut self, args: &TypeTextArgs) -> Result<Reply> {
-        let provider = self.provider()?;
         let action = Action {
             text: Some(args.text.clone()),
             ..Action::new(ActionKind::Type)
         };
         match &args.target {
             Some(reference) => {
-                let handle = self.refs.get(reference)?;
-                self.perform(&*provider, &handle, &action)
+                let (handle, source) = self.refs.get(reference)?;
+                let provider = self.provider_of(source)?;
+                self.perform(&*provider, &handle, source, &action)
             }
             None => {
-                provider.input(&action, None)?;
+                self.provider()?.input(&action, None)?;
                 Ok(Reply::text("ok  type via input  ->  the focused element"))
             }
         }
@@ -557,10 +575,11 @@ impl Session {
         &mut self,
         provider: &dyn Provider,
         handle: &Handle,
+        source: Option<Source>,
         action: &Action,
     ) -> Result<Reply> {
         let outcome = provider.perform(handle, action)?;
-        let reference = self.refs.add(handle);
+        let reference = self.refs.add(handle, source);
         Ok(Reply::text(format!(
             "ok  {} via {}  ->  [{reference}] {}",
             outcome.action,
@@ -582,7 +601,7 @@ impl Session {
         Ok(Reply::text(
             match wait_for(&*provider, &parsed, &options)? {
                 Some((handle, node)) => {
-                    format!("[{}] {}", self.refs.add(&handle), node_line(&node, 0))
+                    format!("[{}] {}", self.refs.add(&handle, None), node_line(&node, 0))
                 }
                 None => "gone".to_owned(),
             },
@@ -590,10 +609,12 @@ impl Session {
     }
 
     pub fn screenshot(&mut self, args: &ScreenshotArgs) -> Result<Reply> {
-        let provider = self.provider()?;
-        let shot = match (&args.app, &args.target) {
-            (Some(app), None) => Shot::App(app.clone()),
-            (None, Some(reference)) => Shot::Element(self.refs.get(reference)?),
+        let (provider, shot) = match (&args.app, &args.target) {
+            (Some(app), None) => (self.provider()?, Shot::App(app.clone())),
+            (None, Some(reference)) => {
+                let (handle, source) = self.refs.get(reference)?;
+                (self.provider_of(source)?, Shot::Element(handle))
+            }
             _ => return Err(Error::usage("pass either `app` or `ref` (one of them)")),
         };
         let image = provider.screenshot(&shot)?;
@@ -612,7 +633,7 @@ impl Session {
                 CheckStatus::Missing => "missing",
             };
             out.push_str(&format!(
-                "{status:<8}{:<24}{}\n",
+                "{status:<8}{:<23} {}\n",
                 check.name,
                 check.detail.as_deref().unwrap_or("")
             ));
@@ -703,12 +724,19 @@ impl Walk {
         Ok(walk)
     }
 
-    fn render(&self, index: usize, indent: usize, refs: &mut Refs, out: &mut String) {
+    fn render(
+        &self,
+        index: usize,
+        indent: usize,
+        refs: &mut Refs,
+        source: Option<Source>,
+        out: &mut String,
+    ) {
         let item = &self.items[index];
         out.push_str(&"  ".repeat(indent));
         out.push_str(&format!(
             "[{}] {}",
-            refs.add(&item.handle),
+            refs.add(&item.handle, source),
             node_line(&item.node, 0)
         ));
         if item.cut {
@@ -716,7 +744,7 @@ impl Walk {
         }
         out.push('\n');
         for &child in &item.children {
-            self.render(child, indent + 1, refs, out);
+            self.render(child, indent + 1, refs, source, out);
         }
     }
 

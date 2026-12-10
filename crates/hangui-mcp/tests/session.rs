@@ -519,6 +519,55 @@ fn a_snapshot_of_one_source_opens_the_provider_that_shows_it() {
     assert!(reply.png.is_some());
 }
 
+/// A ref from a `snapshot` with `source` is acted on by the provider that
+/// read it: the default one holds no connection to that source (on Windows a
+/// Qt app's UIA tree is shown by default, and its probe nodes only so).
+#[test]
+fn a_ref_from_a_sourced_snapshot_is_acted_on_by_that_source() {
+    let app = |source: &str| {
+        Desk::new(
+            FixtureProvider::from_json(&format!(
+                r#"{{"role":"application","name":"kesl-gui","pid":7,"source":"{source}",
+                    "states":["enabled"],"children":[{{"role":"button","name":"View",
+                    "source":"{source}","states":["enabled","visible"],"actions":["invoke"]}}]}}"#
+            ))
+            .unwrap(),
+        )
+    };
+    let default = app("probe");
+    // The default provider refuses: only the vision one may answer.
+    default.gone.store(true, Ordering::SeqCst);
+    let mut session = Session::new(Box::new(TwoSources {
+        probe: default,
+        vision: app("vision"),
+    }));
+    let reply = session
+        .call(|s| {
+            s.snapshot(&SnapshotArgs {
+                source: Some("vision".to_owned()),
+                ..SnapshotArgs::default()
+            })
+        })
+        .unwrap();
+    assert!(
+        reply.text.contains(r#"[e2] button "View""#),
+        "{}",
+        reply.text
+    );
+    let text = act(&mut session, "e2", "invoke").unwrap();
+    assert!(text.contains(r#"[e2] button "View""#), "{text}");
+    let text = session
+        .call(|s| {
+            s.inspect(&TargetArgs {
+                target: Some("e2".to_owned()),
+                selector: None,
+            })
+        })
+        .unwrap()
+        .text;
+    assert!(text.contains(r#"button "View""#), "{text}");
+}
+
 #[test]
 fn input_tools_go_through_the_desktop() {
     let (mut session, desk) = sample();
