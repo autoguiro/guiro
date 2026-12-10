@@ -178,12 +178,32 @@ pub(crate) async fn read(conn: &zbus::Connection, obj: &Obj, session: Session) -
     let mut native_actions: Vec<String> = Vec::new();
     if interfaces.contains(Interface::Action)
         && let Ok(action) = proxy!(ActionProxy, conn, obj)
-        && let Ok(list) = action.get_actions().await
+        && let Ok(names) = action_names(&action).await
     {
-        native_actions = list.into_iter().map(|action| action.name).collect();
+        native_actions = names;
     }
     node.actions = map::actions(role, &states, interfaces, &native_actions);
     Ok(node)
+}
+
+/// The machine names of an element's actions. `GetActions` gives the
+/// *localized* names, which Chromium leaves empty and Firefox fills with
+/// `;;;` (batch 10: Electron 45, Firefox ESR 153); `GetName(i)` has the
+/// name then.
+pub(crate) async fn action_names(action: &ActionProxy<'_>) -> zbus::Result<Vec<String>> {
+    let list = action.get_actions().await?;
+    let mut names = Vec::with_capacity(list.len());
+    for (index, item) in list.into_iter().enumerate() {
+        if !item.name.chars().any(char::is_alphabetic)
+            && let Ok(index) = i32::try_from(index)
+            && let Ok(name) = action.get_name(index).await
+        {
+            names.push(name);
+        } else {
+            names.push(item.name);
+        }
+    }
+    Ok(names)
 }
 
 /// `value` comes from `Value` (numbers) or, for text-bearing elements, from
@@ -245,7 +265,14 @@ pub(crate) async fn app_info(
         .ok()
         .filter(|object| !object.is_null())
         .unwrap_or_else(|| self_ref.clone());
-    let pid = process_id(conn, &object).await.unwrap_or(0);
+    // Every object of an application lives on the application's own
+    // connection, so the element's bus name gives its pid. GTK 4.18 answers
+    // `GetApplication` with the registry's root (owned by at-spi2-registryd,
+    // measured in batch 10), so the application object is only the fallback.
+    let pid = match process_id(conn, self_ref).await {
+        Some(pid) => pid,
+        None => process_id(conn, &object).await.unwrap_or(0),
+    };
     AppInfo {
         name,
         pid,

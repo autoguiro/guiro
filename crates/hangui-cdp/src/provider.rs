@@ -361,6 +361,34 @@ impl CdpProvider {
         Ok((endpoint, target, page, index))
     }
 
+    /// A fresh read of the element of `key`; when its DOM node is gone, the
+    /// one entry that is `known` drawn again ([`Page::twin`]).
+    fn locate(
+        inner: &mut Inner,
+        key: &str,
+        known: Option<&Node>,
+    ) -> Result<(Endpoint, Target, Arc<Page>, usize)> {
+        match Self::element(inner, key, true) {
+            Err(err) if err.code == ErrorCode::Stale => {
+                let Some(known) = known else { return Err(err) };
+                let Some(Key {
+                    pid,
+                    target: Some(target_id),
+                    ..
+                }) = parse_key(key)
+                else {
+                    return Err(err);
+                };
+                let endpoint = Self::endpoint(inner, pid)?;
+                let target = Self::target(inner, &endpoint, &target_id)?;
+                let (page, _) = Self::page(inner, &endpoint, &target, false)?;
+                let index = page.twin(known).ok_or(err)?;
+                Ok((endpoint, target, page, index))
+            }
+            other => other,
+        }
+    }
+
     fn object_of(
         inner: &mut Inner,
         endpoint: &Endpoint,
@@ -898,7 +926,12 @@ impl Provider for CdpProvider {
         action.validate()?;
         let key = handle.key();
         let mut inner = self.lock();
-        let (endpoint, target, page, index) = Self::element(&mut inner, key, true)?;
+        // The element as the caller found it (the cache of its read).
+        let known = Self::element(&mut inner, key, false)
+            .ok()
+            .map(|(_, _, page, index)| page.entries[index].node.clone());
+        let (endpoint, target, page, index) = Self::locate(&mut inner, key, known.as_ref())?;
+        let key = &node_key(endpoint.pid, &target.id, &page.entries[index].key);
         let before = page.entries[index].node.clone();
         let backend = page.entries[index]
             .backend
@@ -912,7 +945,7 @@ impl Provider for CdpProvider {
         std::thread::sleep(SETTLE);
         let mut inner = self.lock();
         // An action may remove its element (a menu item closes its menu).
-        let after = match Self::element(&mut inner, key, true) {
+        let after = match Self::locate(&mut inner, key, Some(&before)) {
             Ok((_, _, page, index)) => page.entries[index].node.clone(),
             Err(err) if err.code == ErrorCode::Stale => before.clone(),
             Err(err) => return Err(err),

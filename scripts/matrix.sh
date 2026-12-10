@@ -15,8 +15,11 @@
 # Environment: HANGUI (binary, default `hangui`), MATRIX_DE (shell and
 # session, default `$XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE`), MATRIX_VERSION
 # (application version, default from dpkg for the launched binary),
-# MATRIX_LAUNCH (extra `launch` flags), MATRIX_LOG (where the command output
-# goes, default a temporary file whose path is printed).
+# MATRIX_LAUNCH (extra `launch` flags), MATRIX_OPEN (a selector invoked
+# before typing, to open the view that holds the field), MATRIX_ESCAPE
+# (press Escape after the invoke, to close the menu it opened), MATRIX_LOG
+# (where the command output goes, default a temporary file whose path is
+# printed).
 #
 # Each column is what the command did, never what it should do: `—` means
 # the step failed (its error is in the log), `skipped` that no selector was
@@ -25,7 +28,7 @@ set -uo pipefail
 
 HANGUI="${HANGUI:-hangui}"
 if [ $# -lt 3 ]; then
-    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
 fi
 APP="$1" INVOKE="$2" TYPE="$3"
@@ -62,6 +65,8 @@ if [ ${#LAUNCH[@]} -gt 0 ]; then
     fi
     : >"$LOG.out"
     h wait "$SEL" --timeout 15000 || true
+    # A window that is still building itself replaces the elements found.
+    sleep "${MATRIX_SETTLE:-3}"
     SEL_PID="application[pid=\"$pid\"]"
     [ -n "$pid" ] && SEL="$SEL_PID"
 fi
@@ -88,15 +93,33 @@ if [ -n "$INVOKE" ]; then
     if h do invoke "$SEL >> $INVOKE"; then
         act="$(grep -o 'via [a-z_]*' "$LOG.out" | head -1)"
     fi
+    # MATRIX_ESCAPE=1: a menu or popup the button opened would take the
+    # typing of step 4, so Escape closes it (not by default: in a nested
+    # Xephyr session Escape ended Electron 45, batch 10).
+    if [ -n "${MATRIX_ESCAPE:-}" ]; then
+        sleep 0.5
+        h key Escape || true
+    fi
 fi
 
 # 4. input: `type` into the field.
 typ="skipped"
 if [ -n "$TYPE" ]; then
+    if [ -n "${MATRIX_OPEN:-}" ]; then
+        h do invoke "$SEL >> $MATRIX_OPEN" || true
+        sleep 1
+    fi
     : >"$LOG.out"
     typ="—"
     if h type "hangui 10" --into "$SEL >> $TYPE"; then
         typ="$(grep -o 'via [a-z_]*' "$LOG.out" | head -1)"
+        # "ok" is what the input backend said; the text in the field is
+        # what happened (XTest reaches no native Wayland window).
+        sleep 0.5
+        : >"$LOG.out"
+        if h find "$SEL >> $TYPE" --format json && ! grep -q 'hangui 10' "$LOG.out"; then
+            typ="$typ, text not in the field"
+        fi
     fi
 fi
 

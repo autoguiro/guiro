@@ -117,6 +117,9 @@ window[name~="kaspersky"] >> tab_list > tab:nth(2)
 hangui doctor [<app>]                       окружение; для app — доступные ступени
 hangui launch [--probe auto|qt5|qt6|none] [--cdp] [--timeout MS] -- <cmd> [args]
                                             запуск приложения с зондом/CDP;
+                                            `--cdp` (Linux): Chromium/Electron с
+                                            `--remote-debugging-port=0`, порт из лога
+                                            или `DevToolsActivePort`; на Windows/macOS — `unsupported`
                                             ждёт `hello` (10000 мс), json: {pid,app,sources,log}
 hangui apps                                 [--format text|json]
 hangui tree [<selector>] [--depth N] [--all] [--source S] [--format text|json]
@@ -306,7 +309,12 @@ role[name=…]` и пути `application[…] > *:nth(N) > …`; селекто�
 (пачка 05): ключи оборачиваются как `"<номер провайдера>|<ключ>"`; на один
 pid — одно приложение: первый провайдер (a11y), у чьего узла есть дети
 (`child_count > 0`), иначе первый; `prefer` (`tree --source`) выбирает
-источник явно. `at_point` и `focused` спрашивают провайдеры с последнего
+источник явно. На Linux порядок провайдеров — CDP, a11y, зонд, vision
+(пачка 10): приложение, запущенное с `--cdp`, отвечает деревом CDP; ключи
+CDP — `cdp:<pid>`, `cdp:<pid>:<target>`, `cdp:<pid>:<target>:b<backendNodeId>`
+(узел без DOM-узла — `a<AXNodeId>`). Перерисованный фреймворком узел (DOM-узел
+заменён) остаётся тем же элементом, если в странице ровно один узел с его
+ролью, именем, DOM-id и тегом. `at_point` и `focused` спрашивают провайдеры с последнего
 (зонд раньше a11y) и берут первый непустой ответ. `input` и `screenshot`
 (кроме `Shot::Element`, который идёт источнику элемента) — первому
 провайдеру, ответившему не `unsupported`; на Linux без шины AT-SPI место
@@ -408,7 +416,8 @@ hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
 - Неизвестный путь — `404 not_found`; не тот метод — `400 usage`; тело не
   JSON или поле не того типа — `400 usage`; пустое тело = `{}`. Неизвестные
   поля тела игнорируются (новый клиент не ломает старый сервер, §11.5).
-- `launch`: на `--fixture` — `unsupported`; `cdp` — `unsupported` до пачки 10.
+- `launch`: на `--fixture` — `unsupported`; `cdp` работает на Linux (пачка 10), на
+  Windows/macOS — `unsupported`.
   Без зонда (`probe: none`; на Windows/macOS — и `auto`, зондов там ещё нет)
   сервер ждёт приложение с этим pid в дереве до `timeout_ms`; процесс
   вышел раньше — `internal` с путём лога (лаунчер, передавший работу другому

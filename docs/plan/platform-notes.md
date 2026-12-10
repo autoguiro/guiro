@@ -53,8 +53,20 @@
   (проверять и 8-битные, и UTF-16 строки). `doctor` должен уметь это сказать.
   **[проверено в 00: docs/research/linux-probe.md]**
 - Ubuntu задаёт `QT_ACCESSIBILITY=1` глобально; это не мост AT-SPI. **[проверено в 00]**
-- Chromium/Electron: дерево веб-контента появляется с
-  `--force-renderer-accessibility`; без флага — только рамка окна. **[проверить в 08]**
+- Chromium/Electron: при `IsEnabled=false` приложения нет на шине AT-SPI
+  даже с `--force-renderer-accessibility`; при `IsEnabled=true` дерево
+  веб-контента есть и без флага — флаг ступень a11y не меняет. Дерево a11y
+  бедное (Electron-образец: 5–8 узлов против 16 у CDP), поэтому для
+  Chromium/Electron основная ступень — CDP (`hangui launch --cdp`).
+  **[проверено в 10: Electron 45.7, VS Code 1.150, Debian 13]**
+- Chromium оставляет пустыми, а Firefox заполняет `;;;` локализованные имена
+  действий в `Action.GetActions`; машинное имя (`press`, `click`) есть только
+  в `GetName(i)` — без него `invoke` не находит действие. **[проверено в 10]**
+- GTK 4.18 публикует у активных виджетов только `sensitive` (без `enabled`) —
+  hangui считает `sensitive` за `enabled`; `GetApplication` отвечает корнем
+  реестра (владелец — at-spi2-registryd), поэтому pid берётся по шинному
+  имени самого элемента. У `GtkMenuButton` нет интерфейса `Action`
+  («Main Menu» gnome-text-editor 48 не вызвать). **[проверено в 10]**
 - Java Swing: нужен `java-atk-wrapper` — вне плана.
 
 ### Координаты
@@ -116,6 +128,9 @@
   **[lumepeer: ADR 0160]**
 - Cinnamon на Wayland не имеет бэкенда RemoteDesktop/ScreenCast → ошибка
   `unsupported`, совет «войти в сеанс Cinnamon (X11)». **[lumepeer: ADR 0166]**
+  На Cinnamon 6.4 Wayland XTest через XWayland доходит до X11-клиентов
+  (`GDK_BACKEND=x11 mousepad`: `type --into` вводит текст), до нативных
+  Wayland-окон — нет: `type` отвечает `ok`, а текста в поле нет. **[проверено в 10]**
 - Абсолютные координаты в портале — в координатах потока ScreenCast, т.е.
   для ввода по координатам на Wayland нужен ещё и выбор монитора. **[lumepeer: ADR 0010]**
 - XTest в XWayland не обходит портал: на GNOME XWayland запущен с

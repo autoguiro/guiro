@@ -345,6 +345,24 @@ impl Page {
     pub fn of_backend(&self, id: i64) -> Option<&Entry> {
         self.by_backend.get(&id).map(|&i| &self.entries[i])
     }
+
+    /// The entry that is `node` drawn again: frameworks replace DOM nodes on
+    /// re-render (VS Code rebuilds its title-bar buttons after each toggle,
+    /// batch 10), so an element is the same when exactly one entry of the
+    /// page has its role, name, DOM id and tag. Nameless nodes have no twin.
+    pub fn twin(&self, node: &Node) -> Option<usize> {
+        if node.name.is_none() && node.native_id.is_none() {
+            return None;
+        }
+        let mut same = self.entries.iter().enumerate().filter(|(_, entry)| {
+            entry.node.role == node.role
+                && entry.node.name == node.name
+                && entry.node.native_id == node.native_id
+                && entry.node.class == node.class
+        });
+        let (index, _) = same.next()?;
+        same.next().is_none().then_some(index)
+    }
 }
 
 fn text_of(value: &Value) -> Option<String> {
@@ -879,6 +897,13 @@ mod tests {
             })
         );
         assert_eq!(file.node.bounds, None, "no screen position on Wayland");
+
+        // A re-rendered node is found again by what it is; a nameless one is not.
+        let file_index = page.by_key["b5"];
+        assert_eq!(page.twin(&file.node), Some(file_index));
+        let mut nameless = file.node.clone();
+        nameless.name = None;
+        assert_eq!(page.twin(&nameless), None);
         assert!(file.node.states.contains(&State::Expandable));
         assert!(!file.node.states.contains(&State::Expanded));
         assert_eq!(
