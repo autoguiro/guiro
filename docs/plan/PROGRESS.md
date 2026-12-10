@@ -97,6 +97,12 @@
   --truth probe --expect Scan,Update,Reports,Settings,View --min-iou 0.8` (kesl-gui запущен через
   `hangui launch`, зонд — правда); `hangui do invoke` по `vision`-узлу «View» → «Protection Center» (на
   Wayland — через портал); MCP `snapshot` kesl-gui с `source: vision` → карта и PNG.
+- **12 (Windows, не VM):** зонд Qt на настоящем Qt 5-приложении для Windows — на машине владельца нет ни
+  Qt 5 SDK для MSVC, ни Qt 5-приложения (есть только Qt 6 у OBS). Нужны SDK той же минорной версии, что у цели:
+  `probes\qt5\build.ps1 -Qt5Dir C:\Qt\5.15.2\msvc2019_64 -Out $env:LOCALAPPDATA\hangui\probes\qt5\5.15\hangui_qt5_probe.dll`
+  (ещё ни разу не запускался), затем `hangui launch -- <app.exe>` → `doctor <app.exe>` называет зонд →
+  `tree --source probe` → `do invoke` по кнопке. Инъекция (`CREATE_SUSPENDED` + `LoadLibraryW`) проверена на
+  системной DLL, pipe-транспорт — на собственном сервере в тесте; Linux-сборка изменённого зонда — в WSL (PASS).
 
 ## Открытые вопросы владельцу
 
@@ -112,6 +118,8 @@
   («7»→«T», «=»→«E», «Quit»→«Ouit»); увеличение строки при распознавании (x2, x3) их не исправляет.
   Замер на kesl-gui — долг VM. Если там тоже < 90%: оставить `ocrs` или брать OCR ОС
   (Tesseract — внешняя зависимость, против D18; Windows.Media.Ocr — только Windows)?
+  Замер 12 на Windows: Windows.Media.Ocr вдвое быстрее, но подписи из одного знака не читает вовсе
+  (Калькулятор) и в рамки попадает реже → на Windows по умолчанию тоже `ocrs`, OCR ОС — `HANGUI_OCR=os`.
 
 ## Журнал
 

@@ -168,6 +168,10 @@ window "Kaspersky Endpoint Security" [focused]
 сумма — `internal`, `HANGUI_DOWNLOAD=0` — `unsupported`; `fix` — адреса файлов и
 каталог, куда положить их вручную.
 
+Windows (пачка 12): по умолчанию тоже `ocrs`; `HANGUI_OCR=os` читает
+`Windows.Media.Ocr` (языки профиля пользователя, без моделей) — быстрее, но
+теряет подписи из одного знака (platform-notes.md, Windows).
+
 ## 6. Ошибки и коды выхода
 
 | Код ошибки | Exit | Когда |
@@ -325,7 +329,7 @@ a11y занимает рабочий стол пачки 06 (`hangui_linux::conn
 | `{"cmd":"act","id":…,"action":"invoke"\|"focus"\|"set_value"\|"toggle","value"?:…,"no_fallback"?:true}` | `{"ok":true,"via":"semantic"\|"in_process"}` или ошибка §6 |
 | `{"cmd":"key","id"?:…,"chord":"ctrl+a"}`, `{"cmd":"type","id"?:…,"text":"…"}` | как `act` |
 
-Qt 5: сокет `qt5-<pid>.sock`; ответ уходит до действия (действие —
+Qt 5: сокет `qt5-<pid>.sock`, на Windows — pipe `\\.\pipe\hangui-qt5-<pid>` (зонд грузит `hangui launch`: процесс создаётся приостановленным, `LoadLibraryW` удалённым потоком; файл зонда — `hangui_qt5_probe.dll`, на Linux `libhangui_qt5_probe.so`, в `$HANGUI_PROBE_DIR/qt5/<major.minor>/`); ответ уходит до действия (действие —
 `QTimer::singleShot(0)`), поэтому клиент ждёт ~150 мс перед проверкой.
 `focused` есть только у узла с фокусом в активном окне приложения.
 `no_fallback` запрещает синтетический `QMouseEvent` (`via: in_process`).
@@ -409,7 +413,7 @@ hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
   JSON или поле не того типа — `400 usage`; пустое тело = `{}`. Неизвестные
   поля тела игнорируются (новый клиент не ломает старый сервер, §11.5).
 - `launch`: на `--fixture` — `unsupported`; `cdp` — `unsupported` до пачки 10.
-  Без зонда (`probe: none`; на Windows/macOS — и `auto`, зондов там ещё нет)
+  Без зонда (`probe: none`; на macOS — и `auto`, зондов там ещё нет)
   сервер ждёт приложение с этим pid в дереве до `timeout_ms`; процесс
   вышел раньше — `internal` с путём лога (лаунчер, передавший работу другому
   процессу: искать приложение через `apps`). Запущенный pid запоминается.

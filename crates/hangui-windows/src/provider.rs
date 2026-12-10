@@ -13,8 +13,8 @@ use windows::Win32::Foundation::POINT;
 
 use crate::com::{ComThread, com_error};
 use crate::events::Raw;
-use crate::{act, capture, input, process};
 use crate::uia::{Elem, Uia};
+use crate::{act, capture, input, process};
 
 /// Applications are processes with top-level windows (`app:<pid>`); their
 /// children are those windows, and below them every element is addressed by
@@ -142,7 +142,7 @@ impl UiaProvider {
     /// at its centre.
     fn focus_for_input(&self, handle: &Handle, node: &Node) -> Result<()> {
         if node.has_state(State::Focused) {
-            if let Some((x, y)) = center(node).ok() {
+            if let Ok((x, y)) = center(node) {
                 input::activate_at(x, y);
             }
             return Ok(());
@@ -404,7 +404,9 @@ impl Provider for UiaProvider {
                     .apps()?
                     .into_iter()
                     .filter(|(_, app)| {
-                        app.name.as_deref().is_some_and(|have| have.to_lowercase() == wanted)
+                        app.name
+                            .as_deref()
+                            .is_some_and(|have| have.to_lowercase() == wanted)
                             || app.pid.is_some_and(|pid| pid.to_string() == wanted)
                     })
                     .filter_map(|(_, app)| app.pid)
@@ -431,11 +433,11 @@ impl Provider for UiaProvider {
                     Error::unsupported(format!("{what} has no place on the screen"))
                 })?;
                 let elem = Self::elem(handle)?;
-                let hwnd = self
-                    .com
-                    .run(move |uia| {
-                        Ok(uia.root_window(elem.element.get())?.map(|hwnd| hwnd.0 as u64))
-                    })?;
+                let hwnd = self.com.run(move |uia| {
+                    Ok(uia
+                        .root_window(elem.element.get())?
+                        .map(|hwnd| hwnd.0 as u64))
+                })?;
                 let Some(id) = hwnd else {
                     return Err(Error::unsupported(format!(
                         "{what} is not inside a window that could be captured"

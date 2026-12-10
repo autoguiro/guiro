@@ -30,19 +30,29 @@ const VK_F13: u16 = 0x7C;
 /// The stroke for an evdev code; `None` for a code no keyboard position of
 /// §4 has.
 pub(crate) fn stroke(evdev: u16) -> Option<Stroke> {
-    let scan = |code: u16| Some(Stroke::Scan { code, extended: false });
-    let extended = |code: u16| Some(Stroke::Scan { code, extended: true });
+    let scan = |code: u16| {
+        Some(Stroke::Scan {
+            code,
+            extended: false,
+        })
+    };
+    let extended = |code: u16| {
+        Some(Stroke::Scan {
+            code,
+            extended: true,
+        })
+    };
     match evdev {
         // Escape .. F10, the main block and the keypad: for these the evdev
         // code is the set-1 scan code itself (both come from the XT keyboard).
         69 => Some(Stroke::Vk(VK_NUMLOCK)),
         1..=68 | 70..=83 => scan(evdev),
-        86 => scan(0x56),  // KEY_102ND, the key left of Z on ISO keyboards
-        87 => scan(0x57),  // F11
-        88 => scan(0x58),  // F12
-        96 => extended(0x1C),  // keypad Enter
-        97 => extended(0x1D),  // right Ctrl
-        98 => extended(0x35),  // keypad /
+        86 => scan(0x56),     // KEY_102ND, the key left of Z on ISO keyboards
+        87 => scan(0x57),     // F11
+        88 => scan(0x58),     // F12
+        96 => extended(0x1C), // keypad Enter
+        97 => extended(0x1D), // right Ctrl
+        98 => extended(0x35), // keypad /
         99 => Some(Stroke::Vk(VK_SNAPSHOT)),
         100 => extended(0x38), // right Alt (AltGr)
         102 => extended(0x47), // Home
@@ -130,15 +140,17 @@ mod tests {
         assert_eq!(of("ctrl+a"), [scan(0x1D), scan(0x1E)]);
         assert_eq!(of("alt+f4"), [scan(0x38), scan(0x3E)]);
         assert_eq!(of("enter"), [scan(0x1C)]);
-        assert_eq!(of("ctrl+shift+escape"), [scan(0x1D), scan(0x2A), scan(0x01)]);
+        assert_eq!(
+            of("ctrl+shift+escape"),
+            [scan(0x1D), scan(0x2A), scan(0x01)]
+        );
         assert_eq!(of("f12"), [scan(0x58)]);
     }
 
     #[test]
     fn navigation_keys_are_extended() {
         for name in [
-            "home", "end", "pageup", "pagedown", "up", "down", "left", "right", "insert",
-            "delete",
+            "home", "end", "pageup", "pagedown", "up", "down", "left", "right", "insert", "delete",
         ] {
             assert!(
                 matches!(of(name)[..], [Stroke::Scan { extended: true, .. }]),
@@ -165,11 +177,40 @@ mod tests {
         names.extend((0..=9).map(|n| format!("kp{n}")));
         names.extend(
             [
-                "enter", "escape", "tab", "space", "backspace", "delete", "insert", "home",
-                "end", "pageup", "pagedown", "up", "down", "left", "right", "ctrl", "shift",
-                "alt", "altgr", "super", "menu", "minus", "equal", "comma", "period", "slash",
-                "semicolon", "apostrophe", "grave", "backslash", "bracketleft", "bracketright",
-                "print", "capslock",
+                "enter",
+                "escape",
+                "tab",
+                "space",
+                "backspace",
+                "delete",
+                "insert",
+                "home",
+                "end",
+                "pageup",
+                "pagedown",
+                "up",
+                "down",
+                "left",
+                "right",
+                "ctrl",
+                "shift",
+                "alt",
+                "altgr",
+                "super",
+                "menu",
+                "minus",
+                "equal",
+                "comma",
+                "period",
+                "slash",
+                "semicolon",
+                "apostrophe",
+                "grave",
+                "backslash",
+                "bracketleft",
+                "bracketright",
+                "print",
+                "capslock",
             ]
             .map(str::to_owned),
         );
