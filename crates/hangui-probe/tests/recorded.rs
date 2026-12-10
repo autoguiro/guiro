@@ -232,6 +232,27 @@ fn hit_test_finds_the_deepest_element() {
     assert!(provider.at_point(-5000, -5000).unwrap().is_none());
 }
 
+/// kesl-gui on the «Protection Center» page (Debian 13 stand, 2026-12-10): a
+/// window-sized `QQuickRectangle` with `z: 10` and no children lies over the
+/// content (a frame). Qt passes input through it, and so does the hit-test;
+/// the back button's icon is part of the button.
+#[test]
+fn hit_test_passes_through_a_frame_on_top_to_the_button() {
+    let (provider, _) = provider("kesl-gui-live-qt5.9.5.json", OK);
+    let (_, back) = one(
+        &provider,
+        r#"application[name="kesl-gui"] >> pane[name="Protection Center"] >> button"#,
+    );
+    let b = back.bounds.unwrap();
+    let (_, hit) = provider
+        .at_point(b.x + b.w / 2, b.y + b.h / 2)
+        .unwrap()
+        .unwrap();
+    assert_eq!(hit.role, Role::Button, "{hit:?}");
+    assert_eq!(hit.bounds, back.bounds);
+    assert_eq!(hit.class, back.class);
+}
+
 #[test]
 fn probe_errors_keep_their_code() {
     let (provider, _) = provider(
