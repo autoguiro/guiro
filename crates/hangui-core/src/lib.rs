@@ -4,6 +4,7 @@
 //! Section numbers refer to `docs/plan/contracts.md`.
 
 mod action;
+mod effect;
 mod error;
 mod fixture;
 mod image;
@@ -18,6 +19,7 @@ mod wait;
 mod wire;
 
 pub use action::{Action, ActionKind, ActionOutcome, MouseButton, Via};
+pub use effect::{same_value, unmet_effect};
 pub use error::{Error, ErrorCode, Result};
 pub use fixture::{FixtureProvider, JournalEntry};
 pub use image::Image;

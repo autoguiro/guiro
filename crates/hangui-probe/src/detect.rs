@@ -50,6 +50,9 @@ pub fn detect_qt(exe: &Path) -> Result<Detected> {
     if let Some(pe) = crate::pe::read_pe(&bytes)? {
         return Ok(detect_pe(exe, &pe));
     }
+    if let Some(macho) = crate::macho::read_macho(&bytes)? {
+        return Ok(detect_macho(exe, &macho));
+    }
     let Some(info) = read_dynamic(&bytes)? else {
         return Ok(Detected::NotElf);
     };
@@ -126,6 +129,73 @@ fn detect_pe(exe: &Path, pe: &crate::pe::PeInfo) -> Detected {
         core,
         atspi_bridge: None,
     })
+}
+
+/// A Mach-O executable (batch 14): `QtCore.framework/Versions/5/QtCore` (or
+/// `libQt5Core.5.dylib`) among its libraries, `@rpath`, `@executable_path`
+/// and `@loader_path` expanded the way dyld does for the main executable,
+/// and the version from the build string inside QtCore. No AT-SPI on macOS.
+fn detect_macho(exe: &Path, info: &crate::macho::MachInfo) -> Detected {
+    let Some((major, lib)) = info.dylibs.iter().find_map(|lib| {
+        [
+            (5, "QtCore.framework/Versions/5/QtCore"),
+            (6, "QtCore.framework/Versions/A/QtCore"),
+            (5, "libQt5Core.5.dylib"),
+            (6, "libQt6Core.6.dylib"),
+        ]
+        .into_iter()
+        .find(|(_, tail)| lib.ends_with(tail))
+        .map(|(major, _)| (major, lib.clone()))
+    }) else {
+        return Detected::NotQt;
+    };
+    let origin = origin_of(exe);
+    let here = |path: &str| {
+        PathBuf::from(
+            path.replace("@executable_path", &origin.to_string_lossy())
+                .replace("@loader_path", &origin.to_string_lossy()),
+        )
+    };
+    let candidates: Vec<PathBuf> = match lib.strip_prefix("@rpath/") {
+        Some(rest) => info
+            .rpaths
+            .iter()
+            .map(|rpath| here(rpath).join(rest))
+            .collect(),
+        None => vec![here(&lib)],
+    };
+    let core = candidates.into_iter().find(|path| path.is_file());
+    let version = core
+        .as_deref()
+        .and_then(|core| build_string_version(&std::fs::read(core).ok()?));
+    Detected::Qt(QtInfo {
+        major,
+        version,
+        core,
+        atspi_bridge: None,
+    })
+}
+
+/// Why `DYLD_INSERT_LIBRARIES` cannot reach `exe` (batch 14): the hardened
+/// runtime or a restricted signature, or System Integrity Protection over
+/// system paths. `None` for a binary dyld will insert a probe into, and for
+/// anything that is not a Mach-O file.
+#[must_use]
+pub fn injection_blocker(exe: &Path) -> Option<String> {
+    let shown = exe.display().to_string();
+    if ["/System/", "/usr/", "/bin/", "/sbin/"]
+        .iter()
+        .any(|root| shown.starts_with(root))
+    {
+        return Some(format!(
+            "{shown} is under System Integrity Protection: dyld ignores \
+             DYLD_INSERT_LIBRARIES for it"
+        ));
+    }
+    let bytes = std::fs::read(exe).ok()?;
+    let info = crate::macho::read_macho(&bytes).ok()??;
+    info.injection_blocker()
+        .map(|why| format!("{shown}: {why}"))
 }
 
 /// `$ORIGIN`: the directory of the executable, links resolved (ld.so).
@@ -254,6 +324,53 @@ mod tests {
         let plain = dir.join("plain.exe");
         std::fs::write(&plain, crate::pe::tests::tiny_pe(&["KERNEL32.dll"])).unwrap();
         assert_eq!(detect_qt(&plain).unwrap(), Detected::NotQt);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_mac_executable_finds_its_qt_framework_through_rpath() {
+        let dir = std::env::temp_dir().join(format!("hangui-detect-macho-{}", std::process::id()));
+        let macos = dir.join("App.app/Contents/MacOS");
+        let core = dir.join("App.app/Contents/Frameworks/QtCore.framework/Versions/5");
+        std::fs::create_dir_all(&macos).unwrap();
+        std::fs::create_dir_all(&core).unwrap();
+        #[cfg(unix)]
+        let (macos, core) = (
+            std::fs::canonicalize(&macos).unwrap(),
+            std::fs::canonicalize(&core).unwrap(),
+        );
+        std::fs::write(
+            core.join("QtCore"),
+            b"\xcf\xfa\xed\xfe...Qt 5.15.2 (x86_64-little_endian-lp64 shared (dynamic) release build; by Clang 12.0.0)",
+        )
+        .unwrap();
+        let app = macos.join("App");
+        std::fs::write(
+            &app,
+            crate::macho::tests::fake(
+                &["@rpath/QtCore.framework/Versions/5/QtCore"],
+                &["@executable_path/../Frameworks"],
+                None,
+                "",
+            ),
+        )
+        .unwrap();
+        let Detected::Qt(info) = detect_qt(&app).unwrap() else {
+            panic!("not detected as Qt");
+        };
+        assert_eq!(info.minor(), Some((5, 15)));
+        assert!(
+            info.core
+                .is_some_and(|path| path.ends_with("Versions/5/QtCore"))
+        );
+        assert_eq!(injection_blocker(&app), None);
+        let hardened = macos.join("Hardened");
+        std::fs::write(
+            &hardened,
+            crate::macho::tests::fake(&[], &[], Some(crate::macho::CS_RUNTIME), ""),
+        )
+        .unwrap();
+        assert!(injection_blocker(&hardened).is_some());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

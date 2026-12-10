@@ -85,8 +85,8 @@ fn platform_provider(prefer: Option<Source>) -> Result<Box<dyn Provider>> {
 }
 
 #[cfg(target_os = "macos")]
-fn platform_provider(_prefer: Option<Source>) -> Result<Box<dyn Provider>> {
-    Ok(Box::new(hangui_macos::AxProvider::connect()?))
+fn platform_provider(prefer: Option<Source>) -> Result<Box<dyn Provider>> {
+    Ok(Box::new(crate::probe::macos_provider(prefer)?))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]

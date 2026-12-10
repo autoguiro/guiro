@@ -992,6 +992,13 @@ void startServer()
     std::fprintf(stderr, "hangui-probe: listening on %s (Qt %s)\n", qPrintable(path), qVersion());
 }
 
+// The variable that loaded the probe (macOS: dyld, batch 14).
+#ifdef Q_OS_MACOS
+const char *const kPreloadVar = "DYLD_INSERT_LIBRARIES";
+#elif !defined(Q_OS_WIN)
+const char *const kPreloadVar = "LD_PRELOAD";
+#endif
+
 // Processes the application starts should not load the probe: it serves one
 // application, the one hangui launched.
 void forgetPreload()
@@ -999,7 +1006,7 @@ void forgetPreload()
 #ifdef Q_OS_WIN
     // A DLL loaded with LoadLibraryW is not inherited by child processes.
 #else
-    const char *preload = std::getenv("LD_PRELOAD");
+    const char *preload = std::getenv(kPreloadVar);
     if (!preload)
         return;
     std::string kept;
@@ -1018,9 +1025,9 @@ void forgetPreload()
         start = end + 1;
     }
     if (kept.empty())
-        unsetenv("LD_PRELOAD");
+        unsetenv(kPreloadVar);
     else
-        setenv("LD_PRELOAD", kept.c_str(), 1);
+        setenv(kPreloadVar, kept.c_str(), 1);
 #endif
 }
 

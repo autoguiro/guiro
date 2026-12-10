@@ -228,10 +228,11 @@ fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
     )
 }
 
-/// AX; without the Accessibility permission every command stops here (batch 13).
+/// AX merged with the probes and the pixels of every window (batch 14);
+/// without the Accessibility permission every command stops here (batch 13).
 #[cfg(target_os = "macos")]
-fn platform_provider(_command: &Command) -> Result<hangui_macos::AxProvider> {
-    hangui_macos::AxProvider::connect()
+fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
+    probe::macos_provider(probe::prefer(command))
 }
 
 fn no_provider() -> Error {
@@ -249,7 +250,8 @@ fn doctor(app: Option<&str>, format: Format, request: bool) -> Result<()> {
     print_checks(&checks(app), format)
 }
 
-/// `doctor --request`: the system's Accessibility prompt (batch 13).
+/// `doctor --request`: the system's Accessibility and Screen Recording
+/// prompts (batches 13, 14).
 #[cfg(target_os = "macos")]
 fn request_permission() -> Result<()> {
     let _ = hangui_macos::request_accessibility();
@@ -285,6 +287,7 @@ fn checks(app: Option<&str>) -> Vec<Check> {
 #[cfg(target_os = "macos")]
 fn checks(app: Option<&str>) -> Vec<Check> {
     let mut checks = hangui_macos::doctor(app);
+    checks.extend(hangui_probe::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
     checks

@@ -1,6 +1,11 @@
-//! `hangui launch` on Linux (batch 05 task 3): start the application with the
-//! probe in `LD_PRELOAD`, without a shell in between (a shell would load the
-//! probe too), and wait until the probe says `hello`.
+//! `hangui launch` on Linux (batch 05 task 3) and macOS (batch 14): start the
+//! application with the probe in `LD_PRELOAD` (macOS: `DYLD_INSERT_LIBRARIES`),
+//! without a shell in between (a shell would load the probe too), and wait
+//! until the probe says `hello`.
+//!
+//! On macOS dyld ignores the variable for a binary with the hardened runtime
+//! or under System Integrity Protection: `choose` already started such a
+//! program without a probe (or refused `--probe qt5`).
 
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -14,9 +19,44 @@ use crate::socket::{UnixTransport, socket_dir, sockets};
 pub use crate::start::{Launched, ProbeChoice};
 use crate::start::{choose, log_tail};
 
+/// The variable dyld or ld.so loads extra libraries from.
+const PRELOAD: &str = if cfg!(target_os = "macos") {
+    "DYLD_INSERT_LIBRARIES"
+} else {
+    "LD_PRELOAD"
+};
+
+/// An application bundle (`TextEdit.app`) names the binary in
+/// `Contents/MacOS`: the one with the bundle's name, else the only one.
+fn bundle_binary(bundle: &Path) -> Option<PathBuf> {
+    let dir = bundle.join("Contents").join("MacOS");
+    let stem = bundle.file_stem()?;
+    let named = dir.join(stem);
+    if named.is_file() {
+        return Some(named);
+    }
+    let mut files = std::fs::read_dir(&dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file());
+    match (files.next(), files.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
+    }
+}
+
 fn resolve(program: &str) -> Result<PathBuf> {
     if program.contains('/') {
-        let path = PathBuf::from(program);
+        let path = PathBuf::from(program.trim_end_matches('/'));
+        if cfg!(target_os = "macos")
+            && path.is_dir()
+            && path.extension().is_some_and(|ext| ext == "app")
+        {
+            return bundle_binary(&path).ok_or_else(|| {
+                Error::not_found(format!("{program}: no binary in Contents/MacOS"))
+            });
+        }
         return if path.is_file() {
             Ok(path)
         } else {
@@ -34,8 +74,27 @@ fn resolve(program: &str) -> Result<PathBuf> {
         })
 }
 
+/// Parent pid from `proc_pidinfo(PROC_PIDTBSDINFO)`.
+#[cfg(target_os = "macos")]
+fn parent_of(pid: u32) -> Option<u32> {
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = i32::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: `info` is a buffer of `size` bytes for this flavour.
+    let got = unsafe {
+        libc::proc_pidinfo(
+            i32::try_from(pid).ok()?,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            std::ptr::from_mut(&mut info).cast(),
+            size,
+        )
+    };
+    (got == size).then_some(info.pbi_ppid)
+}
+
 /// Parent pid from `/proc/<pid>/stat` (the name in parentheses may hold
 /// spaces and parentheses itself, so the fields start after the last `)`).
+#[cfg(target_os = "linux")]
 fn parent_of(pid: u32) -> Option<u32> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let rest = &stat[stat.rfind(')')? + 1..];
@@ -107,13 +166,13 @@ pub fn launch_in(
         cmd.current_dir(dir);
     }
     if let Some(build) = &probe {
-        let preload = match std::env::var("LD_PRELOAD") {
+        let preload = match std::env::var(PRELOAD) {
             Ok(existing) if !existing.is_empty() => {
                 format!("{}:{existing}", build.path.display())
             }
             _ => build.path.display().to_string(),
         };
-        cmd.env("LD_PRELOAD", preload);
+        cmd.env(PRELOAD, preload);
     }
     let mut child = cmd
         .spawn()
