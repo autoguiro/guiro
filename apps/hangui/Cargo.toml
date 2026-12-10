@@ -30,3 +30,6 @@ hangui-linux = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 hangui-windows = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+hangui-macos = { workspace = true }

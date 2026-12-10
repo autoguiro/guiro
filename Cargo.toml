@@ -4,6 +4,7 @@ members = [
     "crates/hangui-core",
     "crates/hangui-http",
     "crates/hangui-linux",
+    "crates/hangui-macos",
     "crates/hangui-mcp",
     "crates/hangui-probe",
     "crates/hangui-vision",
@@ -22,6 +23,7 @@ repository = "https://github.com/insigmo/hangui"
 hangui-core = { path = "crates/hangui-core", version = "0.1.0" }
 hangui-http = { path = "crates/hangui-http", version = "0.1.0" }
 hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
+hangui-macos = { path = "crates/hangui-macos", version = "0.1.0" }
 hangui-mcp = { path = "crates/hangui-mcp", version = "0.1.0" }
 hangui-probe = { path = "crates/hangui-probe", version = "0.1.0" }
 hangui-vision = { path = "crates/hangui-vision", version = "0.1.0" }
@@ -83,6 +85,38 @@ windows = { version = "0.62", default-features = false, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core = { version = "0.62", default-features = false, features = ["std"] }
+# D5 (macOS, batch 13): objc2 bindings, only the frameworks and classes used.
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-application-services = { version = "0.3", default-features = false, features = [
+    "std",
+    "libc",
+    "AXError",
+    "AXUIElement",
+    "AXValue",
+    "HIServices",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "CFArray",
+    "CFCGTypes",
+    "CFDate",
+    "CFDictionary",
+    "CFNumber",
+    "CFRunLoop",
+    "CFString",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "libc",
+    "NSRunningApplication",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSEnumerator",
+    "NSString",
+    "NSURL",
+] }
 # D11 (batch 08): the MCP server over stdio. `chrono` is left out (default in
 # rmcp 3, unused here); `base64` encodes the PNG of `snapshot`/`screenshot`.
 rmcp = { version = "3.8", default-features = false, features = [

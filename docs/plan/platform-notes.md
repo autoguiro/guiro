@@ -210,6 +210,29 @@
   не несёт key code, аккорды ломаются. **[lumepeer: ADR 0108]**
 - `AXUIElementSetMessagingTimeout` — иначе зависшее приложение вешает обход. **[док]**
 - Chromium/Electron: выставить `AXManualAccessibility` (Electron) или
-  `AXEnhancedUserInterface` на элементе приложения, иначе дерева нет. **[проверить в 11]**
+  `AXEnhancedUserInterface` на элементе приложения, иначе дерева нет. Electron 45:
+  после `AXManualAccessibility` дерево веб-страницы есть сразу (ссылки, заголовки).
+  **[пачка 13]**
 - Координаты AX — точки, начало в левом верхнем углу главного дисплея. **[док]**
 - `AXObserver` (события) требует CFRunLoop в своём потоке. **[док]**
+
+Замеры пачки 13 (macOS 26.7.2, x86_64, всё по SSH):
+
+- **TCC по SSH** списывается на «ответственный» процесс
+  `/usr/libexec/sshd-keygen-wrapper` (не на бинарь hangui): запись в Accessibility
+  нужна ему, и тогда она есть у любого SSH-входа. Первое включение переключателя
+  не сработало (`authValue=0, authReason=4`); помогло удалить запись «−» и добавить
+  «+». Диагностика: `/usr/bin/log show --last 1m --predicate 'process == "tccd"'`,
+  строки `AUTHREQ_ATTRIBUTION`/`AUTHREQ_RESULT` (в zsh `log` — встроенная команда,
+  нужен полный путь).
+- Системный `AXFocusedUIElement` из SSH-сессии отвечает `kAXErrorCannotComplete`;
+  hit-test (`AXUIElementCopyElementAtPosition` на системном элементе) работает.
+  Фокус берётся у приложения с `AXFrontmost`.
+- `NSWorkspace.runningApplications` в долгоживущем процессе без главного run loop
+  (`serve`, `mcp`) замирает на первом чтении. Вместо него — `proc_listallpids` +
+  `NSRunningApplication(processIdentifier:)` на каждый вызов (~0,1 с).
+- `AXFocused = 1` бывает не только у элемента с фокусом: у каждой ячейки сайдбара
+  Finder. Ниже окна `focused` — только у `AXFocusedUIElement` приложения.
+- Chromium отдаёт `AXExpanded`/`AXDisclosing = false` у каждого веб-элемента:
+  «можно развернуть» — только при `true` или у ролей, которые раскрываются.
+- `CFHash` одного элемента одинаков между чтениями и процессами — годится в ключ.

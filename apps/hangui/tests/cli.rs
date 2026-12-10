@@ -253,17 +253,18 @@ fn every_exit_code_of_section_six_is_reachable() {
         );
     }
     // Without `--fixture` the OS provider answers: AT-SPI on Linux (batch 02),
-    // UIA on Windows (batch 11). The exit code depends on the session the test
-    // runs in, but it is always a §6 code. macOS has no provider yet (batch 13).
+    // UIA on Windows (batch 11), AX on macOS (batch 13; exit 6 without the
+    // Accessibility permission). The exit code depends on the session the test
+    // runs in, but it is always a §6 code.
     let output = hangui(&["tree", "--depth", "1"]);
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     assert!(
         matches!(output.status.code(), Some(0 | 3 | 6)),
         "tree without a fixture: {:?} {}",
         output.status.code(),
         stderr(&output)
     );
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         assert_eq!(output.status.code(), Some(5));
         assert!(stderr(&output).contains("--fixture"), "{}", stderr(&output));
@@ -271,6 +272,16 @@ fn every_exit_code_of_section_six_is_reachable() {
     // A fixture that is not there is a bad argument.
     let output = hangui(&["--fixture", "no/such/file.json", "tree"]);
     assert_eq!(output.status.code(), Some(2));
+}
+
+/// `doctor --request` asks macOS for the Accessibility permission (batch 13);
+/// elsewhere there is nothing to ask. Not run on macOS: it shows the prompt.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn doctor_request_is_macos_only() {
+    let output = hangui(&["doctor", "--request"]);
+    assert_eq!(output.status.code(), Some(5), "{}", stderr(&output));
+    assert!(stderr(&output).contains("macOS"), "{}", stderr(&output));
 }
 
 #[test]

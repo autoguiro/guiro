@@ -28,6 +28,9 @@ pub enum Command {
         app: Option<String>,
         #[arg(long, value_enum, default_value = "text")]
         format: Format,
+        /// Ask macOS for the Accessibility permission (the system's prompt)
+        #[arg(long)]
+        request: bool,
     },
 
     /// Read or turn on the accessibility flag (Linux only, §5)

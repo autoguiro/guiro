@@ -56,6 +56,9 @@
     требует пакет `kesl (= 12.5.0-1569)`, которого нет — его даёт владелец.
   - `ssh beta@betals-mac`: macOS 26.7.2 (x86_64), 4 ядра, 8 ГБ, Command Line Tools
     (без полного Xcode), Rust 1.100.1 (rustup). Стенд для пачек 13 и 14.
+    С 2026-12-10 Accessibility выдан `/usr/libexec/sshd-keygen-wrapper` (так TCC видит
+    SSH-сессии): **владелец выключает его после пачки 14**. Electron 45.7.0 (официальный
+    релиз) — `~/Applications/Electron.app`. Сборка с Windows: `scripts/mac-sync.sh`.
 
 ## Долг приёмки на VM
 

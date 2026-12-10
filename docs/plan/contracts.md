@@ -34,7 +34,7 @@ JSON-вид (поле опускается, если ОС его не дала; 
 - `source` — `a11y` | `probe` | `cdp` | `vision` (architecture.md).
   `confidence` — только у `vision` (0..1); у остальных поле опускается.
 - `class` — класс тулкита (`QPushButton`, `KLButton_QMLTYPE_10`, UIA
-  `ClassName`, DOM-тег для `cdp`).
+  `ClassName`, DOM-тег для `cdp`; AX — `AXSubrole`, класса в AX нет: пачка 13).
 - `native_id` — UIA `AutomationId`, AT-SPI `accessible_id` (атрибут `id`),
   AX `AXIdentifier`.
 - `bounds` — экранные координаты в физических пикселях (Windows, X11) или
@@ -114,7 +114,8 @@ window[name~="kaspersky"] >> tab_list > tab:nth(2)
 ## 5. CLI (`hangui`)
 
 ```
-hangui doctor [<app>]                       окружение; для app — доступные ступени
+hangui doctor [<app>] [--request]           окружение; для app — доступные ступени;
+                                            --request — системный запрос Accessibility (macOS)
 hangui launch [--probe auto|qt5|qt6|none] [--cdp] [--timeout MS] -- <cmd> [args]
                                             запуск приложения с зондом/CDP;
                                             ждёт `hello` (10000 мс), json: {pid,app,sources,log}
@@ -269,7 +270,8 @@ pub struct Check {
 ```
 
 `Handle` — непрозрачный платформенный указатель (AT-SPI: bus name + object
-path; UIA: элемент + RuntimeId; AX: `AXUIElementRef`; зонд: pid + id объекта;
+path; UIA: элемент + RuntimeId; AX: `AXUIElementRef`, ключ `app:<pid>` у приложения и
+`ax:<pid>:<CFHash>` ниже (пачка 13); зонд: pid + id объекта;
 vision: ключ `v<pid>/w<окно>/<роль>@x,y,w,h`, прямоугольник в окне; при
 перечитывании элемент ищется по прямоугольнику с IoU > 0,5). Равенство, хэш и `Debug` — по ключу; ключ
 остаётся прежним между вызовами, умерший элемент → `stale`. `apps()` отдаёт
