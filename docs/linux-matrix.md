@@ -1,0 +1,154 @@
+# Linux support matrix
+
+What hangui did with each application in each desktop shell, measured on
+2026-12-10 by [`scripts/matrix.sh`](../scripts/matrix.sh) (batch 10). Every
+cell is what the command did, never what it should do.
+
+**Stand.** Debian 13 (trixie), kernel 6.12, AT-SPI 2.56, hangui built from
+this repository (debug build). Applications: mousepad 0.6.3 (GTK3),
+gnome-text-editor 48.3 (GTK 4.18), Firefox ESR 153.5.1, Electron 45.7.0 (the
+sample in `tests/apps/electron-sample`), VS Code 1.150.0 (portable build).
+
+**Sessions.** The stand's own graphical session is Cinnamon 6.4.10 on
+Wayland. The other shells ran *nested*: an X11 session started inside
+`Xephyr :2` with its own session bus (`dbus-run-session`), every toolkit
+told to use X11 (`GDK_BACKEND=x11`, `MOZ_ENABLE_WAYLAND=0`,
+`ELECTRON_OZONE_PLATFORM_HINT=x11`). A nested session is a real window
+manager, panel and accessibility bus, but focus rules and notification
+pop-ups differ from a login session, so its rows are marked "Xephyr".
+
+## Columns
+
+- **rung** — the source of the first node of `hangui tree --depth 4`:
+  `a11y` (AT-SPI), `cdp` (Chrome DevTools Protocol, `hangui launch --cdp`),
+  `probe` (Qt probe), `vision` (OCR).
+- **read** — nodes and named nodes in that tree.
+- **action** — `hangui do invoke` of a harmless button, and how it was done
+  (`via semantic`: the toolkit's own action; `via in_process`: CDP input
+  inside the page; `via input`: OS input).
+- **input** — `hangui type "hangui 10" --into <field>`, then the field is read
+  back. "text not in the field" means the input backend said `ok` but the
+  text did not arrive.
+- `—` — the step failed; the cause is in the notes under the table.
+
+## Results
+
+All rows were measured on 2026-12-10.
+
+| Shell (session) | Application | rung | read | action | input |
+|-----------------|-------------|------|------|--------|-------|
+| Cinnamon 6.4.10 (Wayland, login) | mousepad 0.6.3 (GTK3) | a11y | 17 nodes, 6 named | via semantic | — [1] |
+| Cinnamon 6.4.10 (Wayland, login) | gnome-text-editor 48.3 (GTK4) | a11y | 5 nodes, 2 named | via semantic | — [2] |
+| Cinnamon 6.4.10 (Wayland, login) | Electron 45.7 sample, `--cdp` | cdp | 16 nodes, 15 named | via semantic | via in_process |
+| Cinnamon 6.4.10 (Wayland, login) | Electron 45.7 sample | a11y | 8 nodes, 5 named | via semantic | — [2] |
+| Cinnamon 6.4.10 (Wayland, login) | VS Code 1.150.0, `--cdp` | cdp | 88 nodes, 76 named | via semantic | via in_process |
+| Cinnamon 6.4.10 (Wayland, login) | Firefox ESR 153.5.1 | a11y | 45 nodes, 31 named | via semantic | — [1] |
+| GNOME 48 (X11, Xephyr) | mousepad 0.6.3 (GTK3) | — [3] | — | — | — |
+| GNOME 48 (X11, Xephyr) | gnome-text-editor 48.3 (GTK4) | a11y | 5 nodes, 2 named | via semantic | via input |
+| GNOME 48 (X11, Xephyr) | Electron 45.7 sample, `--cdp` | cdp | 16 nodes, 15 named | via semantic | via in_process |
+| GNOME 48 (X11, Xephyr) | Electron 45.7 sample | a11y | 5 nodes, 2 named | via semantic | via input |
+| GNOME 48 (X11, Xephyr) | VS Code 1.150.0, `--cdp` | cdp | 2 nodes, 2 named [4] | — [4] | — [4] |
+| GNOME 48 (X11, Xephyr) | Firefox ESR 153.5.1 | a11y | 45 nodes, 31 named | via semantic | via input |
+| XFCE 4.20 (X11, Xephyr) | mousepad 0.6.3 (GTK3) | a11y | 8 nodes, 2 named | via semantic | — [5] |
+| XFCE 4.20 (X11, Xephyr) | gnome-text-editor 48.3 (GTK4) | a11y | 5 nodes, 2 named | via semantic | via input |
+| XFCE 4.20 (X11, Xephyr) | Electron 45.7 sample, `--cdp` | cdp | 16 nodes, 15 named | via semantic | via in_process |
+| XFCE 4.20 (X11, Xephyr) | Electron 45.7 sample | a11y | 5 nodes, 2 named | via semantic | via input |
+| XFCE 4.20 (X11, Xephyr) | VS Code 1.150.0, `--cdp` | cdp | 88 nodes, 76 named | via semantic | via in_process |
+| XFCE 4.20 (X11, Xephyr) | Firefox ESR 153.5.1 | a11y | 45 nodes, 31 named | via semantic | via input |
+| MATE 1.26 (X11, Xephyr) | mousepad 0.6.3 (GTK3) | a11y | 8 nodes, 2 named | via semantic | — [5] |
+| MATE 1.26 (X11, Xephyr) | gnome-text-editor 48.3 (GTK4) | a11y | 5 nodes, 2 named | via semantic | via input, text not in the field [6] |
+| MATE 1.26 (X11, Xephyr) | Electron 45.7 sample, `--cdp` | cdp | 16 nodes, 15 named | via semantic | via in_process |
+| MATE 1.26 (X11, Xephyr) | Electron 45.7 sample | a11y | 5 nodes, 2 named | via semantic | via input |
+| MATE 1.26 (X11, Xephyr) | VS Code 1.150.0, `--cdp` | cdp | 89 nodes, 77 named | via semantic | via in_process |
+| MATE 1.26 (X11, Xephyr) | Firefox ESR 153.5.1 | a11y | 45 nodes, 31 named | via semantic | via input |
+| Cinnamon 6.4.10 (X11, Xephyr) | mousepad 0.6.3 (GTK3) | a11y | 8 nodes, 2 named | via semantic | via input, text not in the field [6] |
+| Cinnamon 6.4.10 (X11, Xephyr) | gnome-text-editor 48.3 (GTK4) | a11y | 5 nodes, 2 named | via semantic | via input, text not in the field [6] |
+| Cinnamon 6.4.10 (X11, Xephyr) | Electron 45.7 sample, `--cdp` | cdp | 16 nodes, 15 named | via semantic | via in_process |
+| Cinnamon 6.4.10 (X11, Xephyr) | Electron 45.7 sample | a11y | 5 nodes, 2 named | via semantic | via input, text not in the field [6] |
+| Cinnamon 6.4.10 (X11, Xephyr) | VS Code 1.150.0, `--cdp` | cdp | 89 nodes, 77 named | via semantic | via in_process |
+| Cinnamon 6.4.10 (X11, Xephyr) | Firefox ESR 153.5.1 | a11y | 45 nodes, 31 named | via semantic | via input |
+
+The selectors, per application: mousepad — invoke `menu[name="Help"]`, type
+into `tab:selected >> text`; gnome-text-editor — `button[name="Maximize"]`,
+`pane[name="New Document"] >> text`; Electron sample — `button[name="Greet"]`,
+`edit[name="Name"]`; VS Code — `toggle_button[name^="Toggle Panel"]`, then
+`tab[name^="Search"]` opens the view and the text goes into
+`edit[name^="Search"]`; Firefox — `button[name="List all tabs"]`,
+`*[id="urlbar-input"]`.
+
+VS Code, the batch's own check: `tree` shows the menu bar items (File, Edit,
+Selection, …) and the activity-bar tabs (Explorer, Search, Source Control, …);
+`invoke` of "Toggle Panel" opens the panel with its Problems/Output tabs.
+
+## Not checked
+
+| Shell | Why |
+|-------|-----|
+| KDE Plasma (X11, Wayland) | no stand: Plasma is not installed (needs root: `sudo apt install kde-plasma-desktop`) |
+| GNOME 48 on Wayland | not run: a nested `gnome-shell --nested` was not tried, and logging the stand into it changes the owner's session; input there goes through the RemoteDesktop portal, whose consent dialog needs a person — acceptance debt |
+| XFCE 4.20 on Wayland | no compositor: `startxfce4 --wayland` needs labwc or wayfire (root: `sudo apt install labwc`) |
+
+| Application | Why |
+|-------------|-----|
+| kwrite (Qt6, KF6) | not installed; needs root: `sudo apt install kwrite` |
+| a Qt5 application | none installed; e.g. `sudo apt install vlc` (VLC 3 is Qt5) |
+| kesl-gui (own Qt 5.9.5) | needs the `kesl` package (12.5.0-1569) from the owner; the probe rung for it is batch 05's acceptance on the VM |
+
+## Notes
+
+1. Cinnamon on Wayland has no RemoteDesktop portal, and XTest through
+   XWayland reaches X11 clients only: `type` answers `ok` for a native
+   Wayland window, but nothing arrives. `doctor` says so (`input` warning).
+   An X11 client in the same session takes the input
+   (`GDK_BACKEND=x11 mousepad`: `type --into` wrote the text, checked by hand).
+   CDP input never leaves the page, so it works in any session.
+2. The field has no focus, and to give it focus hangui would click it, but a
+   native Wayland window has no screen coordinates (§1): `unsupported` with
+   that explanation.
+3. GNOME nested with `gnome-session --builtin`: mousepad's window was there,
+   but mousepad never appeared on the accessibility bus (`doctor`: "the
+   toolkit publishes no AT-SPI tree"). The cause was not found; GTK4 and
+   Electron did appear in the same session.
+4. The VS Code workbench was not loaded after `wait` (15 s) plus 3 s; in the
+   previous run in the same session it was (88 nodes). Startup time under a
+   nested GNOME, not a reading failure.
+5. Under X11 mousepad's tab is not marked `selected`, so
+   `tab:selected >> text` finds nothing: the selector, not the input.
+6. Nested sessions only: the window manager in Xephyr did not hand the X
+   focus to the window, so XTest typed elsewhere. `type --into` asks the
+   window manager to activate the window (`_NET_ACTIVE_WINDOW`) first; the
+   same rows in a login X11 session are acceptance debt (PROGRESS).
+
+Other findings of the run:
+
+- **Electron and Chromium over AT-SPI** give a thin tree (5–8 nodes for the
+  sample, against 16 over CDP); `--force-renderer-accessibility` does not
+  change it. Use `hangui launch --cdp` for them.
+- **VS Code** re-renders its title-bar buttons after every toggle; hangui
+  treats the redrawn node as the same element. The `checked` state read back
+  right after a toggle may still be the old one (the AX tree lags).
+- **Escape through XTest** in a nested Xephyr session ended Electron 45 (the
+  process exited without an error in its log); not reproduced on Wayland.
+  `scripts/matrix.sh` presses Escape only with `MATRIX_ESCAPE=1`.
+- **Cinnamon 6.4 on Wayland** ran out of file descriptors in the compositor
+  after about 23 hours and a few hundred application starts
+  (`WL: failed to accept: Too many open files`); the session restarted
+  `cinnamon --replace`, and clients connected at that moment lost their
+  display.
+- A crash dialog after an unclean exit replaces the window: mousepad asks to
+  restore the session (`MATRIX_DISMISS='button[name="No"]'`), Firefox offers
+  Troubleshoot Mode (`MOZ_DISABLE_AUTO_SAFE_MODE=1`).
+
+## Reproducing a row
+
+```sh
+# in the graphical session, from the repository
+MATRIX_DE="XFCE 4.20 (X11)" scripts/matrix.sh mousepad \
+    'menu[name="Help"]' 'tab:selected >> text' -- mousepad
+MATRIX_LAUNCH="--cdp --timeout 30000" MATRIX_OPEN='tab[name^="Search"]' \
+    scripts/matrix.sh code 'toggle_button[name^="Toggle Panel"]' \
+    'edit[name^="Search"]' -- code --user-data-dir="$(mktemp -d)" \
+    --password-store=basic
+```
+
+The log of every command is printed at the end (`log: …`).

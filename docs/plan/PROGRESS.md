@@ -15,7 +15,7 @@
 | 07 | Визуальный слой                               | 🟡 код готов, ждёт VM |
 | 08 | MCP-сервер                                    | 🟡 код готов, ждёт VM |
 | 09 | TUI-инспектор                                 | 🟡 код готов, ждёт VM |
-| 10 | CDP и матрица Linux                           | 🟡     |
+| 10 | CDP и матрица Linux                           | ✅ (долг: KDE, Qt-приложения, входные сеансы X11) |
 | 11 | Windows: чтение                               | ✅     |
 | 12 | Windows: действия, ввод, захват, зонд         | ✅ (долг: зонд на Qt 5 для Windows) |
 | 13 | macOS: чтение                                 | ✅     |
@@ -54,6 +54,15 @@
     Заменяет Ubuntu VM для долга приёмки, включая пункты про Wayland.
     kesl-gui не установлен: `~/kesl-gui_12.5.0-1569_amd64.deb` лежит на машине, но
     требует пакет `kesl (= 12.5.0-1569)`, которого нет — его даёт владелец.
+    **2026-12-10:** сеанс seat0 — Cinnamon 6.4.10 на Wayland; установлены ещё GNOME 48,
+    XFCE 4.20, MATE 1.26, LXDE (входить в них агент не может — матрица 10 гоняла их
+    вложенными в `Xephyr :2`). Без root поставлены: Electron 45.7.0 — `~/apps/electron/`,
+    VS Code 1.150.0 — `~/apps/VSCode-linux-x64/`; есть firefox-esr 153, mousepad,
+    gnome-text-editor. Qt-приложений, KDE и labwc нет. **Композитор Cinnamon на Wayland
+    теряет `pidfd`** (~1000 за 40 мин прогонов) и после 1024 fd перестаёт принимать
+    клиентов: сеанс перезапускает `cinnamon --replace`, а AT-SPI-вызовы к повисшим
+    приложениям висят. На 2026-12-10 03:40 сеанс в этом состоянии — нужен перезапуск
+    Cinnamon (Alt+F2 `r`) или перелогин.
   - `ssh beta@betals-mac`: macOS 26.7.2 (x86_64), 4 ядра, 8 ГБ, Command Line Tools
     (без полного Xcode), Rust 1.100.1 (rustup). Стенд для пачек 13 и 14.
     С 2026-12-10 Accessibility выдан `/usr/libexec/sshd-keygen-wrapper` (так TCC видит
@@ -94,6 +103,12 @@
 - **16:** `scripts/e2e-http.sh` с умолчаниями (curl: `launch` kesl-gui с зондом `qt5/5.9` → `find`/`act` «View» →
   `wait` «Protection Center» → `tree` → `close` → `shutdown`) на VM; плюс `conformance/run.py` против Linux-бинаря
   из `scripts/conformance-release.sh` там же.
+- **10:** строки `docs/linux-matrix.md`, которых нет или которые сняты во вложенном Xephyr: (а) KDE Plasma X11 и
+  Wayland — нужен root: `sudo apt install kde-plasma-desktop`; (б) kwrite (Qt6) — `sudo apt install kwrite`, Qt5 —
+  например `sudo apt install vlc`; kesl-gui — пакет `kesl` от владельца; (в) GNOME 48 на Wayland (вход в сеанс;
+  ввод — портал с диалогом согласия); XFCE на Wayland — `sudo apt install labwc`; (г) X11-сеансы GNOME, XFCE, MATE,
+  Cinnamon **со входа** (не Xephyr): столбец «ввод» у GTK — во вложенном сеансе окно не получало фокус X, а у
+  mousepad под GNOME `--builtin` не было дерева. Команда строки — `scripts/matrix.sh` (шапка файла).
 - **18:** в `hangui-go`: `HANGUI_STAND_APP=/opt/kaspersky/kesl/libexec/kesl-gui go test -run TestStandKeslGUI -v
   ./examples` (`hanguitest.Start` + `Launch` + `Invoke` «View» → «Protection Center», без ИИ) — дважды: без сервера
   (свой) и при запущенном `hangui serve` (лог: `own: false`); селекторы теста не проверены на kesl-gui. После 15 —
@@ -461,3 +476,16 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - D18: macOS release **4 599 032 Б** (впервые); `otool -L` — только системные: libSystem, libobjc, libiconv,
   CoreFoundation, CoreGraphics, ApplicationServices, AppKit, Foundation, Security. Тесты (после слияния с master):
   Windows 217, macOS 207; fmt/clippy чисты на обеих (на macOS — прежнее `unused dependency hangui-probe`).
+
+**10 (2026-12-10)** — `crates/hangui-cdp`, `hangui launch --cdp` (Linux), матрица `docs/linux-matrix.md` (ссылка в README). Стенд: `ssh beta@debian`.
+- **Отклонение от плана:** не `chromiumoxide` 0.9, а синхронный `tungstenite` 0.30 + JSON (D18: генерируемый протокол и
+  async-рантайм в бинарь). Порт — из лога «DevTools listening» или `DevToolsActivePort`; реестр `$XDG_RUNTIME_DIR/hangui/cdp-<pid>.json`.
+- CDP: `getFullAXTree` + `DOMSnapshot` → узлы `cdp`, действия JS-кликом/сеттером значения, ввод `Input.*`. Провайдеры Linux:
+  CDP, a11y, зонд, vision. Перерисованный узел (VS Code) — тот же элемент, если в странице один такой (§8).
+- Проверено: `scripts/e2e-cdp.sh` (Electron-образец + VS Code: меню, вкладки, Toggle Panel → Problems) — PASS, PASS, третий
+  повис на вызове AT-SPI без тайм-аута при старте Electron (провайдер a11y, не CDP; продолжение), дальше заклинил композитор. `--force-renderer-accessibility`
+  ступень a11y не меняет (platform-notes).
+- Найдено и исправлено в hangui-linux: pid GTK 4.18 (был at-spi2-registryd), `sensitive` = `enabled`, имена действий Chromium/Firefox
+  (`GetName`). Сбои матрицы с причинами — заметки в `docs/linux-matrix.md`; Escape через XTest в Xephyr завершал Electron 45 — не разобрано.
+- contracts §5 (`launch --cdp`), §8 (порядок провайдеров, ключи CDP), §10.3. D18: Linux release **10 881 808 Б** (после слияния с
+  master; было 10 667 536). Тесты: Windows 237, Linux 260 (стенд — без шины: сеанс Cinnamon повис, см. «Стенды»).

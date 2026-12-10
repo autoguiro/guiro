@@ -926,10 +926,13 @@ impl Provider for CdpProvider {
         action.validate()?;
         let key = handle.key();
         let mut inner = self.lock();
-        // The element as the caller found it (the cache of its read).
-        let known = Self::element(&mut inner, key, false)
-            .ok()
-            .map(|(_, _, page, index)| page.entries[index].node.clone());
+        // The element as the caller found it: the last read of its page,
+        // however old (resolving a selector in VS Code takes longer than
+        // FRESH, and a re-read may no longer have the node).
+        let known = parse_key(key).and_then(|parsed| {
+            let cached = inner.pages.get(parsed.target.as_deref()?)?;
+            Some(cached.page.get(parsed.node.as_deref()?)?.node.clone())
+        });
         let (endpoint, target, page, index) = Self::locate(&mut inner, key, known.as_ref())?;
         let key = &node_key(endpoint.pid, &target.id, &page.entries[index].key);
         let before = page.entries[index].node.clone();
