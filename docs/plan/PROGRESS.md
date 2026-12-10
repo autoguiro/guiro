@@ -19,7 +19,7 @@
 | 11 | Windows: чтение                               | ✅     |
 | 12 | Windows: действия, ввод, захват, зонд         | ✅ (долг: зонд на Qt 5 для Windows) |
 | 13 | macOS: чтение                                 | ✅     |
-| 14 | macOS: действия, ввод, захват                 | 🟡     |
+| 14 | macOS: действия, ввод, захват                 | 🟡 код готов, ждёт GUI мака |
 | 15 | Релиз                                         | ⬜     |
 | 16 | Локальный HTTP API (`hangui serve`)           | 🟡 код готов, ждёт VM |
 | 17 | SDK Python                                    | 🟡 код готов, ждёт 15 и VM |
@@ -68,6 +68,8 @@
     С 2026-12-10 Accessibility выдан `/usr/libexec/sshd-keygen-wrapper` (так TCC видит
     SSH-сессии): **владелец выключает его после пачки 14**. Electron 45.7.0 (официальный
     релиз) — `~/Applications/Electron.app`. Сборка с Windows: `scripts/mac-sync.sh`.
+    Пачка 14: Qt 5.15.2 clang_64 — `~/Qt/5.15.2/5.15.2/clang_64` (вручную с зеркала ftp.fau.de: download.qt.io
+    со стенда не открывается), зонд — `~/hangui-probes/qt5/5.15/`, тестовое приложение — `~/hangui_qt5_testapp`.
 
 ## Долг приёмки на VM
 
@@ -133,6 +135,28 @@
   (ещё ни разу не запускался), затем `hangui launch -- <app.exe>` → `doctor <app.exe>` называет зонд →
   `tree --source probe` → `do invoke` по кнопке. Инъекция (`CREATE_SUSPENDED` + `LoadLibraryW`) проверена на
   системной DLL, pipe-транспорт — на собственном сервере в тесте; Linux-сборка изменённого зонда — в WSL (PASS).
+- **14 (macOS, не VM):** приёмка с экраном на `betals-mac`. Весь 2026-12-10 экран был заблокирован, а у
+  `sshd-keygen-wrapper` не было Screen Recording; ждали час.
+  Шаги владельца:
+  1. Войти на маке и разблокировать экран. В System Settings → Lock Screen поставить «Never» для «Start
+     Screen Saver» и «Turn display off», чтобы сеанс не блокировался во время прогона.
+  2. System Settings → Privacy & Security → Screen & System Audio Recording → «+». В окне выбора нажать
+     Cmd+Shift+G, ввести `/usr/libexec/sshd-keygen-wrapper` и включить переключатель. Если `hangui doctor`
+     по SSH всё ещё пишет `warning screen_recording`, удалить запись «−» и добавить снова (так же было с
+     Accessibility в 13).
+  3. Проверка по SSH: `~/hangui/target/debug/hangui doctor` — строки `screen_recording` и `session` = `ok`.
+
+  Затем агент:
+  - `HANGUI=target/debug/hangui scripts/e2e-macos.sh` 3 раза подряд. Селектор разделов System Settings
+    угадан: роль `tree_item`, переопределяется `HANGUI_E2E_ROW_ROLE`.
+  - `scripts/e2e-mcp.py` на Calculator: `HANGUI_E2E_APP=Calculator`, кнопки и дисплей подобрать по `tree`.
+    `hangui-mcp` не менялся.
+  - Сравнить Vision с `ocrs` на окне TextEdit (`HANGUI_OCR=ocrs`): доля прочитанных подписей и время → в
+    platform-notes. Если Vision хуже, по умолчанию оставить `ocrs`.
+  - Первый `screenshot` смотреть отдельно: мак — VM без Metal. По lumepeer ADR 0181 поток YUV там роняет
+    WindowServer и разлогинивает пользователя, поэтому захват берёт только BGRA и не переконфигурируется.
+
+  После приёмки владелец снимает у `sshd-keygen-wrapper` Accessibility и Screen Recording.
 
 ## Открытые вопросы владельцу
 
@@ -489,3 +513,12 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   (`GetName`). Сбои матрицы с причинами — заметки в `docs/linux-matrix.md`; Escape через XTest в Xephyr завершал Electron 45 — не разобрано.
 - contracts §5 (`launch --cdp`), §8 (порядок провайдеров, ключи CDP), §10.3. D18: Linux release **10 881 808 Б** (после слияния с
   master; было 10 667 536). Тесты: Windows 237, Linux 260 (стенд — без шины: сеанс Cinnamon повис, см. «Стенды»).
+
+**14 (2026-12-10)** — macOS: действия AX, ввод CGEvent, захват ScreenCaptureKit, OCR Vision, зонд через `DYLD_INSERT_LIBRARIES`. Стенд: `betals-mac` по SSH; экран весь день заблокирован — живая приёмка в долге.
+- `act.rs`: invoke — `AXPress`/`AXPick`/`AXConfirm`; set_value — `AXValue` (текст или число); focus — `AXFocused`, окно — `AXRaise`+`AXMain`; expand/collapse — `AXDisclosing`/`AXExpanded`, иначе `AXShowMenu`/`AXCancel`; select — `AXSelected` или `AXSelectedRows` родителя. Вызов в потоке с таймаутом 2 с (`AXPress` меню отвечает после закрытия меню). Проверка эффекта вынесена из Windows в `hangui_core::unmet_effect`.
+- `input.rs`: мышь в точках (левый верх главного дисплея), клавиши по позиции (evdev → `kVK_*`, `keys.rs`), `type` — Unicode-строкой события, только текст; разрешение — `CGPreflightPostEventAccess` (Input Monitoring не нужен). Fallback `via: input`: активировать окно, клик в центр, для set_value — cmd+a и текст; `--no-fallback` → exit 5.
+- `capture.rs`: окна — CGWindowList, кадр — `SCScreenshotManager` (BGRA, без курсора, без переконфигурации: lumepeer ADR 0181); `doctor` — строка `screen_recording`, `--request` спрашивает и её. `ocr.rs`: `VNRecognizeTextRequest` (accurate, en/ru) — OCR по умолчанию на macOS, `HANGUI_OCR=ocrs` — модели.
+- Зонд: Mach-O (тонкий и fat) читается сам — `@rpath` Qt-фреймворков, флаги CodeDirectory и entitlements; hardened runtime/SIP → `--probe qt5` `unsupported`, `auto` без зонда, `doctor <app>` — строка `injection`. `probes/qt5/build.sh` и `testapp/build.sh` — ветка clang++ для macOS. На стенде (Qt 5.15.2 с зеркала): `launch` получает `hello`, `tree --source probe` — дерево виджетов и QML.
+- `scripts/e2e-macos.sh` (TextEdit: set_value, `type`, cmd+a, меню Format и Edit → Select All, fallback, скриншоты, vision; System Settings: два раздела) написан, но не прогнан — экран заблокирован, Screen Recording не выдан (долг «14» с шагами владельцу). `hangui-mcp` не менялся.
+- contracts §5 (`doctor --request`, OCR и захват на macOS), §9 (`.dylib`, `DYLD_INSERT_LIBRARIES`, hardened runtime); platform-notes «Пачка 14».
+- D18: macOS release 4 599 032 → **7 711 040 Б** (+3,1 МБ: слой vision с `ocrs`/`rten`, захват и Vision); `otool -L` — только системные, добавились Vision и ScreenCaptureKit. Тесты: Windows 248, macOS 240; fmt/clippy чисты на Windows, macOS и в WSL (на macOS — прежнее `unused dependency` у hangui-linux).
