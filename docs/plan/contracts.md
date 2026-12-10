@@ -344,13 +344,17 @@ a11y занимает рабочий стол пачки 06 (`hangui_linux::conn
 | Запрос | Ответ |
 |---|---|
 | `{"cmd":"hello"}` | `{"toolkit":"qt5","version":"5.9.5","pid":…,"app":"…","platform":"xcb","protocol":1}` |
-| `{"cmd":"tree","depth":N?}` | `{…заголовок hello…,"windows":[{id,class,title,visible,active,geometry,root}]}`; узел: `id`, `class`, `objectName?`, `visible`, `enabled`, `focused?`, `rect` (в окне), `props{}`, `writable[]` (`text`/`value`/`checked`), `methods[]` (`click`/`clicked`/`toggle`), `acc{role,name,description?,value?,states[],actions[]}?`, `children[]?`, `child_count` |
+| `{"cmd":"tree","depth":N?}` | `{…заголовок hello…,"windows":[{id,class,title,visible,active,geometry,root}]}`; узел: `id`, `class`, `objectName?`, `visible`, `enabled`, `focused?`, `rect` (в окне), `z?`, `props{}`, `writable[]` (`text`/`value`/`checked`), `methods[]` (`click`/`clicked`/`toggle`), `acc{role,name,description?,value?,states[],actions[]}?`, `children[]?`, `child_count` |
 | `{"cmd":"act","id":…,"action":"invoke"\|"focus"\|"set_value"\|"toggle","value"?:…,"no_fallback"?:true}` | `{"ok":true,"via":"semantic"\|"in_process"}` или ошибка §6 |
 | `{"cmd":"key","id"?:…,"chord":"ctrl+a"}`, `{"cmd":"type","id"?:…,"text":"…"}` | как `act` |
 
 Qt 5: сокет `qt5-<pid>.sock`, на Windows — pipe `\\.\pipe\hangui-qt5-<pid>` (зонд грузит `hangui launch`: процесс создаётся приостановленным, `LoadLibraryW` удалённым потоком; файл зонда — `hangui_qt5_probe.dll`, на Linux `libhangui_qt5_probe.so`, на macOS `libhangui_qt5_probe.dylib` (`DYLD_INSERT_LIBRARIES`; программам с hardened runtime без entitlement `allow-dyld-environment-variables` и системным под SIP dyld его не даёт: `launch --probe qt5` — `unsupported`, `auto` запускает без зонда, `doctor <app>` пишет строку `injection`), в `$HANGUI_PROBE_DIR/qt5/<major.minor>/`); ответ уходит до действия (действие —
 `QTimer::singleShot(0)`), поэтому клиент ждёт ~150 мс перед проверкой.
 `focused` есть только у узла с фокусом в активном окне приложения.
+`z` — `QQuickItem::z`, только если не 0: Qt Quick рисует соседей и проверяет попадание по `z`, затем по порядку.
+Hit-test (`inspect --at`, `watch --hover`) идёт по соседям в обратном порядке отрисовки, проходит сквозь
+безымянный лист-`pane` без действий (рамка окна поверх содержимого) и останавливается на кнопкоподобном
+узле (button, toggle, check box, radio, menu item, link): его значок и подпись — часть кнопки.
 `no_fallback` запрещает синтетический `QMouseEvent` (`via: in_process`).
 `id` живёт, пока жив объект; мёртвый → `stale`.
 

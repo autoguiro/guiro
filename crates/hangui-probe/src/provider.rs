@@ -62,6 +62,8 @@ struct Entry {
     node: Node,
     parent: Option<String>,
     children: Vec<String>,
+    /// Stacking order among siblings (`QQuickItem::z`), for hit-testing.
+    z: f64,
     hints: Hints,
 }
 
@@ -334,6 +336,7 @@ fn snapshot(hello: &Hello, tree: TreeReply) -> Snapshot {
                 node: window_node(window, global, &app, pid),
                 parent: Some(app_id.clone()),
                 children,
+                z: 0.0,
                 hints: Hints {
                     window: true,
                     ..Hints::default()
@@ -406,6 +409,7 @@ fn add_item(
             node,
             parent: Some(parent.to_owned()),
             children,
+            z: item.z,
             hints: Hints {
                 window: false,
                 acc_actions: item
@@ -426,21 +430,53 @@ fn contains(node: &Node, x: i32, y: i32) -> bool {
         .is_some_and(|b| x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h)
 }
 
-/// The deepest visible element under the point; later siblings are drawn on
-/// top, so they are tried first.
+/// The deepest visible element under the point, stopping at a button-like
+/// element (its icon and label are part of it). Siblings are tried in the
+/// reverse of Qt Quick's paint order (by `z`, then later first), so the one
+/// drawn on top wins. A decoration on top (a nameless, actionless leaf pane:
+/// a window frame, a shade) takes no input in Qt and is passed through when
+/// something below it is under the point.
 fn descend(snapshot: &Snapshot, key: &str, x: i32, y: i32) -> String {
+    hit(snapshot, key, x, y).0
+}
+
+/// [`descend`] with whether the element found is a decoration.
+fn hit(snapshot: &Snapshot, key: &str, x: i32, y: i32) -> (String, bool) {
     let Some(entry) = snapshot.entries.get(key) else {
-        return key.to_owned();
+        return (key.to_owned(), false);
     };
-    for child in entry.children.iter().rev() {
+    // A button's icon and label only draw it: the button is what is there.
+    if matches!(
+        entry.node.role,
+        Role::Button
+            | Role::ToggleButton
+            | Role::CheckBox
+            | Role::RadioButton
+            | Role::MenuItem
+            | Role::Link
+    ) {
+        return (key.to_owned(), false);
+    }
+    let mut order: Vec<(usize, &String)> = entry.children.iter().enumerate().collect();
+    let z = |child: &String| snapshot.entries.get(child).map_or(0.0, |found| found.z);
+    order.sort_by(|(a_index, a), (b_index, b)| z(b).total_cmp(&z(a)).then(b_index.cmp(a_index)));
+    for (_, child) in order {
         if let Some(found) = snapshot.entries.get(child)
             && !found.node.is_hidden()
             && contains(&found.node, x, y)
         {
-            return descend(snapshot, child, x, y);
+            let below = hit(snapshot, child, x, y);
+            if !below.1 {
+                return below;
+            }
         }
     }
-    key.to_owned()
+    // Nothing but decorations below: this element is the one under the point.
+    let decoration = entry.children.is_empty()
+        && entry.node.role == Role::Pane
+        && entry.node.name.is_none()
+        && entry.node.actions.is_empty();
+    (key.to_owned(), decoration)
 }
 
 fn has(list: &[String], name: &str) -> bool {

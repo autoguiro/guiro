@@ -10,7 +10,7 @@
 | 02 | Linux: чтение дерева AT-SPI                   | ✅     |
 | 03 | Linux: поиск, hit-test, фокус                 | ✅     |
 | 04 | Linux: семантические действия                 | ✅     |
-| 05 | Зонд Qt: из PoC в продукт, kesl-gui           | 🟡 код готов, ждёт VM |
+| 05 | Зонд Qt: из PoC в продукт, kesl-gui           | ✅     |
 | 06 | Linux: ввод и захват                          | 🟡 код готов, ждёт VM |
 | 07 | Визуальный слой                               | 🟡 код готов, ждёт VM |
 | 08 | MCP-сервер                                    | 🟡 код готов, ждёт VM |
@@ -52,8 +52,11 @@
     с 2026-12-09 Wayland-сессия на seat0 (`wayland-0` + Xwayland), AT-SPI запущен, есть `gnome-calculator`, GTK3 для
     `tests/apps/gtk3-sample.py`, Rust 1.100.1 (rustup, `~/.cargo/bin`).
     Заменяет Ubuntu VM для долга приёмки, включая пункты про Wayland.
-    kesl-gui не установлен: `~/kesl-gui_12.5.0-1569_amd64.deb` лежит на машине, но
-    требует пакет `kesl (= 12.5.0-1569)`, которого нет — его даёт владелец.
+    **С 2026-12-10 kesl установлен:** `kesl` + `kesl-gui` 12.5.0-1569 (пробная лицензия, без KSN), `klnagent64`
+    17.0.0-3992 на `127.0.0.1` (без него не проходит `kesl-setup.pl`); `beta` в `kesladmin`. Ссылки и SHA256 —
+    API страницы загрузок Kaspersky (`products.s.kaspersky-labs.com/endpoints/keslinux10/12.5.0.1569/…`).
+    Запуск с зондом: `~/k5-env.sh` (переменные сеанса, `HANGUI_PROBE_DIR=~/probes`), hangui — `~/hangui-m`.
+    Долги с kesl-gui (07, 08, 09, 16, 18–20) больше не ждут пакета.
     **2026-12-10:** сеанс seat0 — Cinnamon 6.4.10 на Wayland; установлены ещё GNOME 48,
     XFCE 4.20, MATE 1.26, LXDE (входить в них агент не может — матрица 10 гоняла их
     вложенными в `Xephyr :2`). Без root поставлены: Electron 45.7.0 — `~/apps/electron/`,
@@ -84,19 +87,9 @@
   (пункты с kesl-gui перенесены в 05, п. 7).
 - **04:** `scripts/e2e-a11y.sh` с умолчаниями (gnome-calculator + «Параметры») 3 раза подряд;
   `focus` на GTK4 → `unsupported`.
-- **05:** `hangui launch -- /opt/kaspersky/kesl/libexec/kesl-gui` (зонд `qt5/5.9` из `HANGUI_PROBE_DIR`),
-  `tree 'application[name="kesl-gui"]'` = карта PoC; `do invoke '*[name="View"]'` → «Protection Center»;
-  `do invoke '*[name="Reports"]'` выключенной → exit 9; `watch --hover` над кнопкой kesl-gui; ~~`doctor kesl-gui`
-  без моста~~; `scripts/e2e-probe.sh` на VM.
-  **2026-12-10, `ssh beta@debian`:** `kesl-gui_12.5.0-1569_amd64.deb` распакован без root
-  (`dpkg-deb --fsys-tarfile … | tar -x --no-same-permissions --delay-directory-restore`, иначе `dpkg -x` падает на
-  каталогах 0555) в `~/kesl-x`; зонд `qt5/5.9` собран в WSL против собственных `libQt5*.so.5` kesl (5.9.5,
-  `--no-undefined` прошёл) → `~/probes/qt5/5.9/`. `doctor` (вложенный `Xephyr :3`, `dbus-run-session`):
-  `toolkit Qt 5.9.5`, `warning atspi_bridge AT-SPI: no bridge (Qt 5.9.5 built without atspi)`,
-  `ok probe: available through hangui launch … (build for Qt 5.9)` — п. 6 закрыт. Сам kesl-gui без службы `kesl`
-  молча выходит с кодом 1 и **без зонда тоже** (ищет `/etc/opt/kaspersky/kesl/ca.crt` и т.п.), поэтому `launch`
-  отвечает «exited before the probe answered». Остальное — после `sudo apt install ./kesl_12.5.0-1569_amd64.deb
-  ./kesl-gui_12.5.0-1569_amd64.deb` (пакет `kesl` даёт владелец). Обёртки стенда: `~/kesl-env.sh`, `~/kesl-run.sh`.
+- ~~**05:** `hangui launch -- /opt/kaspersky/kesl/libexec/kesl-gui`, `tree` = карта PoC, `invoke` «View» →
+  «Protection Center», «Reports» → exit 9, `watch --hover`, `doctor kesl-gui`, `scripts/e2e-probe.sh` на VM~~ —
+  закрыто 2026-12-10 на `debian`, вывод — в журнале, «05 (приёмка, 2026-12-10)».
 - **06:** `hangui screenshot --app kesl-gui -o k.png` без диалогов; портал на GNOME/Wayland —
   первый `click --at` показывает диалог, второй нет (`doctor`: `portal_token ok`), версия портала ≥ 2
   (иначе стоп-и-спроси пачки); `scripts/e2e-input.sh` с умолчаниями (gnome-calculator: «7» по
@@ -364,6 +357,29 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - Слияние с 06: `MergedProvider` отдаёт `input`/`screenshot` первому способному источнику; e2e-input на gtk3-sample PASS
   (ASCII: в WSL раскладка `us`). `click` по узлу зонда — `unsupported`. Вшивание зондов (D18) — пачка 15.
 - contracts §5/§8/§9; D18: зонд +280 448 Б (→ 3 417 440), с 06 — **4 173 232 Б**. Тесты: Windows 100, WSL 133.
+
+**05 (приёмка, 2026-12-10)** — `ssh beta@debian`, Cinnamon/Wayland, kesl-gui через XWayland. Владелец поставил
+`kesl` + `kesl-gui` 12.5.0-1569 (пробная лицензия) и `klnagent64` 17.0.0-3992 (`KLNAGENT_SERVER=127.0.0.1`: без него
+`kesl-setup.pl --autoinstall` отвечает «Network Agent (klnagent) is not installed»). Зонд `qt5/5.9` собран в WSL против
+`libQt5*.so.5` самого kesl (`--no-undefined` прошёл), hangui — из `master` на стенде.
+- `launch` → `launched … (pid …) probe qt5 5.9.5 build for Qt 5.9`; `tree` (188 строк) = карта PoC: «The application is
+  currently unavailable», `button "View"`, `tab "Scan"`/`"Update"`, `button "Reports" [disabled]`, Backup/Settings/
+  Temporary access/Support `[disabled]`.
+- `do invoke '*[name="Reports"]'` → exit 9 `disabled`. `do invoke '*[name="View"]'` дословно → exit 4 `ambiguous`: у
+  открытого GNOME Terminal есть меню «View»; с `application[name="kesl-gui"] >> *[name="View"]` → `ok invoke via
+  in_process`, новый `tree`: `pane "Protection Center"`, `text "Application stopped"` (как в PoC).
+- `doctor kesl-gui`: `toolkit Qt 5.9.5`, `warning atspi_bridge AT-SPI: no bridge (Qt 5.9.5 built without atspi)`,
+  `ok probe: available through hangui launch …`.
+- **Найдено и исправлено:** `inspect --at` в центр кнопки отдавал `QQuickRectangle_QML_40` на всё окно — лист с
+  `z: 10` поверх содержимого (рамка). Зонд не передавал `z`, а hit-test брал последнего соседа. Теперь зонд пишет `z`
+  (§9), hit-test идёт в порядке отрисовки, проходит сквозь безымянный лист-`pane` без действий и останавливается на
+  кнопке (значок внутри неё — часть кнопки). Тест — на записанном ответе kesl-gui
+  (`tests/data/kesl-gui-live-qt5.9.5.json`). После: `inspect --at` центр «назад» → `button (invoke)`, центр «View» →
+  `button "View"`; `watch --hover` (указатель сдвинут XTest в XWayland) → `hover button "View" (invoke) ->
+  application[name="kesl-gui"] >> button[name="View"]`.
+- `scripts/e2e-probe.sh` (testapp и Qt 5.9.5 через `fetch-qt.sh` на стенде) — PASS, все 20 проверок.
+- Через ~25 мин прогонов Cinnamon упал («WL: file descriptor expected», та же утечка fd), с ним Xwayland, kesl-gui и
+  GNOME Terminal владельца; сеанс поднялся сам. Тесты: Windows 251, Linux (стенд) 273; fmt/clippy чисты на обеих.
 
 **11 (2026-12-08)** — `crates/hangui-windows`: UIA (`CUIAutomation8`) на выделенном MTA-потоке, PMv2 DPI. Стенд: Windows 11.
 - Приложение — процесс окон верхнего уровня (exe, заголовок в `description`, pid; UWP — процесс `CoreWindow`); уровень
