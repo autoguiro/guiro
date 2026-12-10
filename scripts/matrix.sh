@@ -17,7 +17,9 @@
 # (application version, default from dpkg for the launched binary),
 # MATRIX_LAUNCH (extra `launch` flags), MATRIX_OPEN (a selector invoked
 # before typing, to open the view that holds the field), MATRIX_ESCAPE
-# (press Escape after the invoke, to close the menu it opened), MATRIX_LOG
+# (press Escape after the invoke, to close the menu it opened),
+# MATRIX_DISMISS (a button invoked right after the launch if it is there,
+# e.g. a "restore the session?" dialog), MATRIX_LOG
 # (where the command output goes, default a temporary file whose path is
 # printed).
 #
@@ -28,7 +30,7 @@ set -uo pipefail
 
 HANGUI="${HANGUI:-hangui}"
 if [ $# -lt 3 ]; then
-    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
 fi
 APP="$1" INVOKE="$2" TYPE="$3"
@@ -67,8 +69,15 @@ if [ ${#LAUNCH[@]} -gt 0 ]; then
     h wait "$SEL" --timeout 15000 || true
     # A window that is still building itself replaces the elements found.
     sleep "${MATRIX_SETTLE:-3}"
-    SEL_PID="application[pid=\"$pid\"]"
-    [ -n "$pid" ] && SEL="$SEL_PID"
+    # The launched pid names the application unless it handed over to
+    # another process (Firefox restarts itself after an unclean exit).
+    if [ -n "$pid" ] && "$HANGUI" find "application[pid=\"$pid\"]" >/dev/null 2>&1; then
+        SEL="application[pid=\"$pid\"]"
+    fi
+    if [ -n "${MATRIX_DISMISS:-}" ]; then
+        h do invoke "$SEL >> $MATRIX_DISMISS" || true
+        sleep 1
+    fi
 fi
 
 # 1. doctor

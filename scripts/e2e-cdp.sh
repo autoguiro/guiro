@@ -102,7 +102,16 @@ if [ -n "$VSCODE" ]; then
     V="application[pid=\"$vpid\"]"
     expect 'menu_item "File"' wait "$V >> menu_bar >> menu_item[name=\"File\"]" --timeout 30000
     expect 'tab "Explorer' tree "$V" --depth 4
+    # The workbench rebuilds its parts while it starts: an element found
+    # then may be gone a moment later (`stale`).
+    sleep 3
     expect 'via semantic' do invoke "$V >> toggle_button[name^=\"Toggle Panel\"]"
+    # Right after its start the workbench ignores a toggle (measured in
+    # batch 10): the click arrives, the panel stays closed. Toggle again.
+    for _ in 1 2; do
+        h wait "$V >> tab[name^=\"Problems\"]" --timeout 3000 >/dev/null 2>&1 && break
+        h do invoke "$V >> toggle_button[name^=\"Toggle Panel\"]" >/dev/null
+    done
     expect 'tab "Problems' wait "$V >> tab[name^=\"Problems\"]" --timeout 5000
     expect 'via semantic' do invoke "$V >> menu_item[name=\"File\"]"
     expect 'menu_item "New Text File' wait "$V >> menu >> menu_item[name^=\"New Text File\"]" --timeout 5000
