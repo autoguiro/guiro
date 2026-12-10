@@ -10,14 +10,14 @@
 | 02 | Linux: чтение дерева AT-SPI                   | ✅     |
 | 03 | Linux: поиск, hit-test, фокус                 | ✅     |
 | 04 | Linux: семантические действия                 | ✅     |
-| 05 | Зонд Qt: из PoC в продукт, kesl-gui           | 🟡 код готов, ждёт VM |
+| 05 | Зонд Qt: из PoC в продукт, kesl-gui           | ✅     |
 | 06 | Linux: ввод и захват                          | 🟡 код готов, ждёт VM |
 | 07 | Визуальный слой                               | 🟡 код готов, ждёт VM |
 | 08 | MCP-сервер                                    | 🟡 код готов, ждёт VM |
 | 09 | TUI-инспектор                                 | 🟡 код готов, ждёт VM |
 | 10 | CDP и матрица Linux                           | ✅ (долг: KDE, Qt-приложения, входные сеансы X11) |
 | 11 | Windows: чтение                               | ✅     |
-| 12 | Windows: действия, ввод, захват, зонд         | ✅ (долг: зонд на Qt 5 для Windows) |
+| 12 | Windows: действия, ввод, захват, зонд         | ✅ (вопрос: `do` до узлов только зонда) |
 | 13 | macOS: чтение                                 | ✅     |
 | 14 | macOS: действия, ввод, захват                 | 🟡 код готов, ждёт GUI мака |
 | 15 | Релиз                                         | ⬜     |
@@ -52,8 +52,11 @@
     с 2026-12-09 Wayland-сессия на seat0 (`wayland-0` + Xwayland), AT-SPI запущен, есть `gnome-calculator`, GTK3 для
     `tests/apps/gtk3-sample.py`, Rust 1.100.1 (rustup, `~/.cargo/bin`).
     Заменяет Ubuntu VM для долга приёмки, включая пункты про Wayland.
-    kesl-gui не установлен: `~/kesl-gui_12.5.0-1569_amd64.deb` лежит на машине, но
-    требует пакет `kesl (= 12.5.0-1569)`, которого нет — его даёт владелец.
+    **С 2026-12-10 kesl установлен:** `kesl` + `kesl-gui` 12.5.0-1569 (пробная лицензия, без KSN), `klnagent64`
+    17.0.0-3992 на `127.0.0.1` (без него не проходит `kesl-setup.pl`); `beta` в `kesladmin`. Ссылки и SHA256 —
+    API страницы загрузок Kaspersky (`products.s.kaspersky-labs.com/endpoints/keslinux10/12.5.0.1569/…`).
+    Запуск с зондом: `~/k5-env.sh` (переменные сеанса, `HANGUI_PROBE_DIR=~/probes`), hangui — `~/hangui-m`.
+    Долги с kesl-gui (07, 08, 09, 16, 18–20) больше не ждут пакета.
     **2026-12-10:** сеанс seat0 — Cinnamon 6.4.10 на Wayland; установлены ещё GNOME 48,
     XFCE 4.20, MATE 1.26, LXDE (входить в них агент не может — матрица 10 гоняла их
     вложенными в `Xephyr :2`). Без root поставлены: Electron 45.7.0 — `~/apps/electron/`,
@@ -125,19 +128,9 @@ Cinnamon перезапущен в 15:37 (60 fd); в 16:10:11 перезапус
   (пункты с kesl-gui перенесены в 05, п. 7).
 - **04:** `scripts/e2e-a11y.sh` с умолчаниями (gnome-calculator + «Параметры») 3 раза подряд;
   `focus` на GTK4 → `unsupported`.
-- **05:** `hangui launch -- /opt/kaspersky/kesl/libexec/kesl-gui` (зонд `qt5/5.9` из `HANGUI_PROBE_DIR`),
-  `tree 'application[name="kesl-gui"]'` = карта PoC; `do invoke '*[name="View"]'` → «Protection Center»;
-  `do invoke '*[name="Reports"]'` выключенной → exit 9; `watch --hover` над кнопкой kesl-gui; ~~`doctor kesl-gui`
-  без моста~~; `scripts/e2e-probe.sh` на VM.
-  **2026-12-10, `ssh beta@debian`:** `kesl-gui_12.5.0-1569_amd64.deb` распакован без root
-  (`dpkg-deb --fsys-tarfile … | tar -x --no-same-permissions --delay-directory-restore`, иначе `dpkg -x` падает на
-  каталогах 0555) в `~/kesl-x`; зонд `qt5/5.9` собран в WSL против собственных `libQt5*.so.5` kesl (5.9.5,
-  `--no-undefined` прошёл) → `~/probes/qt5/5.9/`. `doctor` (вложенный `Xephyr :3`, `dbus-run-session`):
-  `toolkit Qt 5.9.5`, `warning atspi_bridge AT-SPI: no bridge (Qt 5.9.5 built without atspi)`,
-  `ok probe: available through hangui launch … (build for Qt 5.9)` — п. 6 закрыт. Сам kesl-gui без службы `kesl`
-  молча выходит с кодом 1 и **без зонда тоже** (ищет `/etc/opt/kaspersky/kesl/ca.crt` и т.п.), поэтому `launch`
-  отвечает «exited before the probe answered». Остальное — после `sudo apt install ./kesl_12.5.0-1569_amd64.deb
-  ./kesl-gui_12.5.0-1569_amd64.deb` (пакет `kesl` даёт владелец). Обёртки стенда: `~/kesl-env.sh`, `~/kesl-run.sh`.
+- ~~**05:** `hangui launch -- /opt/kaspersky/kesl/libexec/kesl-gui`, `tree` = карта PoC, `invoke` «View» →
+  «Protection Center», «Reports» → exit 9, `watch --hover`, `doctor kesl-gui`, `scripts/e2e-probe.sh` на VM~~ —
+  закрыто 2026-12-10 на `debian`, вывод — в журнале, «05 (приёмка, 2026-12-10)».
 - **06:** `hangui screenshot --app kesl-gui -o k.png` без диалогов; портал на GNOME/Wayland —
   первый `click --at` показывает диалог, второй нет (`doctor`: `portal_token ok`), версия портала ≥ 2
   (иначе стоп-и-спроси пачки); `scripts/e2e-input.sh` с умолчаниями (gnome-calculator: «7» по
@@ -180,12 +173,14 @@ Cinnamon перезапущен в 15:37 (60 fd); в 16:10:11 перезапус
   --truth probe --expect Scan,Update,Reports,Settings,View --min-iou 0.8` (kesl-gui запущен через
   `hangui launch`, зонд — правда); `hangui do invoke` по `vision`-узлу «View» → «Protection Center» (на
   Wayland — через портал); MCP `snapshot` kesl-gui с `source: vision` → карта и PNG.
-- **12 (Windows, не VM):** зонд Qt на настоящем Qt 5-приложении для Windows — на машине владельца нет ни
-  Qt 5 SDK для MSVC, ни Qt 5-приложения (есть только Qt 6 у OBS). Нужны SDK той же минорной версии, что у цели:
-  `probes\qt5\build.ps1 -Qt5Dir C:\Qt\5.15.2\msvc2019_64 -Out $env:LOCALAPPDATA\hangui\probes\qt5\5.15\hangui_qt5_probe.dll`
-  (ещё ни разу не запускался), затем `hangui launch -- <app.exe>` → `doctor <app.exe>` называет зонд →
-  `tree --source probe` → `do invoke` по кнопке. Инъекция (`CREATE_SUSPENDED` + `LoadLibraryW`) проверена на
-  системной DLL, pipe-транспорт — на собственном сервере в тесте; Linux-сборка изменённого зонда — в WSL (PASS).
+- ~~**12 (Windows, не VM):** зонд Qt на настоящем Qt 5-приложении для Windows~~ — **закрыт 2026-12-10**
+  (журнал «Долг 12»): Qt 5.15.2 msvc2019_64 без админа (`uv tool run --from aqtinstall aqt install-qt windows desktop
+  5.15.2 win64_msvc2019_64 -O $HOME\Qt`), `probes\qt5\build.ps1` → зонд 95 232 Б, `probes\qt5\testapp\build.ps1` →
+  приложение. `launch -- hangui_qt5_testapp.exe` → `probe qt5 5.15.2 build for Qt 5.15`; `doctor hangui_qt5_testapp.exe`
+  → `ok probe: connected (pid 54192)`; `tree --source probe` — 9 виджетов; `do invoke … button[name="Greet"]` → `ok invoke
+  via semantic` (UIA), `Reports` → exit 9; действия самого зонда — MCP `snapshot source=probe` + `act`: `set_value`,
+  `invoke` «Greet» → `text "Hello, probe on Windows"`, `toggle`, Quick «View» → `"Protection Center"`. Остаток — «Открытые
+  вопросы владельцу», 12: CLI/HTTP `do` до узлов только зонда на Windows не достаёт.
 - **14 (macOS, не VM):** приёмка с экраном на `betals-mac`. Весь 2026-12-10 экран был заблокирован, а у
   `sshd-keygen-wrapper` не было Screen Recording; ждали час.
   Шаги владельца:
@@ -225,6 +220,13 @@ Cinnamon перезапущен в 15:37 (60 fd); в 16:10:11 перезапус
   (Tesseract — внешняя зависимость, против D18; Windows.Media.Ocr — только Windows)?
   Замер 12 на Windows: Windows.Media.Ocr вдвое быстрее, но подписи из одного знака не читает вовсе
   (Калькулятор) и в рамки попадает реже → на Windows по умолчанию тоже `ocrs`, OCR ОС — `HANGUI_OCR=os`.
+- **12, зонд и `do` на Windows (contracts §8):** UIA перечисляет приложения по окнам верхнего уровня, поэтому у
+  Qt-приложения всегда есть UIA-дерево (`child_count > 0`), и слияние отдаёт его, а не зонд. Qt 5.15 вдобавок сам
+  публикует UIA, но самодельные QML-элементы в нём пусты: окно «hangui Qt5 quick» в UIA — только заголовок, у зонда —
+  `pane "View" #viewButton (invoke)`. `hangui do invoke '… >> *[name="View"]'` → exit 3 `not_found`; достаёт только MCP
+  (`snapshot source=probe` + `act` по ссылке) и `tree --source probe`. Варианты: (а) `--source` у `do`/`find`/`wait`
+  и `source?` у HTTP `act`/`find`; (б) правило слияния «приложение, запущенное с зондом, показывает зонд» — меняет
+  и Linux (Qt с мостом AT-SPI); (в) оставить: зонд на Windows — только для чтения и MCP.
 
 ## Журнал
 
@@ -397,6 +399,29 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   (ASCII: в WSL раскладка `us`). `click` по узлу зонда — `unsupported`. Вшивание зондов (D18) — пачка 15.
 - contracts §5/§8/§9; D18: зонд +280 448 Б (→ 3 417 440), с 06 — **4 173 232 Б**. Тесты: Windows 100, WSL 133.
 
+**05 (приёмка, 2026-12-10)** — `ssh beta@debian`, Cinnamon/Wayland, kesl-gui через XWayland. Владелец поставил
+`kesl` + `kesl-gui` 12.5.0-1569 (пробная лицензия) и `klnagent64` 17.0.0-3992 (`KLNAGENT_SERVER=127.0.0.1`: без него
+`kesl-setup.pl --autoinstall` отвечает «Network Agent (klnagent) is not installed»). Зонд `qt5/5.9` собран в WSL против
+`libQt5*.so.5` самого kesl (`--no-undefined` прошёл), hangui — из `master` на стенде.
+- `launch` → `launched … (pid …) probe qt5 5.9.5 build for Qt 5.9`; `tree` (188 строк) = карта PoC: «The application is
+  currently unavailable», `button "View"`, `tab "Scan"`/`"Update"`, `button "Reports" [disabled]`, Backup/Settings/
+  Temporary access/Support `[disabled]`.
+- `do invoke '*[name="Reports"]'` → exit 9 `disabled`. `do invoke '*[name="View"]'` дословно → exit 4 `ambiguous`: у
+  открытого GNOME Terminal есть меню «View»; с `application[name="kesl-gui"] >> *[name="View"]` → `ok invoke via
+  in_process`, новый `tree`: `pane "Protection Center"`, `text "Application stopped"` (как в PoC).
+- `doctor kesl-gui`: `toolkit Qt 5.9.5`, `warning atspi_bridge AT-SPI: no bridge (Qt 5.9.5 built without atspi)`,
+  `ok probe: available through hangui launch …`.
+- **Найдено и исправлено:** `inspect --at` в центр кнопки отдавал `QQuickRectangle_QML_40` на всё окно — лист с
+  `z: 10` поверх содержимого (рамка). Зонд не передавал `z`, а hit-test брал последнего соседа. Теперь зонд пишет `z`
+  (§9), hit-test идёт в порядке отрисовки, проходит сквозь безымянный лист-`pane` без действий и останавливается на
+  кнопке (значок внутри неё — часть кнопки). Тест — на записанном ответе kesl-gui
+  (`tests/data/kesl-gui-live-qt5.9.5.json`). После: `inspect --at` центр «назад» → `button (invoke)`, центр «View» →
+  `button "View"`; `watch --hover` (указатель сдвинут XTest в XWayland) → `hover button "View" (invoke) ->
+  application[name="kesl-gui"] >> button[name="View"]`.
+- `scripts/e2e-probe.sh` (testapp и Qt 5.9.5 через `fetch-qt.sh` на стенде) — PASS, все 20 проверок.
+- Через ~25 мин прогонов Cinnamon упал («WL: file descriptor expected», та же утечка fd), с ним Xwayland, kesl-gui и
+  GNOME Terminal владельца; сеанс поднялся сам. Тесты: Windows 251, Linux (стенд) 273; fmt/clippy чисты на обеих.
+
 **11 (2026-12-08)** — `crates/hangui-windows`: UIA (`CUIAutomation8`) на выделенном MTA-потоке, PMv2 DPI. Стенд: Windows 11.
 - Приложение — процесс окон верхнего уровня (exe, заголовок в `description`, pid; UWP — процесс `CoreWindow`); уровень
   дерева — один `CacheRequest` + счёт детей, `--all` → RawView; ControlType → §2 (тест на 39 ролей), MSAA — запас `name`/`value`.
@@ -523,6 +548,22 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   Калькуляторе через `hangui mcp`) — PASS, `hangui-mcp` не менялся (D2). uiAccess для этих сценариев не понадобился.
 - contracts §5 (OCR на Windows), §9 (pipe Qt 5, файл и загрузка зонда), §10 (`launch` с `auto` на Windows).
 - D18: Windows 5 703 168 → **9 585 152 Б** (+3,9 МБ: на Windows теперь работает OCR `ocrs`/`rten`, WinRT OCR и захват). Тесты (после слияния с master): Windows 207, WSL 229.
+
+**Долг 12 (2026-12-10)** — зонд Qt 5 на настоящем Qt 5.15.2 для Windows. Стенд: Windows 11 (эта машина), VS 2022 (v143), без админа.
+- SDK: `aqtinstall` через `uv tool run` (Python в системе нет) → `$HOME\Qt\5.15.2\msvc2019_64`, 608 МБ, 49 с. Цель —
+  `probes/qt5/testapp` (новый `testapp\build.ps1`: cl + `windeployqt` с QML-импортом рядом с exe).
+- `build.ps1` ни разу не запускался — два дефекта: `Join-Path $inc ''` кончается на `\`, и `/I"…\include\"` экранировал
+  кавычку (cl: `D8003 missing source filename`); stderr `vcvars64.bat` («'vswhere.exe' is not recognized») под
+  `ErrorActionPreference=Stop` в PowerShell 5.1 обрывал сборку. Оба исправлены.
+- `doctor hangui_qt5_testapp.exe` и `doctor <путь.exe>` писали a11y и vision `missing`: имя приложения в UIA — без `.exe`.
+  Теперь `hangui_windows::app_query` берёт имя программы; колонка имени в тексте `doctor` больше не слипается с деталью.
+- MCP: `act` по ссылке из `snapshot source=probe` уходил в провайдер `open` → `stale: probe:<pid> is gone`. Ссылка
+  помнит источник (contracts §7), тест `a_ref_from_a_sourced_snapshot_is_acted_on_by_that_source`.
+- Приёмка — пункт «12 (Windows, не VM)» долга; `do` по узлам только зонда — «Открытые вопросы владельцу».
+- Агент Claude видит `%LOCALAPPDATA%` через MSIX-перенаправление: зонд из этой сессии лежит в
+  `…\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\hangui\probes\qt5\5.15\`; из своего терминала —
+  собрать заново той же командой или скопировать оттуда.
+- Проверено: fmt/clippy `-D warnings`/test — Windows 250, WSL 273. Исходник зонда не менялся (Linux-сборка не нужна).
 
 **13 (2026-12-10)** — `crates/hangui-macos`: AX через `objc2-application-services` 0.3 (D5), тонкий `extern "C"` — только
 `CGEventCreate`/`CGEventGetLocation` (указатель). Стенд: `betals-mac`, macOS 26.7.2 x86_64, всё по SSH.

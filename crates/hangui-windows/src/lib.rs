@@ -36,7 +36,7 @@ mod provider;
 mod uia;
 
 #[cfg(target_os = "windows")]
-pub use doctor::checks as doctor;
+pub use doctor::{app_query, checks as doctor};
 #[cfg(target_os = "windows")]
 pub use provider::UiaProvider;
 

@@ -70,6 +70,11 @@ pub struct Item {
     pub focused: bool,
     /// Coordinates inside the window.
     pub rect: Rect,
+    /// `QQuickItem::z`, absent when 0: Qt Quick draws and hit-tests siblings
+    /// by `z`, then by their order (a `Controls 2` window's background is a
+    /// later sibling with `z: -1`, drawn under the content).
+    #[serde(default)]
+    pub z: f64,
     #[serde(default)]
     pub props: BTreeMap<String, String>,
     /// Properties among `text`, `value`, `checked` that can be set.

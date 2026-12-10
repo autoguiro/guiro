@@ -400,7 +400,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
 /// read, and whether its pixels are the only map (no UIA tree).
 #[cfg(target_os = "windows")]
 fn window_check(app: &str, others: &[Check]) -> Check {
-    let wanted = app.to_lowercase();
+    let wanted = hangui_windows::app_query(app);
     let windows: Vec<hangui_windows::TopWindow> = hangui_windows::top_windows()
         .into_iter()
         .filter(|window| {
