@@ -17,15 +17,15 @@
 | 09 | TUI-инспектор                                 | 🟡 код готов, ждёт VM |
 | 10 | CDP и матрица Linux                           | 🟡     |
 | 11 | Windows: чтение                               | ✅     |
-| 12 | Windows: действия, ввод, захват, зонд         | ⬜     |
-| 13 | macOS: чтение                                 | ⬜     |
+| 12 | Windows: действия, ввод, захват, зонд         | ✅ (долг: зонд на Qt 5 для Windows) |
+| 13 | macOS: чтение                                 | ✅     |
 | 14 | macOS: действия, ввод, захват                 | ⬜     |
 | 15 | Релиз                                         | ⬜     |
 | 16 | Локальный HTTP API (`hangui serve`)           | 🟡 код готов, ждёт VM |
-| 17 | SDK Python                                    | ⬜     |
-| 18 | SDK Go                                        | ⬜     |
-| 19 | SDK TypeScript/JavaScript                     | ⬜     |
-| 20 | SDK C#                                        | ⬜     |
+| 17 | SDK Python                                    | 🟡 код готов, ждёт 15 и VM |
+| 18 | SDK Go                                        | 🟡 код готов, ждёт 15 и VM |
+| 19 | SDK TypeScript/JavaScript                     | 🟡 код готов, ждёт 15 и VM |
+| 20 | SDK C#                                        | 🟡 код готов, ждёт 15 и VM |
 | 21 | Руководство для ИИ, публикация SDK            | ⬜     |
 
 ## Стенды
@@ -56,6 +56,9 @@
     требует пакет `kesl (= 12.5.0-1569)`, которого нет — его даёт владелец.
   - `ssh beta@betals-mac`: macOS 26.7.2 (x86_64), 4 ядра, 8 ГБ, Command Line Tools
     (без полного Xcode), Rust 1.100.1 (rustup). Стенд для пачек 13 и 14.
+    С 2026-12-10 Accessibility выдан `/usr/libexec/sshd-keygen-wrapper` (так TCC видит
+    SSH-сессии): **владелец выключает его после пачки 14**. Electron 45.7.0 (официальный
+    релиз) — `~/Applications/Electron.app`. Сборка с Windows: `scripts/mac-sync.sh`.
 
 ## Долг приёмки на VM
 
@@ -91,12 +94,30 @@
 - **16:** `scripts/e2e-http.sh` с умолчаниями (curl: `launch` kesl-gui с зондом `qt5/5.9` → `find`/`act` «View» →
   `wait` «Protection Center» → `tree` → `close` → `shutdown`) на VM; плюс `conformance/run.py` против Linux-бинаря
   из `scripts/conformance-release.sh` там же.
+- **18:** в `hangui-go`: `HANGUI_STAND_APP=/opt/kaspersky/kesl/libexec/kesl-gui go test -run TestStandKeslGUI -v
+  ./examples` (`hanguitest.Start` + `Launch` + `Invoke` «View» → «Protection Center», без ИИ) — дважды: без сервера
+  (свой) и при запущенном `hangui serve` (лог: `own: false`); селекторы теста не проверены на kesl-gui. После 15 —
+  на чистой VM без hangui `go test ./examples` дважды: первый качает (строки §11.6 в stderr), второй — из кэша.
+- **19:** в `hangui-js`: `cd examples/vitest && npm i && KESL_GUI=/opt/kaspersky/kesl/libexec/kesl-gui npx vitest run kesl-gui`
+  (`globalSetup` + `useApp` с зондом `qt5`, `invoke` «View» → `wait` «Protection Center», закрытие, без ИИ) — дважды: без сервера
+  и при запущенном `hangui serve`; селекторы теста на kesl-gui не проверены. После 15 — на чистой VM без hangui `npm i` пакета и
+  `node -e "import('hangui').then(h=>h.launch(...))"` дважды: первый качает (строки §11.6 в stderr), второй — из кэша.
+- **20:** в `hangui-dotnet`: `scripts/fetch-hangui.sh` и `HANGUI_KESL_GUI=/opt/kaspersky/kesl/libexec/kesl-gui dotnet test
+  examples/XunitExample` (`AppFixture` с зондом `qt5`, `HanguiTest<KeslGui>`: `invoke` «View» → `wait` «Protection Center»,
+  закрытие, без ИИ) — дважды: без сервера и при запущенном `hangui serve`; селекторы на kesl-gui не проверены. После 15 — на
+  чистой VM без hangui `dotnet test` примера дважды: первый качает (строки §11.6 в stderr), второй — из кэша.
 
 - **07:** снимок kesl-gui без зонда (`XGetImage`) и gnome-calculator: `hangui tree --source vision` —
   доля прочитанных подписей и время; `python3 scripts/vision-compare.py 'application[name="kesl-gui"]'
   --truth probe --expect Scan,Update,Reports,Settings,View --min-iou 0.8` (kesl-gui запущен через
   `hangui launch`, зонд — правда); `hangui do invoke` по `vision`-узлу «View» → «Protection Center» (на
   Wayland — через портал); MCP `snapshot` kesl-gui с `source: vision` → карта и PNG.
+- **12 (Windows, не VM):** зонд Qt на настоящем Qt 5-приложении для Windows — на машине владельца нет ни
+  Qt 5 SDK для MSVC, ни Qt 5-приложения (есть только Qt 6 у OBS). Нужны SDK той же минорной версии, что у цели:
+  `probes\qt5\build.ps1 -Qt5Dir C:\Qt\5.15.2\msvc2019_64 -Out $env:LOCALAPPDATA\hangui\probes\qt5\5.15\hangui_qt5_probe.dll`
+  (ещё ни разу не запускался), затем `hangui launch -- <app.exe>` → `doctor <app.exe>` называет зонд →
+  `tree --source probe` → `do invoke` по кнопке. Инъекция (`CREATE_SUSPENDED` + `LoadLibraryW`) проверена на
+  системной DLL, pipe-транспорт — на собственном сервере в тесте; Linux-сборка изменённого зонда — в WSL (PASS).
 
 ## Открытые вопросы владельцу
 
@@ -112,6 +133,8 @@
   («7»→«T», «=»→«E», «Quit»→«Ouit»); увеличение строки при распознавании (x2, x3) их не исправляет.
   Замер на kesl-gui — долг VM. Если там тоже < 90%: оставить `ocrs` или брать OCR ОС
   (Tesseract — внешняя зависимость, против D18; Windows.Media.Ocr — только Windows)?
+  Замер 12 на Windows: Windows.Media.Ocr вдвое быстрее, но подписи из одного знака не читает вовсе
+  (Калькулятор) и в рамки попадает реже → на Windows по умолчанию тоже `ocrs`, OCR ОС — `HANGUI_OCR=os`.
 
 ## Журнал
 
@@ -345,3 +368,96 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - contracts §5 (`fetch ocr --format`, ` @x,y wxh` у vision, модели OCR), §7 (`source` у `snapshot`; `open_for` в трейте `Host` пачки 16), §8 (ключ vision).
 - D18 (после слияния с 16): Linux 6 433 824 → **10 667 536 Б** (+4,2 МБ: `rten`/`ocrs` + `ureq`/`rustls`/ring); Windows 4 279 808 →
   **5 703 168 Б** (+1,4 МБ: только скачивание; vision на Windows — пачка 12, OCR вырезает LTO). Тесты: Windows 189, WSL 222.
+
+**18 (2026-12-10)** — Go SDK в отдельном репозитории `C:\Users\beta_win\git\hangui-go` (ветка master, `a86df72`; GitHub
+`insigmo/hangui-go` ещё не создан — origin и push после владельца). Модуль `github.com/insigmo/hangui-go`, Go 1.22, только stdlib.
+- §11.2–11.4: `IsRunning`/`Connect`/`Start`/`Launch` (свой сервер с `--exit-with`, чужой не трогает), `Client`/`App`/`Locator`,
+  функциональные опции, `*hangui.Error` + `errors.Is`; §11.6 `EnsureBinary` (PATH → кэш → скачивание, блокировка, stderr),
+  `cmd/hangui-fetch`, `go generate` → `checksums_gen.go` (пока пустая: релиза нет); `hanguitest` (Start/Main/Launch/OnFailure).
+- Проверено (локальная сборка п. 12 пачки 16, `HANGUI_BIN`): Windows и Linux/WSL (бинарь b07) — `go test ./...` зелёный,
+  conformance **33/33 + shutdown**, §11.5-скачивание с поддельным релизом (кэш, неверная сумма, `HANGUI_DOWNLOAD=0`, два процесса →
+  одна загрузка); `go vet`, `staticcheck` (linux/darwin/windows) чисты. Ждёт 15: CI (`.github/workflows/ci.yml`), таблица сумм, VM.
+- Отклонение: артефакты упавшего теста — не в `t.TempDir()` (он удаляется после теста), а в `HANGUI_ARTIFACTS_DIR`/`$TMP/hangui-artifacts`.
+- Для hangui (в SDK не обходилось): `serve --fixture <нет файла>` печатает ready и падает `usage` лишь на запросе — проверять при
+  запуске; ошибки clap у `serve` (`--no-such-flag`) — не JSON §6 в stderr (§10.1 обещает JSON); формат `checksums.json` в §11.6 не
+  описан (генератор принимает `{имя: sha256}`); скриншот `App` по `application[pid=…]` — `unsupported` (нет `bounds`), SDK шлёт
+  `app: <имя>` — при двух экземплярах неоднозначно, нужен `pid` в `/v1/screenshot`; тип `cdp` в `/v1/launch` не указан (SDK — `true`).
+
+**19 (2026-12-10)** — TS/JS SDK в отдельном репозитории `C:\Users\beta_win\git\hangui-js` (ветка master, `a56fc2e`; GitHub
+`insigmo/hangui-js` ещё не создан — origin и push после владельца; npm-имя `hangui` на 2026-12-09 свободно). Пакет `hangui`: TS → ESM+CJS+`.d.ts`
+(tsup), Node ≥18, без зависимостей; `start`/`connect`/`isRunning`/`launch`/`ensureBinary`, `Hangui`/`App`/`Locator`, `await using`, ошибки §11.4
+по подтипам; §11.6 на `node:http(s)` + `CONNECT` для `HTTPS_PROXY` (один путь вместо fetch), блокировка, `npx hangui fetch`; `hangui/global-setup`,
+`hangui/global-teardown` (Jest), `hangui/test` (`useHangui`, `useApp`, `withArtifacts`; артефакты сами — только в Vitest через `onTestFailed`).
+- Проверено (локальная сборка п. 12 пачки 16, Windows, Node 24): `npm test` **74/74** — conformance **33/33 + shutdown**, API на фикстуре,
+  §11.5-скачивание (поддельный релиз, кэш, сумма, 404, редирект, `HANGUI_DOWNLOAD=0`, два процесса → одна загрузка, PATH, прокси), ESM и CJS;
+  примеры Vitest/Jest/`node:test` на фикстуре зелёные; живой `launch charmap.exe` → дерево и закрытие (действия на Windows — 12). Node 18 и
+  Linux/macOS — только в CI (`.github/workflows/ci.yml`), ждёт 15 вместе с таблицей сумм и VM.
+- Для hangui — те же находки, что у 18: формат `checksums.json` не описан (генератор принимает `{ключ: sha256}`), скриншот `App` без `pid`.
+
+**17 (2026-12-10)** — SDK Python, локальный репозиторий `C:\Users\beta_win\git\hangui-python` (ветка master, `5333160`; GitHub-репозиторий
+`insigmo/hangui-python` ещё не создан — origin и push после создания). Пакет `hangui` 0.1.0, stdlib, hatchling, `py.typed`, pytest11.
+- Сделано: §11.1–11.6, `python -m hangui fetch`, плагин pytest (`hangui`, `hangui_app`, `--hangui-*`, артефакты упавшего теста),
+  `examples/test_sample_app.py`, CI-файл (3 ОС × 3.9/3.13, бинарь и набор — из релиза по `HANGUI_VERSION`; не запускался — нет репозитория и релиза).
+- Проверено (локальная сборка `scripts/conformance-release.sh`): conformance через SDK 34/34, всего 102 теста на Windows (3.9 и 3.13),
+  103 в WSL (Linux); тесты §11.5 на скачивание — против поддельного релиза; `mypy --strict` (win/linux/darwin) и `ruff` чисты.
+- Стенд WSLg, gtk3-sample: тест в три строки (`hangui_app` → `invoke` «7» → `wait` display=7) под pytest без ИИ — PASS; второй прогон при
+  запущенном `hangui serve` его использует и не останавливает — PASS; упавший тест кладёт дерево в `tmp_path` (снимок: `unsupported`, окно Wayland).
+- Ждёт релиза (15)/VM: CI в GitHub, `pip install` + скачивание на чистой VM (gnome-calculator), тест на kesl-gui. Имя `hangui` на PyPI свободно (2026-12-10).
+- Задачи для hangui: формат `checksums.json` не записан в §11.6 (SDK принимает 3 формы, `scripts/gen_checksums.py`) — зафиксировать в 15;
+  `serve --fixture <нет файла>` стартует и слушает вместо ошибки запуска; `screenshot` `app` — только имя, двух экземпляров не различить (нужен pid);
+  `conformance-release.sh` в Git Bash: `python3` — заглушка WindowsApps (exit 49), прогон набора не идёт, бинарь и архив собираются.
+
+**20 (2026-12-10)** — SDK C#, `C:\Users\beta_win\git\hangui-dotnet` (master, `c4b8c8c`; GitHub `insigmo/hangui-dotnet` не создан — origin и push после владельца; NuGet — нет).
+- `Hangui` (net8.0 + netstandard2.0, зависимость только `System.Text.Json`, XML-доки, `TreatWarningsAsErrors`): §11.1–11.6, `Checksums.g.cs` из `checksums.json`
+  релиза при сборке (версия сверяется); `Hangui.Xunit` (v3): `HanguiFixture`, `AppFixture`, `HanguiTest<T>` — снимок и дерево упавшего теста + вложения.
+  Примеры xUnit/NUnit/MSTest, `scripts/fetch-hangui.sh` (релиз или локальный `dist/`), CI на 3 ОС + pack — не запускался (нет репозитория и релиза).
+- Проверено (локальная сборка п. 12 пачки 16, Windows): `dotnet test` 201 (1 пропуск — стенд kesl-gui), 3 прогона: conformance 33/33 + процессы + shutdown
+  на net8.0 и net472 (сборка netstandard2.0), §11.5-скачивание с поддельным релизом (stderr, кэш без сети, сумма, 404, `HANGUI_DOWNLOAD=0`, PATH, два
+  процесса → одна загрузка); снимки при падении — во всех трёх раннерах; живой `launch charmap.exe` → дерево, `set_value` → `unsupported` (12), закрытие.
+- Отклонения: `HanguiApp.LaunchAsync`/`HanguiClient.EnsureBinaryAsync` вместо `Hangui.*` (класс не называют как пространство имён), `HanguiTimeoutException`
+  (не `System.TimeoutException`). Windows: отказ на закрытом loopback-порту ~2 с — проба сначала TCP; перенаправленный `Console.Error` в OEM («—» → «-»),
+  SDK пишет UTF-8. Для hangui — находки 17–19 (формат `checksums.json`; снимок приложения без `bounds` — SDK снимает `… > window:nth(1)`).
+
+**12 (2026-12-10)** — Windows: действия через паттерны UIA, ввод `SendInput`, захват окна и vision, зонд Qt. Стенд: Windows 11 (эта машина) + WSL.
+- §4: Invoke, Value/RangeValue, Toggle, ExpandCollapse, SelectionItem, ScrollItem, `SetFocus`, запасной MSAA `DoDefaultAction`; вызов паттерна — в
+  потоке с тайм-аутом 3 с (модальный диалог не вешает hangui). `via: input` и `--no-fallback` как на Linux; UIPI и запертый стол → `permission_denied`.
+- `SendInput`: мышь по сетке виртуального экрана, клавиши — scan-коды из evdev (`keys.rs`); `type` — клавиши раскладки окна, прочее `VK_PACKET`,
+  10/25 мс между символами (без пауз Блокнот терял символы и множил последний пакет; 30/30 текстов после правки — platform-notes).
+- `screenshot`/`tree --source vision`: `PrintWindow` + рамка DWM; OCR — `ocrs`: Windows.Media.Ocr вдвое быстрее, но не читает одиночные знаки
+  (`scripts/vision-compare.ps1`, цифры в platform-notes), включается `HANGUI_OCR=os`. `hangui-vision` не менялся.
+- Зонд: Qt по импортам PE, `hangui launch` — `CREATE_SUSPENDED` + `LoadLibraryW` удалённым потоком, pipe `\\.\pipe\hangui-qt5-<pid>`,
+  `probes/qt5/build.ps1`. Настоящий Qt 5 на Windows — долг (нет SDK и приложения). Общий с Linux код запуска — `start.rs`; в WSL зонд из
+  изменённого исходника + `scripts/e2e-probe.sh` на Qt 5.9.5 — PASS.
+- Проверено: `scripts/e2e-windows.ps1` (Блокнот: `set_value`, `type` «Hello, мир 123», ctrl+a, меню Edit → Select all, fallback и `--no-fallback`
+  → exit 5, скриншоты, окно через vision; Параметры: два раздела, заголовки) — PASS 3 раза подряд; `scripts/e2e-mcp.ps1` (17 × 23 = 391 в
+  Калькуляторе через `hangui mcp`) — PASS, `hangui-mcp` не менялся (D2). uiAccess для этих сценариев не понадобился.
+- contracts §5 (OCR на Windows), §9 (pipe Qt 5, файл и загрузка зонда), §10 (`launch` с `auto` на Windows).
+- D18: Windows 5 703 168 → **9 585 152 Б** (+3,9 МБ: на Windows теперь работает OCR `ocrs`/`rten`, WinRT OCR и захват). Тесты (после слияния с master): Windows 207, WSL 229.
+
+**13 (2026-12-10)** — `crates/hangui-macos`: AX через `objc2-application-services` 0.3 (D5), тонкий `extern "C"` — только
+`CGEventCreate`/`CGEventGetLocation` (указатель). Стенд: `betals-mac`, macOS 26.7.2 x86_64, всё по SSH.
+- Приложение — процесс с regular activation policy (`app:<pid>`), дети — `AXChildren` приложения (окна, меню);
+  ниже ключ `ax:<pid>:<CFHash>`. Узел — один `AXUIElementCopyMultipleAttributeValues` (18 атрибутов, `AXChildren`
+  целиком — счёт детей) + `AXUIElementCopyActionNames`; `AXUIElementSetMessagingTimeout` 3 с на системном элементе.
+  `AXRole`/`AXSubrole` → §2 (тест на 39 ролей), `class` — `AXSubrole`. Hit-test — системный элемент; фокус — он же,
+  иначе `AXFrontmost`-приложение; события — `AXObserver` на приложение в потоке с CFRunLoop, новые приложения раз в 1 с.
+- Без Accessibility любая команда — exit 6 `permission_denied` с путём в Системных настройках и тем, кому выдать
+  (по SSH — `sshd-keygen-wrapper`); `doctor` — `missing` с тем же `fix`; `doctor --request` — системный запрос.
+- Приёмка (debug, экран разблокирован): `tree` TextEdit 55 строк / 0,9 с, Finder 103 / 1,0 с, Системные
+  настройки 134 / 6,1 с, Electron 45.7.0 73 строки; `apps` 0,8 с. `watch --hover` в Finder: Recents, Shared, Applications, Desktop, вид
+  значков — по строке на элемент; `watch --focus` при смене приложений `open -a`: поле TextEdit, вид Finder,
+  сайдбар Настроек. Electron — дерево страницы (ссылки, заголовки) сразу после `AXManualAccessibility`.
+- Найдено на стенде (platform-notes, «Замеры пачки 13»): TCC по SSH — на `sshd-keygen-wrapper`; системный
+  `AXFocusedUIElement` по SSH — `kAXErrorCannotComplete`; `NSWorkspace.runningApplications` замирает в `serve` —
+  заменён на `proc_listallpids` + `NSRunningApplication` (проверено: Calculator появляется и пропадает в `/v1/apps`);
+  `AXFocused` у всех ячеек Finder; Chromium `AXExpanded = false` везде.
+- Системные настройки читаются медленно (6,1 с: SwiftUI отвечает на каждый запрос долго); порога нет — замечание.
+- Заблокированный экран: AX отдаёт у приложений только меню (CGWindowList окна видит) — `doctor` пишет `warning
+  session`. Release-замеры `tree` не сняты: к их прогону экран заблокировался. Приложение без окон перечисляет само
+  себя в `AXChildren` (TextEdit, Finder) — пропускается, иначе обход зацикливался (переполнение стека).
+- contracts §1 (`class` у AX), §5 (`doctor --request`), §8 (ключи AX). `scripts/mac-sync.sh` — сборка на Mac с Windows.
+- После слияния с 12: тест `hangui-probe` `a_windows_executable_names_its_qt` канонизирует каталог на unix (на macOS
+  `/var` → `/private/var`), код не менялся.
+- D18: macOS release **4 599 032 Б** (впервые); `otool -L` — только системные: libSystem, libobjc, libiconv,
+  CoreFoundation, CoreGraphics, ApplicationServices, AppKit, Foundation, Security. Тесты (после слияния с master):
+  Windows 217, macOS 207; fmt/clippy чисты на обеих (на macOS — прежнее `unused dependency hangui-probe`).

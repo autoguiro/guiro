@@ -34,7 +34,7 @@ JSON-вид (поле опускается, если ОС его не дала; 
 - `source` — `a11y` | `probe` | `cdp` | `vision` (architecture.md).
   `confidence` — только у `vision` (0..1); у остальных поле опускается.
 - `class` — класс тулкита (`QPushButton`, `KLButton_QMLTYPE_10`, UIA
-  `ClassName`, DOM-тег для `cdp`).
+  `ClassName`, DOM-тег для `cdp`; AX — `AXSubrole`, класса в AX нет: пачка 13).
 - `native_id` — UIA `AutomationId`, AT-SPI `accessible_id` (атрибут `id`),
   AX `AXIdentifier`.
 - `bounds` — экранные координаты в физических пикселях (Windows, X11) или
@@ -114,7 +114,8 @@ window[name~="kaspersky"] >> tab_list > tab:nth(2)
 ## 5. CLI (`hangui`)
 
 ```
-hangui doctor [<app>]                       окружение; для app — доступные ступени
+hangui doctor [<app>] [--request]           окружение; для app — доступные ступени;
+                                            --request — системный запрос Accessibility (macOS)
 hangui launch [--probe auto|qt5|qt6|none] [--cdp] [--timeout MS] -- <cmd> [args]
                                             запуск приложения с зондом/CDP;
                                             `--cdp` (Linux): Chromium/Electron с
@@ -170,6 +171,10 @@ window "Kaspersky Endpoint Security" [focused]
 Скачиваются при первом чтении `vision` или `hangui fetch ocr`. Сеть, HTTP или
 сумма — `internal`, `HANGUI_DOWNLOAD=0` — `unsupported`; `fix` — адреса файлов и
 каталог, куда положить их вручную.
+
+Windows (пачка 12): по умолчанию тоже `ocrs`; `HANGUI_OCR=os` читает
+`Windows.Media.Ocr` (языки профиля пользователя, без моделей) — быстрее, но
+теряет подписи из одного знака (platform-notes.md, Windows).
 
 ## 6. Ошибки и коды выхода
 
@@ -272,7 +277,8 @@ pub struct Check {
 ```
 
 `Handle` — непрозрачный платформенный указатель (AT-SPI: bus name + object
-path; UIA: элемент + RuntimeId; AX: `AXUIElementRef`; зонд: pid + id объекта;
+path; UIA: элемент + RuntimeId; AX: `AXUIElementRef`, ключ `app:<pid>` у приложения и
+`ax:<pid>:<CFHash>` ниже (пачка 13); зонд: pid + id объекта;
 vision: ключ `v<pid>/w<окно>/<роль>@x,y,w,h`, прямоугольник в окне; при
 перечитывании элемент ищется по прямоугольнику с IoU > 0,5). Равенство, хэш и `Debug` — по ключу; ключ
 остаётся прежним между вызовами, умерший элемент → `stale`. `apps()` отдаёт
@@ -333,7 +339,7 @@ a11y занимает рабочий стол пачки 06 (`hangui_linux::conn
 | `{"cmd":"act","id":…,"action":"invoke"\|"focus"\|"set_value"\|"toggle","value"?:…,"no_fallback"?:true}` | `{"ok":true,"via":"semantic"\|"in_process"}` или ошибка §6 |
 | `{"cmd":"key","id"?:…,"chord":"ctrl+a"}`, `{"cmd":"type","id"?:…,"text":"…"}` | как `act` |
 
-Qt 5: сокет `qt5-<pid>.sock`; ответ уходит до действия (действие —
+Qt 5: сокет `qt5-<pid>.sock`, на Windows — pipe `\\.\pipe\hangui-qt5-<pid>` (зонд грузит `hangui launch`: процесс создаётся приостановленным, `LoadLibraryW` удалённым потоком; файл зонда — `hangui_qt5_probe.dll`, на Linux `libhangui_qt5_probe.so`, в `$HANGUI_PROBE_DIR/qt5/<major.minor>/`); ответ уходит до действия (действие —
 `QTimer::singleShot(0)`), поэтому клиент ждёт ~150 мс перед проверкой.
 `focused` есть только у узла с фокусом в активном окне приложения.
 `no_fallback` запрещает синтетический `QMouseEvent` (`via: in_process`).
@@ -418,7 +424,7 @@ hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
   поля тела игнорируются (новый клиент не ломает старый сервер, §11.5).
 - `launch`: на `--fixture` — `unsupported`; `cdp` работает на Linux (пачка 10), на
   Windows/macOS — `unsupported`.
-  Без зонда (`probe: none`; на Windows/macOS — и `auto`, зондов там ещё нет)
+  Без зонда (`probe: none`; на macOS — и `auto`, зондов там ещё нет)
   сервер ждёт приложение с этим pid в дереве до `timeout_ms`; процесс
   вышел раньше — `internal` с путём лога (лаунчер, передавший работу другому
   процессу: искать приложение через `apps`). Запущенный pid запоминается.
