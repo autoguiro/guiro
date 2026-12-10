@@ -115,7 +115,8 @@ window[name~="kaspersky"] >> tab_list > tab:nth(2)
 
 ```
 hangui doctor [<app>] [--request]           окружение; для app — доступные ступени;
-                                            --request — системный запрос Accessibility (macOS)
+                                            --request — системные запросы Accessibility и
+                                            Screen Recording (macOS)
 hangui launch [--probe auto|qt5|qt6|none] [--cdp] [--timeout MS] -- <cmd> [args]
                                             запуск приложения с зондом/CDP;
                                             `--cdp` (Linux): Chromium/Electron с
@@ -175,6 +176,12 @@ window "Kaspersky Endpoint Security" [focused]
 Windows (пачка 12): по умолчанию тоже `ocrs`; `HANGUI_OCR=os` читает
 `Windows.Media.Ocr` (языки профиля пользователя, без моделей) — быстрее, но
 теряет подписи из одного знака (platform-notes.md, Windows).
+
+macOS (пачка 14): по умолчанию OCR ОС — Vision (`VNRecognizeTextRequest`,
+accurate, en-US и ru-RU), моделей не качает; `HANGUI_OCR=ocrs` — модели как
+выше. Снимок окна — ScreenCaptureKit, нужно разрешение Screen Recording
+(`doctor`, строка `screen_recording`); без него `screenshot` и
+`--source vision` — `permission_denied` с шагами в `fix`.
 
 ## 6. Ошибки и коды выхода
 
@@ -339,7 +346,7 @@ a11y занимает рабочий стол пачки 06 (`hangui_linux::conn
 | `{"cmd":"act","id":…,"action":"invoke"\|"focus"\|"set_value"\|"toggle","value"?:…,"no_fallback"?:true}` | `{"ok":true,"via":"semantic"\|"in_process"}` или ошибка §6 |
 | `{"cmd":"key","id"?:…,"chord":"ctrl+a"}`, `{"cmd":"type","id"?:…,"text":"…"}` | как `act` |
 
-Qt 5: сокет `qt5-<pid>.sock`, на Windows — pipe `\\.\pipe\hangui-qt5-<pid>` (зонд грузит `hangui launch`: процесс создаётся приостановленным, `LoadLibraryW` удалённым потоком; файл зонда — `hangui_qt5_probe.dll`, на Linux `libhangui_qt5_probe.so`, в `$HANGUI_PROBE_DIR/qt5/<major.minor>/`); ответ уходит до действия (действие —
+Qt 5: сокет `qt5-<pid>.sock`, на Windows — pipe `\\.\pipe\hangui-qt5-<pid>` (зонд грузит `hangui launch`: процесс создаётся приостановленным, `LoadLibraryW` удалённым потоком; файл зонда — `hangui_qt5_probe.dll`, на Linux `libhangui_qt5_probe.so`, на macOS `libhangui_qt5_probe.dylib` (`DYLD_INSERT_LIBRARIES`; программам с hardened runtime без entitlement `allow-dyld-environment-variables` и системным под SIP dyld его не даёт: `launch --probe qt5` — `unsupported`, `auto` запускает без зонда, `doctor <app>` пишет строку `injection`), в `$HANGUI_PROBE_DIR/qt5/<major.minor>/`); ответ уходит до действия (действие —
 `QTimer::singleShot(0)`), поэтому клиент ждёт ~150 мс перед проверкой.
 `focused` есть только у узла с фокусом в активном окне приложения.
 `no_fallback` запрещает синтетический `QMouseEvent` (`via: in_process`).

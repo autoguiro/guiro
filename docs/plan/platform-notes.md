@@ -291,3 +291,20 @@
   AX скрывает окна, у приложений остаётся только меню; CGWindowList окна видит.
 - Приложение без окон перечисляет в `AXChildren` само себя (`CFEqual`) — его надо
   пропускать, иначе обход зацикливается.
+
+Пачка 14 (действия, ввод, захват; тот же стенд):
+
+- Зонд Qt 5 грузится `DYLD_INSERT_LIBRARIES`. dyld выбрасывает переменную у
+  программ с hardened runtime (флаг `CS_RUNTIME` в CodeDirectory) без
+  entitlement `com.apple.security.cs.allow-dyld-environment-variables`, у
+  `CS_RESTRICT` и у системных под SIP (`/System`, `/usr`, `/bin`, `/sbin`).
+  hangui читает подпись Mach-O сам (`hangui-probe/src/macho.rs`), без `codesign`.
+- Тестовое приложение зонда, собранное clang++ против Qt 5.15.2 (`clang_64`),
+  принимает зонд: `launch` видит `hello`, `tree --source probe` отдаёт дерево
+  виджетов и QML. Сокет — в `$TMPDIR/hangui` (`XDG_RUNTIME_DIR` на macOS нет).
+- У Qt-приложения на macOS AX-дерево не пустое (Qt-плагин cocoa публикует AX, и
+  меню-бар есть всегда), поэтому слияние ступеней выбирает a11y; зонд — по
+  `tree --source probe`. Это поведение лестницы, а не ошибка.
+- download.qt.io со стенда не открывается (таймаут), зеркала открываются;
+  aqtinstall берёт контрольные суммы только с download.qt.io и падает. Qt ставится
+  вручную: архивы `qtbase`/`qtdeclarative` с зеркала, sha1 рядом, распаковка py7zr.
