@@ -217,10 +217,15 @@ fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
     probe::linux_provider(probe::prefer(command), command.needs_tree())
 }
 
-/// `tree --all` walks the UIA RawView, everything else the ControlView (batch 11).
+/// UIA merged with the probes and the pixels of every window (batch 12);
+/// `tree --all` walks the UIA RawView, everything else the ControlView
+/// (batch 11).
 #[cfg(target_os = "windows")]
-fn platform_provider(command: &Command) -> Result<hangui_windows::UiaProvider> {
-    hangui_windows::UiaProvider::connect(matches!(command, Command::Tree { all: true, .. }))
+fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
+    probe::windows_provider(
+        probe::prefer(command),
+        matches!(command, Command::Tree { all: true, .. }),
+    )
 }
 
 /// AX; without the Accessibility permission every command stops here (batch 13).
@@ -270,6 +275,7 @@ fn checks(app: Option<&str>) -> Vec<Check> {
 #[cfg(target_os = "windows")]
 fn checks(app: Option<&str>) -> Vec<Check> {
     let mut checks = hangui_windows::doctor(app);
+    checks.extend(hangui_probe::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
     checks

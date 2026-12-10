@@ -963,6 +963,7 @@ dependencies = [
  "hangui-core",
  "serde",
  "serde_json",
+ "windows",
 ]
 
 [[package]]

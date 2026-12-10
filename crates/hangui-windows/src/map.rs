@@ -122,6 +122,10 @@ pub(crate) struct Props {
     pub legacy_value: Option<String>,
     pub legacy_role: Option<u32>,
     pub legacy_state: Option<u32>,
+    /// `LegacyIAccessible.DefaultAction` (`Press`, `Check`, `Open`): what
+    /// `DoDefaultAction` does — the semantic `invoke` of an element without
+    /// the Invoke pattern (batch 12).
+    pub legacy_default_action: Option<String>,
 }
 
 /// The ControlType's programmatic name (`native_role`).
@@ -235,7 +239,7 @@ pub(crate) fn actions(props: &Props) -> Vec<ActionKind> {
     let settable =
         (props.value && !props.value_read_only) || (props.range_value && !props.range_read_only);
     [
-        (props.invoke, ActionKind::Invoke),
+        (invokable(props), ActionKind::Invoke),
         (props.keyboard_focusable, ActionKind::Focus),
         (settable, ActionKind::SetValue),
         (props.toggle, ActionKind::Toggle),
@@ -247,6 +251,16 @@ pub(crate) fn actions(props: &Props) -> Vec<ActionKind> {
     .into_iter()
     .filter_map(|(on, kind)| on.then_some(kind))
     .collect()
+}
+
+/// `invoke` is the Invoke pattern, else MSAA's default action (batch 12
+/// task 1: `LegacyIAccessible.DoDefaultAction` is the spare semantic path).
+pub(crate) fn invokable(props: &Props) -> bool {
+    props.invoke
+        || props
+            .legacy_default_action
+            .as_deref()
+            .is_some_and(|action| !action.trim().is_empty())
 }
 
 /// The §1 node for an element. `name` and `value` fall back to MSAA
