@@ -305,13 +305,20 @@ impl Provider for MergedProvider {
 
 impl MergedProvider {
     /// The answer of the first source that does not reply `unsupported`;
-    /// the first `unsupported` when none can.
+    /// when none can, the first `unsupported` that says what to do (`fix`),
+    /// else the first one: "CDP captures pages" must not hide the desktop's
+    /// "no ScreenCast portal, log in to GNOME".
     fn first_capable<T>(&self, mut ask: impl FnMut(&dyn Provider) -> Result<T>) -> Result<T> {
-        let mut unsupported = None;
+        let mut unsupported: Option<Error> = None;
         for provider in &self.providers {
             match ask(provider.as_ref()) {
                 Err(err) if err.code == ErrorCode::Unsupported => {
-                    unsupported.get_or_insert(err);
+                    if unsupported
+                        .as_ref()
+                        .is_none_or(|kept| kept.fix.is_none() && err.fix.is_some())
+                    {
+                        unsupported = Some(err);
+                    }
                 }
                 answer => return answer,
             }
@@ -465,5 +472,61 @@ mod tests {
         let alone = MergedProvider::new(vec![fixture(PROBE)], None);
         let err = alone.input(&key, None).unwrap_err();
         assert_eq!(err.code, ErrorCode::Unsupported);
+    }
+
+    /// No source can capture the screen: the answer that says what to do
+    /// wins over an earlier bare `unsupported` (CDP before the desktop).
+    #[test]
+    fn the_unsupported_with_a_fix_is_reported() {
+        struct Cannot(Error);
+        impl Provider for Cannot {
+            fn apps(&self) -> Result<Vec<(Handle, Node)>> {
+                Ok(Vec::new())
+            }
+            fn children(&self, _: &Handle) -> Result<Vec<(Handle, Node)>> {
+                Ok(Vec::new())
+            }
+            fn node(&self, _: &Handle) -> Result<Node> {
+                Err(Error::unsupported("no tree"))
+            }
+            fn at_point(&self, _: i32, _: i32) -> Result<Option<(Handle, Node)>> {
+                Ok(None)
+            }
+            fn focused(&self) -> Result<Option<(Handle, Node)>> {
+                Ok(None)
+            }
+            fn parent(&self, _: &Handle) -> Result<Option<Handle>> {
+                Ok(None)
+            }
+            fn perform(&self, _: &Handle, _: &Action) -> Result<ActionOutcome> {
+                Err(Error::unsupported("no tree"))
+            }
+            fn subscribe(&self, _: &[EventKind]) -> Result<()> {
+                Ok(())
+            }
+            fn next_event(&self, _: Duration) -> Result<Option<Event>> {
+                Ok(None)
+            }
+            fn pointer(&self) -> Result<(i32, i32)> {
+                Ok((0, 0))
+            }
+            fn doctor(&self) -> Vec<Check> {
+                Vec::new()
+            }
+            fn screenshot(&self, _: &Shot) -> Result<Image> {
+                Err(self.0.clone())
+            }
+        }
+        let merged = MergedProvider::new(
+            vec![
+                Box::new(Cannot(Error::unsupported("CDP captures pages"))),
+                Box::new(Cannot(
+                    Error::unsupported("no ScreenCast portal").with_fix("log in to GNOME"),
+                )),
+            ],
+            None,
+        );
+        let err = merged.screenshot(&Shot::Screen).unwrap_err();
+        assert_eq!(err.message, "no ScreenCast portal");
     }
 }

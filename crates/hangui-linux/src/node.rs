@@ -139,8 +139,9 @@ pub(crate) async fn read(conn: &zbus::Connection, obj: &Obj, session: Session) -
     );
 
     let native_role = native_role.map_err(|err| zbus_error("role", err))?;
-    let role = map::role(native_role);
-    let states = map::states(state.map_err(|err| zbus_error("state", err))?);
+    let state = state.map_err(|err| zbus_error("state", err))?;
+    let role = map::role_of(native_role, state);
+    let states = map::states(state);
     let attributes = attributes.unwrap_or_default();
     // An element that does not answer `GetInterfaces` is still readable; the
     // per-interface reads below simply do not happen.
@@ -167,8 +168,10 @@ pub(crate) async fn read(conn: &zbus::Connection, obj: &Obj, session: Session) -
             component.get_extents(CoordType::Window),
         );
         // §1: screen coordinates only from a client that has them.
-        let screen_coords =
-            session == Session::X11 || obj.app.as_ref().is_some_and(|app| app.screen_coords);
+        let screen_coords = obj
+            .app
+            .as_ref()
+            .map_or(session == Session::X11, |app| app.screen_coords);
         node.bounds = screen_bounds(screen.ok(), screen_coords);
         node.window_bounds = sized(window.ok());
     }
@@ -273,11 +276,42 @@ pub(crate) async fn app_info(
         Some(pid) => pid,
         None => process_id(conn, &object).await.unwrap_or(0),
     };
+    let screen_coords = bus.has_screen_coords(pid) && !gtk4(conn, self_ref).await;
     AppInfo {
         name,
         pid,
-        screen_coords: bus.has_screen_coords(pid),
+        screen_coords,
     }
+}
+
+/// GTK4 does not know where its windows are, on X11 either: its
+/// `GetExtents(Screen)` is `0,0` plus the size for every element (GTK 4.18
+/// under XWayland, Debian 13), so its `bounds` are never screen coordinates.
+/// The application object sits at the AT-SPI root path of the element's own
+/// connection (GTK 4.18 answers `GetApplication` with the registry's root).
+async fn gtk4(conn: &zbus::Connection, element: &ObjectRefOwned) -> bool {
+    let Some(name) = element.name() else {
+        return false;
+    };
+    let destination: zbus::names::BusName = name.clone().into();
+    let Ok(builder) = ApplicationProxy::builder(conn)
+        .destination(destination)
+        .and_then(|builder| builder.path("/org/a11y/atspi/accessible/root"))
+    else {
+        return false;
+    };
+    let Ok(application) = builder.build().await else {
+        return false;
+    };
+    let (toolkit, version) = tokio::join!(application.toolkit_name(), application.version());
+    match (toolkit, version) {
+        (Ok(toolkit), Ok(version)) => is_gtk4(&toolkit, &version),
+        _ => false,
+    }
+}
+
+fn is_gtk4(toolkit: &str, version: &str) -> bool {
+    toolkit.eq_ignore_ascii_case("gtk") && version.split('.').next() == Some("4")
 }
 
 /// The pid of an application. The bus knows which process owns the
@@ -439,6 +473,15 @@ mod tests {
     fn an_empty_rectangle_is_not_a_rectangle() {
         assert_eq!(screen_bounds(Some((10, 10, 0, 0)), true), None);
         assert_eq!(sized(Some((10, 10, 0, 0))), None);
+    }
+
+    /// `Application.ToolkitName`/`Version` as GTK 4.18, GTK 3.24 and Qt 5 answer.
+    #[test]
+    fn only_gtk4_is_recognised() {
+        assert!(is_gtk4("GTK", "4.18.6"));
+        assert!(!is_gtk4("GTK", "3.24.49"));
+        assert!(!is_gtk4("Qt", "4.8.7"));
+        assert!(!is_gtk4("GTK", ""));
     }
 
     #[test]

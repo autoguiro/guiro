@@ -215,21 +215,33 @@ impl Provider for AtSpiProvider {
         if let Some(found) = apps.iter().find(|(_, node)| node.has_state(State::Focused)) {
             return Ok(Some(found.clone()));
         }
-        let mut queue: VecDeque<Handle> = apps.into_iter().map(|(handle, _)| handle).collect();
+        // One application at a time, the active one first: a breadth-first
+        // walk over all of them at once found the Cinnamon stage, a `window`
+        // that always says `focused`, before the focused check box eight
+        // levels down in the active window (Debian 13 stand). A focused
+        // window is only the answer when no application has anything better.
+        let mut fallback = None;
         let mut seen = 0;
-        while let Some(handle) = queue.pop_front() {
-            if seen > FOCUS_SEARCH_LIMIT {
-                break;
-            }
-            for (child, node) in self.children(&handle)? {
-                seen += 1;
-                if node.has_state(State::Focused) {
-                    return Ok(Some((child, node)));
+        for (app, _) in apps {
+            let mut queue: VecDeque<Handle> = VecDeque::from([app]);
+            'app: while let Some(handle) = queue.pop_front() {
+                if seen > FOCUS_SEARCH_LIMIT {
+                    return Ok(fallback);
                 }
-                queue.push_back(child);
+                for (child, node) in self.children(&handle)? {
+                    seen += 1;
+                    if node.has_state(State::Focused) {
+                        if !is_window(node.role) {
+                            return Ok(Some((child, node)));
+                        }
+                        fallback.get_or_insert((child, node));
+                        break 'app;
+                    }
+                    queue.push_back(child);
+                }
             }
         }
-        Ok(None)
+        Ok(fallback)
     }
 
     /// The parent of an element. An application's parent is the desktop,
@@ -449,6 +461,12 @@ fn falls_back(err: &Error, action: &Action) -> bool {
 /// How many elements a focus search walks before giving up: the whole desktop
 /// can be tens of thousands of nodes, and `focused` must still answer.
 const FOCUS_SEARCH_LIMIT: usize = 20_000;
+
+/// A top-level window: Cinnamon's stage reports one as `focused` all the
+/// time, so it says little about where the keyboard focus is.
+fn is_window(role: hangui_core::Role) -> bool {
+    matches!(role, hangui_core::Role::Window | hangui_core::Role::Dialog)
+}
 
 fn contains(node: &Node, x: i32, y: i32) -> bool {
     node.bounds.is_some_and(|bounds| {

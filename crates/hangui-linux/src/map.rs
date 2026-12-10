@@ -5,6 +5,17 @@ use std::collections::BTreeSet;
 use atspi::{Interface, InterfaceSet, Role as AtspiRole, State as AtspiState, StateSet};
 use hangui_core::{ActionKind, Role, State};
 
+/// AT-SPI role and states → §2 role. GTK4 reports every text input
+/// (`GtkEntry`, `GtkTextView`, `GtkSourceView`) as `text`, the role of a
+/// label too; only the `editable` state tells them apart, as `entry` does in
+/// GTK3. An editable `text` is an `edit`, as on UIA and AX.
+pub(crate) fn role_of(native: AtspiRole, state: StateSet) -> Role {
+    if native == AtspiRole::Text && state.contains(AtspiState::Editable) {
+        return Role::Edit;
+    }
+    role(native)
+}
+
 /// AT-SPI role → §2 role (D8). The match is exhaustive on purpose: when a new
 /// AT-SPI role appears, the build breaks instead of silently reporting
 /// `unknown`. `native_role` keeps the toolkit's own name.
@@ -284,6 +295,20 @@ mod tests {
         assert_eq!(role(A::PasswordText), Role::Edit);
         assert_eq!(role(A::PushButtonMenu), Role::Button);
         assert_eq!(role(A::Invalid), Role::Unknown);
+    }
+
+    /// GTK4 inputs are AT-SPI `text` + `editable` (gnome-calculator 48 on
+    /// Debian 13); labels are `text` without it.
+    #[test]
+    fn editable_text_is_an_edit() {
+        let editable = StateSet::new(AtspiState::Editable | AtspiState::Focusable);
+        assert_eq!(role_of(A::Text, editable), Role::Edit);
+        assert_eq!(
+            role_of(A::Text, StateSet::new(AtspiState::Showing)),
+            Role::Text
+        );
+        assert_eq!(role_of(A::Label, editable), Role::Text);
+        assert_eq!(role_of(A::Entry, StateSet::empty()), Role::Edit);
     }
 
     #[test]

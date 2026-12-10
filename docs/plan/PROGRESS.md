@@ -77,6 +77,47 @@
 Пункты «Готово», которые пачки закрыли в WSL вместо Ubuntu VM. Закрываются одной
 сессией, когда VM восстановлена; закрытый пункт вычеркнуть с выводом команды.
 
+**2026-12-10, приёмка на `ssh beta@debian`** (Cinnamon 6.4.10 на Wayland, GTK 4.18.6, gnome-calculator 48.1,
+gnome-control-center 48 с `XDG_CURRENT_DESKTOP=GNOME`; дерево — `~/hangui-acc`, окружение — `~/acc-env.sh`).
+Cinnamon перезапущен в 15:37 (60 fd); в 16:10:11 перезапустился сам посреди прогона (ядра и строк в журнале нет;
+рядом шёл чужой вложенный сеанс). Пакеты `kesl`/`kesl-gui` к вечеру установлены — пункты с kesl-gui вела другая
+сессия (`~/k5-*.sh`), здесь не трогались. Исправлено по ходу (тесты в крейтах):
+1. GTK4 публикует поля ввода как AT-SPI `text` + `editable` → теперь роль `edit` (было `text [editable]`).
+2. GTK4 и под XWayland отвечает `GetExtents(Screen)` = `0,0` у каждого узла → `bounds` у GTK4 не публикуется
+   (было `x=0 y=0`, клик ушёл бы в угол экрана).
+3. `screenshot --screen` без портала отвечал «CDP captures pages» — теперь причина платформы с `fix`.
+4. `inspect --focused`/режим фокуса TUI находили окно-сцену `cinnamon` (всегда `focused`) раньше фокуса активного
+   окна — обход теперь по одному приложению, активное первым.
+
+- ~~02~~: `tree` калькулятора — `button "7" (invoke,…)`, `edit [editable] (focus,set_value,…)`; `#source_view` нет:
+  GTK 4.18 отдаёт пустой `AccessibleId` (проверено python-Atspi), это стенд. `doctor`: `warning window_without_tree
+  Kaspersky Endpoint Security 12.5 for Linux (pid 110840, window 0x400004)`; через `env -i`: `warning session_bus
+  DBUS_SESSION_BUS_ADDRESS is not set` + `fix: export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus`.
+  «Параметры»: `--depth 10` — 23 узла, 0.057 с; всё дерево — 342 узла, 0.51–0.54 с (3 прогона).
+- ~~03~~: `inspect --at 191,245` (центр «Scan» GTK3-окна под XWayland) → `button "Scan"`; `watch --focus` + Tab×4:
+  GTK3 `display → 7 → + → 5`, GTK4-калькулятор `edit → C → ( → ) → mod`. GTK4: координат нет нигде,
+  `inspect --at` → `not_found` + совет `--focused`; нативный Wayland — то же.
+- ~~04~~: `e2e-a11y.sh` с умолчаниями ×3 PASS (калькулятор; «Параметры» закрыты — пропуск); полный §4 на
+  `gtk3-sample.py` ×3 PASS; `do focus` на GTK4 → exit 5 `unsupported` GrabFocus. **Не выполнимо на стенде:**
+  у строк боковой панели GNOME Settings 48 нет интерфейса `Action` (`button "Network" (focus,select)`), `do select`
+  двигает выделение без перехода на страницу.
+- 06 (частично): `screenshot --app kesl-gui` → 1000x580 без диалогов. В Cinnamon нет портала RemoteDesktop/
+  ScreenCast (только Screenshot) — ввод идёт откатом XTest в XWayland: `e2e-input.sh` на gtk3-sample ×3 —
+  клик по селектору (`7`), по координатам (`75`), `key ctrl+a`, `type "Hello, world 123"` ок; кириллица на `us` →
+  `unsupported`, на `us,ru` → `fix: the characters are on another layout`. **Осталось** (нужен вход владельца в
+  сеанс «GNOME» на Wayland): диалог портала и токен, `screenshot --screen`, п. 5 (координаты XWayland vs кадр).
+  GTK4-калькулятор под X11: клик по элементу → `unsupported` (нет координат), снимок элемента режется без
+  `_GTK_FRAME_EXTENTS` (выходит тень) — долг кода.
+- 08 (частично): `e2e-mcp.py` с умолчаниями — PASS (`1 7 × 2 3 =` → 391). `SNAPSHOT_BUDGET` = 400 оставлен: 10 из 11
+  панелей «Параметров» целиком (170–342 узла), «Apps» 932 узла → снимок 400 строк, 35.7 тыс. символов, 0.61 с,
+  130 узлов с `…`, подсказка в конце. **Осталось:** Claude Code с `hangui mcp` — MCP через `ssh -T beta@debian`
+  подключился (13 инструментов), но CLI на Windows: «OAuth session expired» — владельцу `claude` → `/login`;
+  (б) kesl-gui.
+- 09 (частично): `e2e-tui.py` под XWayland — 5 из 6 PASS (3 подряд); первый после сборки не дождался события
+  фокуса. **Осталось:** kesl-gui с зондом.
+- 16 (частично): `scripts/conformance-release.sh` → `34/34 passed in 1.3 s`, `PASS: HANGUI_BIN=…/hangui-0.1.0-linux-x86_64`.
+  **Осталось:** `e2e-http.sh` с kesl-gui.
+
 - **02:** `hangui tree 'application[name="gnome-calculator"]'` содержит `button "7" (invoke)` и
   `edit #source_view`, diff с дампом 00; замер «Параметров» глубиной 10; `doctor` показывает
   kesl-gui как «окно без дерева»; `doctor` по SSH без переменных — `fix` про `DBUS_SESSION_BUS_ADDRESS`.
