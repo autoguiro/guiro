@@ -43,6 +43,14 @@ pub fn probe_dirs() -> Vec<PathBuf> {
                 .then(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
                 .flatten()
         })
+        .or_else(|| {
+            cfg!(target_os = "macos")
+                .then(|| {
+                    std::env::var_os("HOME")
+                        .map(|home| PathBuf::from(home).join("Library").join("Caches"))
+                })
+                .flatten()
+        })
         .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from))
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")));
     if let Some(cache) = cache {
@@ -56,6 +64,8 @@ pub fn probe_dirs() -> Vec<PathBuf> {
 pub fn build_file(toolkit: &str) -> String {
     if cfg!(windows) {
         format!("hangui_{toolkit}_probe.dll")
+    } else if cfg!(target_os = "macos") {
+        format!("libhangui_{toolkit}_probe.dylib")
     } else {
         format!("libhangui_{toolkit}_probe.so")
     }

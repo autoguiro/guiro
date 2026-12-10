@@ -133,9 +133,50 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",
     "NSArray",
+    "NSDictionary",
     "NSEnumerator",
+    "NSError",
     "NSString",
     "NSURL",
+    "NSValue",
+] }
+# Batch 14: CGEvent input, window list and bitmaps (CoreGraphics), window
+# capture (ScreenCaptureKit, completion blocks) and the OCR of the OS (Vision).
+block2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+    "std",
+    "libc",
+    "objc2",
+    "CGBitmapContext",
+    "CGColorSpace",
+    "CGContext",
+    "CGDirectDisplay",
+    "CGEvent",
+    "CGEventSource",
+    "CGEventTypes",
+    "CGGeometry",
+    "CGImage",
+    "CGRemoteOperation",
+    "CGWindow",
+] }
+objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+    "SCScreenshotManager",
+    "SCShareableContent",
+    "SCStream",
+] }
+objc2-vision = { version = "0.3", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+    "VNObservation",
+    "VNRecognizeTextRequest",
+    "VNRequest",
+    "VNRequestHandler",
+    "VNTypes",
 ] }
 # D11 (batch 08): the MCP server over stdio. `chrono` is left out (default in
 # rmcp 3, unused here); `base64` encodes the PNG of `snapshot`/`screenshot`.

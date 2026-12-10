@@ -86,9 +86,65 @@ fn processes() -> Vec<(u32, PathBuf)> {
     out
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+/// Running processes as (pid, executable): `proc_listallpids` and
+/// `proc_pidpath` (batch 14).
+#[cfg(target_os = "macos")]
+fn processes() -> Vec<(u32, PathBuf)> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut pids = vec![0i32; 4096];
+    let bytes = i32::try_from(pids.len() * std::mem::size_of::<i32>()).unwrap_or(i32::MAX);
+    // SAFETY: `pids` holds `bytes` bytes.
+    let count = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes) };
+    let count = usize::try_from(count).unwrap_or(0).min(pids.len());
+    pids[..count]
+        .iter()
+        .filter_map(|&pid| {
+            let mut buffer = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+            // SAFETY: `buffer` holds as many bytes as passed.
+            let len = unsafe {
+                libc::proc_pidpath(
+                    pid,
+                    buffer.as_mut_ptr().cast(),
+                    u32::try_from(buffer.len()).unwrap_or(0),
+                )
+            };
+            let len = usize::try_from(len).ok().filter(|len| *len > 0)?;
+            let path = PathBuf::from(std::ffi::OsStr::from_bytes(&buffer[..len]));
+            Some((u32::try_from(pid).ok()?, path))
+        })
+        .collect()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 fn processes() -> Vec<(u32, PathBuf)> {
     Vec::new()
+}
+
+/// macOS (batch 14 task 5): whether dyld will insert the probe into `exe`
+/// at all; when it will not, the a11y and vision rungs are what is left.
+fn injection_check(exe: &Path) -> Option<Check> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    Some(match crate::detect::injection_blocker(exe) {
+        Some(why) => check(
+            "injection",
+            CheckStatus::Warning,
+            format!("probe: cannot go in — {why}"),
+            Some(
+                "read it through Accessibility (`hangui tree`) and its pixels \
+                 (`hangui tree --source vision`)"
+                    .to_owned(),
+            ),
+        ),
+        None => check(
+            "injection",
+            CheckStatus::Ok,
+            "probe: no hardened runtime, dyld accepts DYLD_INSERT_LIBRARIES".to_owned(),
+            None,
+        ),
+    })
 }
 
 /// The executable `app` names: a path, a running process with that file
@@ -102,7 +158,16 @@ fn executable(app: &str) -> Option<(PathBuf, Vec<u32>)> {
             .map(|(pid, _)| *pid)
             .collect()
     };
-    let path = Path::new(app);
+    let bundle;
+    let mut path = Path::new(app);
+    if cfg!(target_os = "macos")
+        && path.is_dir()
+        && path.extension().is_some_and(|ext| ext == "app")
+        && let Some(stem) = path.file_stem()
+    {
+        bundle = path.join("Contents").join("MacOS").join(stem);
+        path = &bundle;
+    }
     if (app.contains('/') || app.contains('\\')) && path.is_file() {
         let exe = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         let pids = pids_of(&exe);
@@ -209,8 +274,16 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             }
         }),
     )];
-    // Qt on Windows always carries its UIA bridge: nothing to look into.
-    if !cfg!(windows) {
+    // Qt on Windows always carries its UIA bridge, on macOS its AX one:
+    // nothing to look into there.
+    if let Some(injection) = injection_check(&exe) {
+        let blocked = injection.status != CheckStatus::Ok;
+        out.push(injection);
+        if blocked {
+            return out;
+        }
+    }
+    if !cfg!(windows) && !cfg!(target_os = "macos") {
         out.push(match info.atspi_bridge {
             Some(false) => check(
                 "atspi_bridge",
@@ -302,7 +375,11 @@ fn overview() -> Check {
             continue;
         };
         for entry in entries.flatten() {
-            if entry.path().join("libhangui_qt5_probe.so").is_file() {
+            if entry
+                .path()
+                .join(crate::builds::build_file("qt5"))
+                .is_file()
+            {
                 builds.push(format!("qt5 {}", entry.file_name().to_string_lossy()));
             }
         }

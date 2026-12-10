@@ -7,14 +7,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use hangui_core::{
-    Action, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, Handle, Node, Provider,
-    Result, Role, Source, State,
+    Action, ActionKind, ActionOutcome, Bounds, Check, Chord, Error, ErrorCode, Event, EventKind,
+    Handle, Image, MouseButton, Node, Provider, Result, Role, Shot, Source, State, Via, label,
 };
 
 use crate::apps::{self, Running};
 use crate::ax::{self, Ax, Elem};
 use crate::events::Events;
-use crate::map;
+use crate::{act, capture, input, map};
 
 /// Applications are regular processes (`app:<pid>`); their children are what
 /// `AXChildren` of the application element lists (windows, the menu bar),
@@ -234,6 +234,162 @@ fn app_handle(pid: u32, elem: Elem) -> Handle {
     Handle::with_data(format!("app:{pid}"), Arc::new(elem))
 }
 
+/// §4: only `invoke` and `set_value` have an input path, only when the
+/// element offered no semantic one, and never under `--no-fallback`.
+fn falls_back(err: &Error, action: &Action) -> bool {
+    err.code == ErrorCode::Unsupported
+        && !action.no_fallback
+        && matches!(action.kind, ActionKind::Invoke | ActionKind::SetValue)
+}
+
+/// The centre of an element on the screen, where a click lands.
+fn center(node: &Node) -> Result<(i32, i32)> {
+    let bounds = node.bounds.filter(|b| b.w > 0 && b.h > 0).ok_or_else(|| {
+        Error::unsupported(format!(
+            "{} has no place on the screen, so it cannot be clicked",
+            label(node.role, node.name.as_deref())
+        ))
+        .with_fix("scroll it into view first (`hangui do scroll_into_view`)")
+    })?;
+    Ok((bounds.x + bounds.w / 2, bounds.y + bounds.h / 2))
+}
+
+/// How long an action's effect may take to show in the tree: the
+/// application updates its accessibility on its own run loop.
+const SETTLE: Duration = Duration::from_millis(1500);
+
+impl AxProvider {
+    /// Re-reads the element until the action's effect shows (or [`SETTLE`]
+    /// passes, then the effect that did not happen is the error). An element
+    /// that never said it could expand (a menu bar item) is not held to
+    /// `expanded`.
+    fn settle(&self, handle: &Handle, action: &Action, before: &Node) -> Result<Node> {
+        let deadline = Instant::now() + SETTLE;
+        let checks_expansion = before.has_state(State::Expandable);
+        loop {
+            let after = match self.node(handle) {
+                Ok(after) => after,
+                // A menu item that closed its menu, a button that closed its
+                // window: the action was done, there is nothing to read back.
+                Err(err) if err.code == ErrorCode::Stale => return Ok(before.clone()),
+                Err(err) => return Err(err),
+            };
+            let unmet = match action.kind {
+                ActionKind::Expand | ActionKind::Collapse if !checks_expansion => None,
+                _ => hangui_core::unmet_effect(action, before, &after),
+            };
+            match unmet {
+                None => return Ok(after),
+                Some(err) if Instant::now() >= deadline => return Err(err),
+                Some(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+
+    /// `click`, `type`, `key` aimed at an element: re-read it (§4), then
+    /// input at its centre, or into it once it has the focus.
+    fn input_on(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        let node = self.node(handle)?;
+        if !node.is_enabled() {
+            return Err(Error::disabled(&node, &action.kind.to_string()));
+        }
+        if action.kind == ActionKind::Click {
+            input::send(action, Some(center(&node)?), None)?;
+        } else {
+            // A typo in the chord must not move the focus first.
+            if action.kind == ActionKind::Key {
+                Chord::parse(action.chord.as_deref().unwrap_or_default())?;
+            }
+            input::check()?;
+            self.focus_for_input(handle, &node)?;
+            input::send(action, None, None)?;
+        }
+        self.outcome(handle, action.kind, Via::Input, &node)
+    }
+
+    /// The keyboard goes where the focus is: the application forward and
+    /// `AXFocused` first; an element that refuses it gets a click at its
+    /// centre.
+    fn focus_for_input(&self, handle: &Handle, node: &Node) -> Result<()> {
+        let elem = Self::elem(handle)?;
+        let window = ax::element(&elem.ax, "AXWindow").ok().flatten();
+        input::activate(elem.pid, window.as_ref());
+        if node.has_state(State::Focused) {
+            return Ok(());
+        }
+        if ax::settable(&elem.ax, "AXFocused")
+            && ax::set_bool(&elem.ax, "AXFocused", true)
+                == objc2_application_services::AXError::Success
+        {
+            std::thread::sleep(Duration::from_millis(50));
+            if self.node(handle).is_ok_and(|n| n.has_state(State::Focused)) {
+                return Ok(());
+            }
+        }
+        let (x, y) = center(node)?;
+        input::click(x, y, MouseButton::Left, 1)
+    }
+
+    /// Input in place of a missing semantic action (§4 `via: input`): a click
+    /// at the centre; for `set_value` then cmd+a and the text.
+    fn fallback(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        let node = self.node(handle)?;
+        if !node.is_enabled() {
+            return Err(Error::disabled(&node, &action.kind.to_string()));
+        }
+        let (x, y) = center(&node)?;
+        input::check()?;
+        if let Ok(elem) = Self::elem(handle) {
+            let window = ax::element(&elem.ax, "AXWindow").ok().flatten();
+            input::activate(elem.pid, window.as_ref());
+        }
+        input::click(x, y, MouseButton::Left, 1)?;
+        if action.kind == ActionKind::SetValue {
+            let value = action.value.as_deref().unwrap_or_default();
+            input::press(&Chord::parse("cmd+a")?)?;
+            input::type_text(value)?;
+            let deadline = Instant::now() + SETTLE;
+            loop {
+                let after = self.node(handle)?;
+                if hangui_core::same_value(after.value.as_deref().unwrap_or_default(), value) {
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    return Err(Error::internal(format!(
+                        "`set_value` by input left {} at {:?}, not {value:?}",
+                        label(after.role, after.name.as_deref()),
+                        after.value.unwrap_or_default()
+                    )));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        self.outcome(handle, action.kind, Via::Input, &node)
+    }
+
+    fn outcome(
+        &self,
+        handle: &Handle,
+        kind: ActionKind,
+        via: Via,
+        before: &Node,
+    ) -> Result<ActionOutcome> {
+        // Let the application handle the events before reading it back.
+        std::thread::sleep(Duration::from_millis(100));
+        let target = match self.node(handle) {
+            Ok(node) => node,
+            Err(err) if err.code == ErrorCode::Stale => before.clone(),
+            Err(err) => return Err(err),
+        };
+        Ok(ActionOutcome {
+            ok: true,
+            action: kind,
+            via,
+            target,
+        })
+    }
+}
+
 impl Provider for AxProvider {
     fn apps(&self) -> Result<Vec<(Handle, Node)>> {
         Ok(apps::running()
@@ -323,11 +479,135 @@ impl Provider for AxProvider {
         Ok(Some(Handle::with_data(parent.key(), Arc::new(parent))))
     }
 
-    fn perform(&self, _handle: &Handle, action: &Action) -> Result<ActionOutcome> {
-        Err(Error::unsupported(format!(
-            "`{}` on macOS arrives with batch 14; this build reads the tree only",
-            action.kind
-        )))
+    fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        action.validate()?;
+        if action.kind.is_input() {
+            return self.input_on(handle, action);
+        }
+        let elem = Self::elem(handle)?;
+        let (before, call) = match act::prepare(&elem, action) {
+            Ok(prepared) => prepared,
+            Err(err) if falls_back(&err, action) => {
+                return match self.fallback(handle, action) {
+                    Ok(outcome) => Ok(outcome),
+                    // No coordinates either: the semantic reason is the one to tell.
+                    Err(fallback) if fallback.code == ErrorCode::Unsupported => Err(err),
+                    Err(fallback) => Err(fallback),
+                };
+            }
+            Err(err) => return Err(err),
+        };
+        match act::execute(&elem, &call) {
+            Ok(()) => {}
+            Err(err) if falls_back(&err, action) => return self.fallback(handle, action),
+            Err(err) => return Err(err),
+        }
+        let target = self.settle(handle, action, &before)?;
+        Ok(ActionOutcome {
+            ok: true,
+            action: action.kind,
+            via: Via::Semantic,
+            target,
+        })
+    }
+
+    fn plan(&self, handle: &Handle, action: &Action) -> Result<String> {
+        action.validate()?;
+        let backend = input::BACKEND;
+        if action.kind.is_input() {
+            let node = self.node(handle)?;
+            return Ok(match action.kind {
+                ActionKind::Click => {
+                    let (x, y) = center(&node)?;
+                    format!("{backend}: click at {x},{y}")
+                }
+                ActionKind::Type => format!(
+                    "focus (else a click), then {backend}: type {:?}",
+                    action.text.as_deref().unwrap_or_default()
+                ),
+                _ => format!(
+                    "focus (else a click), then {backend}: key {}",
+                    action.chord.as_deref().unwrap_or_default()
+                ),
+            });
+        }
+        let elem = Self::elem(handle)?;
+        match act::prepare(&elem, action) {
+            Ok((_, call)) => Ok(call.describe()),
+            Err(err) if falls_back(&err, action) => {
+                let Some((x, y)) = self.node(handle).ok().and_then(|n| center(&n).ok()) else {
+                    return Err(err);
+                };
+                let then = match action.kind {
+                    ActionKind::SetValue => format!(
+                        ", cmd+a, type {:?}",
+                        action.value.as_deref().unwrap_or_default()
+                    ),
+                    _ => String::new(),
+                };
+                Ok(format!(
+                    "no semantic action ({}); fallback {backend}: click at {x},{y}{then}",
+                    err.message
+                ))
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()> {
+        input::send(action, at, None)
+    }
+
+    fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        match shot {
+            Shot::Screen => capture::capture_screen(),
+            Shot::App(name) => {
+                let wanted = name.to_lowercase();
+                let pids: Vec<u32> = apps::running()
+                    .into_iter()
+                    .filter(|app| {
+                        app.name.to_lowercase() == wanted
+                            || app.pid.to_string() == wanted
+                            || app.bundle_id.as_deref().map(str::to_lowercase)
+                                == Some(wanted.clone())
+                    })
+                    .map(|app| app.pid)
+                    .collect();
+                let window = capture::top_windows()
+                    .into_iter()
+                    .find(|window| {
+                        pids.contains(&window.pid) || window.app.to_lowercase() == wanted
+                    })
+                    .ok_or_else(|| {
+                        Error::not_found(format!("no application or window named {name:?}"))
+                            .with_fix(
+                                "`hangui apps` lists the applications; a minimised or hidden \
+                                 window shows nothing to capture",
+                            )
+                    })?;
+                capture::capture_window(window.id)
+            }
+            Shot::Element(handle) => {
+                let node = self.node(handle)?;
+                let what = label(node.role, node.name.as_deref());
+                let bounds = node.bounds.filter(|b| b.w > 0 && b.h > 0).ok_or_else(|| {
+                    Error::unsupported(format!("{what} has no place on the screen"))
+                })?;
+                let pid = node.pid.unwrap_or_default();
+                let window =
+                    capture::window_at(pid, bounds.x + bounds.w / 2, bounds.y + bounds.h / 2)
+                        .ok_or_else(|| {
+                            Error::unsupported(format!(
+                                "{what} is not inside a window on screen that could be captured"
+                            ))
+                        })?;
+                capture::capture_window(window.id)?.crop(Bounds {
+                    x: bounds.x - window.rect.x,
+                    y: bounds.y - window.rect.y,
+                    ..bounds
+                })
+            }
+        }
     }
 
     fn subscribe(&self, kinds: &[EventKind]) -> Result<()> {

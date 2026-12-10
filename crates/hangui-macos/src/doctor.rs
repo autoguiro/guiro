@@ -49,6 +49,16 @@ pub(crate) fn grant_fix() -> String {
     )
 }
 
+/// The `fix` of a capture without Screen Recording (§6, batch 14).
+pub(crate) fn screen_recording_fix() -> String {
+    format!(
+        "System Settings → Privacy & Security → Screen & System Audio Recording: switch on \
+         the program that starts hangui — {}; `hangui doctor --request` adds it to that \
+         list. Start that program anew after switching it on",
+        grantee()
+    )
+}
+
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGSessionCopyCurrentDictionary() -> *mut CFDictionary;
@@ -57,7 +67,7 @@ unsafe extern "C" {
 /// Whether the console session is locked. A locked Mac hides every window
 /// from Accessibility: applications answer with their menu bar only
 /// (measured on macOS 26 — CGWindowList still lists the windows).
-fn screen_locked() -> bool {
+pub(crate) fn screen_locked() -> bool {
     // SAFETY: a Copy function: the dictionary is owned from here.
     let Some(session) = std::ptr::NonNull::new(unsafe { CGSessionCopyCurrentDictionary() }) else {
         return false;
@@ -71,9 +81,9 @@ fn screen_locked() -> bool {
         .unwrap_or(false)
 }
 
-/// Asks macOS for the Accessibility permission: the system's prompt, which
-/// puts the responsible program in the Accessibility list. `true` when the
-/// permission is already there.
+/// Asks macOS for the Accessibility and Screen Recording permissions: the
+/// system's prompts, which put the responsible program in both lists.
+/// `true` when both are already there.
 #[must_use]
 pub fn request() -> bool {
     // SAFETY: reading an immutable CF constant.
@@ -81,7 +91,31 @@ pub fn request() -> bool {
     let value: &CFType = CFBoolean::new(true);
     let options = CFDictionary::<CFString, CFType>::from_slices(&[key], &[value]);
     // SAFETY: a dictionary with the one documented option.
-    unsafe { AXIsProcessTrustedWithOptions(Some(options.as_ref())) }
+    let accessibility = unsafe { AXIsProcessTrustedWithOptions(Some(options.as_ref())) };
+    let screen = crate::capture::request_screen_recording();
+    accessibility && screen
+}
+
+/// The Screen Recording line: capture (`screenshot`, the vision rung) needs
+/// it; the tree and actions do not.
+fn screen_recording_check() -> Check {
+    if crate::capture::screen_recording() {
+        check(
+            "screen_recording",
+            CheckStatus::Ok,
+            format!("granted ({}): screenshot and vision", grantee()),
+            None,
+        )
+    } else {
+        check(
+            "screen_recording",
+            CheckStatus::Warning,
+            "macOS has not given this process Screen Recording: `screenshot` and \
+             `--source vision` answer permission_denied (the tree and actions work)"
+                .to_owned(),
+            Some(screen_recording_fix()),
+        )
+    }
 }
 
 /// Every check; with `app` (a name or a pid), whether that application can be
@@ -103,9 +137,10 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
     out.push(check(
         "accessibility",
         CheckStatus::Ok,
-        format!("granted ({})", grantee()),
+        format!("granted ({}): tree, actions and input", grantee()),
         None,
     ));
+    out.push(screen_recording_check());
     if screen_locked() {
         out.push(check(
             "session",

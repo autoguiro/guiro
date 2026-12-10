@@ -36,6 +36,8 @@ pub struct Launched {
 /// How the library search path is set for an application here.
 const SEARCH_PATH_FIX: &str = if cfg!(windows) {
     "put the application's Qt5Core.dll next to it or on PATH, or pass --probe none"
+} else if cfg!(target_os = "macos") {
+    "the QtCore framework the binary names (@rpath, LC_RPATH) was not found; pass --probe none"
 } else {
     "set LD_LIBRARY_PATH the way the application's own launcher does, or pass --probe none"
 };
@@ -62,7 +64,28 @@ pub(crate) fn choose(
             Some(format!("started without a probe: {message}")),
         ))
     };
-    match detect_qt(program)? {
+    let detected = detect_qt(program)?;
+    // macOS (batch 14): dyld ignores DYLD_INSERT_LIBRARIES for a hardened or
+    // SIP-protected binary; its rungs are AX and the pixels.
+    if cfg!(target_os = "macos")
+        && matches!(detected, Detected::Qt(_))
+        && let Some(why) = crate::detect::injection_blocker(program)
+    {
+        let qt = match detected {
+            Detected::Qt(info) => Some(info),
+            _ => None,
+        };
+        let message = format!("the probe cannot go in: {why}");
+        return if explicit {
+            Err(Error::unsupported(message).with_fix(
+                "launch with `--probe none`: the accessibility tree and `--source vision` \
+                 still read it",
+            ))
+        } else {
+            without(message, qt)
+        };
+    }
+    match detected {
         Detected::NotElf => {
             let message = format!(
                 "{name} is not an executable binary (a launcher script?): the probe has to go \

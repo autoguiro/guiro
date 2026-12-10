@@ -330,10 +330,42 @@ pub(crate) fn action_names(ax: &Ax) -> Vec<String> {
 
 /// `AXUIElementSetAttributeValue(element, name, kCFBooleanTrue)`.
 pub(crate) fn set_true(ax: &Ax, name: &str) -> AXError {
+    set_bool(ax, name, true)
+}
+
+/// `AXUIElementSetAttributeValue` with any CF value.
+pub(crate) fn set(ax: &Ax, name: &str, value: &CFType) -> AXError {
     let name = cf_string(name);
-    // SAFETY: a CFBoolean is a valid value for a boolean attribute; an
-    // element that does not know the attribute answers an error.
-    unsafe { ax.0.set_attribute_value(&name, CFBoolean::new(true)) }
+    // SAFETY: a CF value; the application checks its type and answers an
+    // error for a wrong one.
+    unsafe { ax.0.set_attribute_value(&name, value) }
+}
+
+/// `AXUIElementSetAttributeValue(element, name, kCFBoolean…)`.
+pub(crate) fn set_bool(ax: &Ax, name: &str, on: bool) -> AXError {
+    set(ax, name, CFBoolean::new(on))
+}
+
+/// Whether the application lets `name` be set on the element.
+pub(crate) fn settable(ax: &Ax, name: &str) -> bool {
+    let name = cf_string(name);
+    let mut out: u8 = 0;
+    // SAFETY: `out` is a valid out-pointer.
+    let err = unsafe { ax.0.is_attribute_settable(&name, NonNull::from(&mut out)) };
+    err == AXError::Success && out != 0
+}
+
+/// `AXUIElementPerformAction`.
+pub(crate) fn perform(ax: &Ax, action: &str) -> AXError {
+    let action = cf_string(action);
+    // SAFETY: a plain call on a valid element.
+    unsafe { ax.0.perform_action(&action) }
+}
+
+/// A CF array of elements (for `AXSelectedRows`).
+pub(crate) fn element_array(elements: &[Ax]) -> CFRetained<CFArray<AXUIElement>> {
+    let items: Vec<&AXUIElement> = elements.iter().map(|e| &*e.0).collect();
+    CFArray::from_objects(&items)
 }
 
 /// The element under a screen point (points, §1).

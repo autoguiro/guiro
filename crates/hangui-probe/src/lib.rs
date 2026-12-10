@@ -7,7 +7,8 @@
 //!
 //! The protocol client, the role mapping and the ELF reader are plain Rust
 //! and build everywhere, so `cargo test` covers them on every OS against
-//! recorded probe answers; sockets, `/proc` and `LD_PRELOAD` are Linux-only,
+//! recorded probe answers; sockets and the preload variable are Unix (`LD_PRELOAD` on Linux,
+//! `DYLD_INSERT_LIBRARIES` on macOS, batch 14), `/proc` Linux-only,
 //! named pipes and the injection into a suspended process Windows-only
 //! (batch 12).
 
@@ -15,10 +16,11 @@ mod builds;
 mod detect;
 mod doctor;
 mod elf;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod launch;
 #[cfg(target_os = "windows")]
 mod launch_win;
+mod macho;
 mod map;
 mod pe;
 #[cfg(target_os = "windows")]
@@ -27,17 +29,21 @@ mod protocol;
 mod provider;
 #[cfg(unix)]
 mod socket;
-#[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "windows", target_os = "macos")),
+    allow(dead_code)
+)]
 mod start;
 
 pub use builds::{ProbeBuild, find_build, probe_dirs};
-pub use detect::{Detected, QtInfo, detect_qt};
+pub use detect::{Detected, QtInfo, detect_qt, injection_blocker};
 pub use doctor::checks as doctor;
 pub use elf::{DynamicInfo, read_dynamic};
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use launch::{launch, launch_in};
 #[cfg(target_os = "windows")]
 pub use launch_win::{launch, launch_in};
+pub use macho::{MachInfo, read_macho};
 pub use map::{native_role_name, role_for};
 pub use pe::{PeInfo, read_pe};
 pub use protocol::{Hello, Transport};

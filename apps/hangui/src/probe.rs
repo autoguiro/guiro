@@ -1,18 +1,15 @@
 //! The probe rung in the CLI (batch 05): `hangui launch`, and on Linux the
 //! provider that merges the AT-SPI tree with the probes'.
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 use hangui_core::Source;
 use hangui_core::{Error, Result};
 use serde_json::json;
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::cli::Command;
 use crate::cli::{Format, ProbeArg};
 
 /// The source `tree --source S` asks for: an application that has several
 /// shows that one (task 5).
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn prefer(command: &Command) -> Option<Source> {
     match command {
         Command::Tree { source, .. } => (*source).map(Into::into),
@@ -163,7 +160,7 @@ pub fn launch(
 /// Starts `command` with the probe `probe` asks for and waits for it.
 /// `env` is added to the inherited environment; `cwd` is where it runs
 /// (§10.3 `launch`).
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
 pub fn start(
     command: &[String],
     probe: ProbeArg,
@@ -237,9 +234,9 @@ pub fn start(
     })
 }
 
-/// Without probes for this OS yet (macOS), `launch` starts the program as it
+/// Without probes for this OS, `launch` starts the program as it
 /// is (`--probe auto` or `none`): its accessibility tree is the map.
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 pub fn start(
     command: &[String],
     probe: ProbeArg,
@@ -333,4 +330,19 @@ fn cdp_elsewhere() -> Error {
         std::env::consts::OS
     ))
     .with_fix("launch without `--cdp`: the accessibility tree is the map")
+}
+
+/// The ladder on macOS (batch 14): AX, the probes (Unix sockets, §9), and
+/// the pixels of every window last, as on Linux and Windows.
+#[cfg(target_os = "macos")]
+pub fn macos_provider(prefer: Option<Source>) -> Result<hangui_core::MergedProvider> {
+    let ax = hangui_macos::AxProvider::connect()?;
+    Ok(hangui_core::MergedProvider::new(
+        vec![
+            Box::new(ax),
+            Box::new(hangui_probe::ProbeProvider::connect()),
+            Box::new(crate::vision::provider()),
+        ],
+        prefer,
+    ))
 }
