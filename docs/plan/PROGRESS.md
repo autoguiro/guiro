@@ -17,7 +17,7 @@
 | 09 | TUI-инспектор                                 | 🟡 код готов, ждёт VM |
 | 10 | CDP и матрица Linux                           | ⬜     |
 | 11 | Windows: чтение                               | ✅     |
-| 12 | Windows: действия, ввод, захват, зонд         | 🟡     |
+| 12 | Windows: действия, ввод, захват, зонд         | ✅ (долг: зонд на Qt 5 для Windows) |
 | 13 | macOS: чтение                                 | ⬜     |
 | 14 | macOS: действия, ввод, захват                 | ⬜     |
 | 15 | Релиз                                         | ⬜     |
@@ -414,3 +414,19 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - Отклонения: `HanguiApp.LaunchAsync`/`HanguiClient.EnsureBinaryAsync` вместо `Hangui.*` (класс не называют как пространство имён), `HanguiTimeoutException`
   (не `System.TimeoutException`). Windows: отказ на закрытом loopback-порту ~2 с — проба сначала TCP; перенаправленный `Console.Error` в OEM («—» → «-»),
   SDK пишет UTF-8. Для hangui — находки 17–19 (формат `checksums.json`; снимок приложения без `bounds` — SDK снимает `… > window:nth(1)`).
+
+**12 (2026-12-10)** — Windows: действия через паттерны UIA, ввод `SendInput`, захват окна и vision, зонд Qt. Стенд: Windows 11 (эта машина) + WSL.
+- §4: Invoke, Value/RangeValue, Toggle, ExpandCollapse, SelectionItem, ScrollItem, `SetFocus`, запасной MSAA `DoDefaultAction`; вызов паттерна — в
+  потоке с тайм-аутом 3 с (модальный диалог не вешает hangui). `via: input` и `--no-fallback` как на Linux; UIPI и запертый стол → `permission_denied`.
+- `SendInput`: мышь по сетке виртуального экрана, клавиши — scan-коды из evdev (`keys.rs`); `type` — клавиши раскладки окна, прочее `VK_PACKET`,
+  10/25 мс между символами (без пауз Блокнот терял символы и множил последний пакет; 30/30 текстов после правки — platform-notes).
+- `screenshot`/`tree --source vision`: `PrintWindow` + рамка DWM; OCR — `ocrs`: Windows.Media.Ocr вдвое быстрее, но не читает одиночные знаки
+  (`scripts/vision-compare.ps1`, цифры в platform-notes), включается `HANGUI_OCR=os`. `hangui-vision` не менялся.
+- Зонд: Qt по импортам PE, `hangui launch` — `CREATE_SUSPENDED` + `LoadLibraryW` удалённым потоком, pipe `\\.\pipe\hangui-qt5-<pid>`,
+  `probes/qt5/build.ps1`. Настоящий Qt 5 на Windows — долг (нет SDK и приложения). Общий с Linux код запуска — `start.rs`; в WSL зонд из
+  изменённого исходника + `scripts/e2e-probe.sh` на Qt 5.9.5 — PASS.
+- Проверено: `scripts/e2e-windows.ps1` (Блокнот: `set_value`, `type` «Hello, мир 123», ctrl+a, меню Edit → Select all, fallback и `--no-fallback`
+  → exit 5, скриншоты, окно через vision; Параметры: два раздела, заголовки) — PASS 3 раза подряд; `scripts/e2e-mcp.ps1` (17 × 23 = 391 в
+  Калькуляторе через `hangui mcp`) — PASS, `hangui-mcp` не менялся (D2). uiAccess для этих сценариев не понадобился.
+- contracts §5 (OCR на Windows), §9 (pipe Qt 5, файл и загрузка зонда), §10 (`launch` с `auto` на Windows).
+- D18: Windows 5 703 168 → **9 585 152 Б** (+3,9 МБ: на Windows теперь работает OCR `ocrs`/`rten`, WinRT OCR и захват). Тесты (после слияния с master): Windows 207, WSL 229.

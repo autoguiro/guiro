@@ -128,11 +128,13 @@ impl hangui_vision::TextReader for WindowsOcr {
                 let lines = hangui_windows::ocr::read(&part)?;
                 let text: Vec<String> = lines.into_iter().map(|line| line.text).collect();
                 let text = text.join(" ");
-                Ok((!text.trim().is_empty()).then_some(hangui_vision::TextLine {
-                    text,
-                    rect: region,
-                    confidence: hangui_vision::REGION_CONFIDENCE,
-                }))
+                Ok(
+                    (!text.trim().is_empty()).then_some(hangui_vision::TextLine {
+                        text,
+                        rect: region,
+                        confidence: hangui_vision::REGION_CONFIDENCE,
+                    }),
+                )
             })
             .collect()
     }
