@@ -18,7 +18,7 @@
 | 10 | CDP и матрица Linux                           | ⬜     |
 | 11 | Windows: чтение                               | ✅     |
 | 12 | Windows: действия, ввод, захват, зонд         | ✅ (долг: зонд на Qt 5 для Windows) |
-| 13 | macOS: чтение                                 | 🟡     |
+| 13 | macOS: чтение                                 | ✅     |
 | 14 | macOS: действия, ввод, захват                 | ⬜     |
 | 15 | Релиз                                         | ⬜     |
 | 16 | Локальный HTTP API (`hangui serve`)           | 🟡 код готов, ждёт VM |
@@ -433,3 +433,31 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
   Калькуляторе через `hangui mcp`) — PASS, `hangui-mcp` не менялся (D2). uiAccess для этих сценариев не понадобился.
 - contracts §5 (OCR на Windows), §9 (pipe Qt 5, файл и загрузка зонда), §10 (`launch` с `auto` на Windows).
 - D18: Windows 5 703 168 → **9 585 152 Б** (+3,9 МБ: на Windows теперь работает OCR `ocrs`/`rten`, WinRT OCR и захват). Тесты (после слияния с master): Windows 207, WSL 229.
+
+**13 (2026-12-10)** — `crates/hangui-macos`: AX через `objc2-application-services` 0.3 (D5), тонкий `extern "C"` — только
+`CGEventCreate`/`CGEventGetLocation` (указатель). Стенд: `betals-mac`, macOS 26.7.2 x86_64, всё по SSH.
+- Приложение — процесс с regular activation policy (`app:<pid>`), дети — `AXChildren` приложения (окна, меню);
+  ниже ключ `ax:<pid>:<CFHash>`. Узел — один `AXUIElementCopyMultipleAttributeValues` (18 атрибутов, `AXChildren`
+  целиком — счёт детей) + `AXUIElementCopyActionNames`; `AXUIElementSetMessagingTimeout` 3 с на системном элементе.
+  `AXRole`/`AXSubrole` → §2 (тест на 39 ролей), `class` — `AXSubrole`. Hit-test — системный элемент; фокус — он же,
+  иначе `AXFrontmost`-приложение; события — `AXObserver` на приложение в потоке с CFRunLoop, новые приложения раз в 1 с.
+- Без Accessibility любая команда — exit 6 `permission_denied` с путём в Системных настройках и тем, кому выдать
+  (по SSH — `sshd-keygen-wrapper`); `doctor` — `missing` с тем же `fix`; `doctor --request` — системный запрос.
+- Приёмка (debug, экран разблокирован): `tree` TextEdit 55 строк / 0,9 с, Finder 103 / 1,0 с, Системные
+  настройки 134 / 6,1 с, Electron 45.7.0 73 строки; `apps` 0,8 с. `watch --hover` в Finder: Recents, Shared, Applications, Desktop, вид
+  значков — по строке на элемент; `watch --focus` при смене приложений `open -a`: поле TextEdit, вид Finder,
+  сайдбар Настроек. Electron — дерево страницы (ссылки, заголовки) сразу после `AXManualAccessibility`.
+- Найдено на стенде (platform-notes, «Замеры пачки 13»): TCC по SSH — на `sshd-keygen-wrapper`; системный
+  `AXFocusedUIElement` по SSH — `kAXErrorCannotComplete`; `NSWorkspace.runningApplications` замирает в `serve` —
+  заменён на `proc_listallpids` + `NSRunningApplication` (проверено: Calculator появляется и пропадает в `/v1/apps`);
+  `AXFocused` у всех ячеек Finder; Chromium `AXExpanded = false` везде.
+- Системные настройки читаются медленно (6,1 с: SwiftUI отвечает на каждый запрос долго); порога нет — замечание.
+- Заблокированный экран: AX отдаёт у приложений только меню (CGWindowList окна видит) — `doctor` пишет `warning
+  session`. Release-замеры `tree` не сняты: к их прогону экран заблокировался. Приложение без окон перечисляет само
+  себя в `AXChildren` (TextEdit, Finder) — пропускается, иначе обход зацикливался (переполнение стека).
+- contracts §1 (`class` у AX), §5 (`doctor --request`), §8 (ключи AX). `scripts/mac-sync.sh` — сборка на Mac с Windows.
+- После слияния с 12: тест `hangui-probe` `a_windows_executable_names_its_qt` канонизирует каталог на unix (на macOS
+  `/var` → `/private/var`), код не менялся.
+- D18: macOS release **4 599 032 Б** (впервые); `otool -L` — только системные: libSystem, libobjc, libiconv,
+  CoreFoundation, CoreGraphics, ApplicationServices, AppKit, Foundation, Security. Тесты (после слияния с master):
+  Windows 217, macOS 207; fmt/clippy чисты на обеих (на macOS — прежнее `unused dependency hangui-probe`).

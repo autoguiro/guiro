@@ -3,7 +3,7 @@
 
 use hangui_core::{Check, CheckStatus, Provider};
 use objc2_application_services::{AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt};
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CFType};
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFRetained, CFString, CFType};
 
 use crate::apps;
 use crate::ax;
@@ -49,6 +49,28 @@ pub(crate) fn grant_fix() -> String {
     )
 }
 
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGSessionCopyCurrentDictionary() -> *mut CFDictionary;
+}
+
+/// Whether the console session is locked. A locked Mac hides every window
+/// from Accessibility: applications answer with their menu bar only
+/// (measured on macOS 26 — CGWindowList still lists the windows).
+fn screen_locked() -> bool {
+    // SAFETY: a Copy function: the dictionary is owned from here.
+    let Some(session) = std::ptr::NonNull::new(unsafe { CGSessionCopyCurrentDictionary() }) else {
+        return false;
+    };
+    // SAFETY: a +1 reference to a dictionary of CFString keys.
+    let session: CFRetained<CFDictionary<CFString, CFType>> =
+        unsafe { CFRetained::cast_unchecked(CFRetained::from_raw(session)) };
+    session
+        .get(&CFString::from_static_str("CGSSessionScreenIsLocked"))
+        .and_then(|value| value.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool))
+        .unwrap_or(false)
+}
+
 /// Asks macOS for the Accessibility permission: the system's prompt, which
 /// puts the responsible program in the Accessibility list. `true` when the
 /// permission is already there.
@@ -84,6 +106,20 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
         format!("granted ({})", grantee()),
         None,
     ));
+    if screen_locked() {
+        out.push(check(
+            "session",
+            CheckStatus::Warning,
+            "the screen is locked: macOS hides application windows from Accessibility, \
+             only menu bars can be read"
+                .to_owned(),
+            Some(
+                "unlock the Mac; for unattended runs keep the session unlocked \
+                  (System Settings → Lock Screen)"
+                    .to_owned(),
+            ),
+        ));
+    }
     let running = apps::running();
     out.push(check(
         "applications",

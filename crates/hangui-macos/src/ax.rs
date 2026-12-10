@@ -51,6 +51,11 @@ impl Elem {
     }
 }
 
+/// Two references to one element (`CFEqual`).
+pub(crate) fn same(a: &Ax, b: &Ax) -> bool {
+    objc2_core_foundation::CFEqual(Some(&a.0), Some(&b.0))
+}
+
 pub(crate) fn hash(ax: &Ax) -> usize {
     CFHash(Some(&ax.0))
 }
@@ -217,8 +222,13 @@ fn size(value: &CFType) -> Option<(f64, f64)> {
     ok.then_some((size.width, size.height))
 }
 
-fn child_count(value: &CFType) -> usize {
-    value.downcast_ref::<CFArray>().map_or(0, CFArray::len)
+/// The children in `AXChildren`, without the element itself (an application
+/// without windows lists itself).
+fn child_count(value: &CFType, of: &Ax) -> usize {
+    as_elements(value)
+        .iter()
+        .filter(|child| !same(child, of))
+        .count()
 }
 
 /// The attribute names of [`ATTRIBUTES`] as one CF array, built once per call.
@@ -296,7 +306,7 @@ pub(crate) fn read(ax: &Ax) -> Result<Attrs> {
         modal: flag(14),
         minimized: flag(15),
         busy: flag(16),
-        child_count: get(17).map_or(0, |v| child_count(&v)),
+        child_count: get(17).map_or(0, |v| child_count(&v, ax)),
         actions: action_names(ax),
     })
 }
