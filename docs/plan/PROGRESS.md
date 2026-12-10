@@ -506,6 +506,7 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - Агент Claude видит `%LOCALAPPDATA%` через MSIX-перенаправление: зонд из этой сессии лежит в
   `…\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\hangui\probes\qt5\5.15\`; из своего терминала —
   собрать заново той же командой или скопировать оттуда.
+- Проверено: fmt/clippy `-D warnings`/test — Windows 250, WSL 273. Исходник зонда не менялся (Linux-сборка не нужна).
 
 **13 (2026-12-10)** — `crates/hangui-macos`: AX через `objc2-application-services` 0.3 (D5), тонкий `extern "C"` — только
 `CGEventCreate`/`CGEventGetLocation` (указатель). Стенд: `betals-mac`, macOS 26.7.2 x86_64, всё по SSH.
