@@ -104,14 +104,11 @@ impl AxProvider {
         self.switch_on(app, &element);
         let name = self.remember(app);
         // A hung or exiting application answers nothing: it is listed, empty.
-        let children = ax::attribute(&element, "AXChildren")
-            .ok()
-            .flatten()
-            .and_then(|v| {
-                v.downcast_ref::<objc2_core_foundation::CFArray>()
-                    .map(objc2_core_foundation::CFArray::len)
-            })
-            .unwrap_or(0);
+        let children = ax::elements(&element, "AXChildren")
+            .unwrap_or_default()
+            .iter()
+            .filter(|child| !ax::same(child, &element))
+            .count();
         let mut node = Node::new(Role::Application, Source::A11y);
         node.name = Some(app.name.clone());
         node.description.clone_from(&app.bundle_id);
@@ -141,7 +138,9 @@ impl AxProvider {
     fn entry_with(&self, ax: Ax, pid: u32, focus: Option<&Ax>) -> Result<(Handle, Node)> {
         let app = self.app_name(pid);
         let attrs = ax::read(&ax)?;
-        if attrs.role.as_deref() == Some("AXApplication") {
+        // An application reached by hit-test, focus or an event is shown as
+        // the application node (`app:<pid>`), so its selector starts there.
+        if attrs.role.as_deref() == Some("AXApplication") && ax::same(&ax, &ax::application(pid)) {
             let running = apps::by_pid(pid).unwrap_or(Running {
                 pid,
                 name: app.to_string(),
@@ -173,7 +172,12 @@ impl AxProvider {
         };
         let focus = app_focus(elem.pid);
         let mut out = Vec::with_capacity(children.len());
-        for child in children {
+        // An application without windows lists itself among its children
+        // (TextEdit, Finder; macOS 26): that is not a child.
+        for child in children
+            .into_iter()
+            .filter(|child| !ax::same(child, &elem.ax))
+        {
             match self.entry_with(child, elem.pid, focus.as_ref()) {
                 Ok(pair) => out.push(pair),
                 // Closed between the two reads (a menu, a tooltip).
@@ -221,9 +225,7 @@ fn keep_real_focus(node: &mut Node, ax: &Ax, focus: Option<&Ax>) {
     if matches!(node.role, Role::Window | Role::Dialog) || !node.has_state(State::Focused) {
         return;
     }
-    let same =
-        focus.is_some_and(|focus| objc2_core_foundation::CFEqual(Some(&ax.0), Some(&focus.0)));
-    if !same {
+    if !focus.is_some_and(|focus| ax::same(ax, focus)) {
         node.states.remove(&State::Focused);
     }
 }

@@ -231,6 +231,10 @@ mod tests {
     fn a_windows_executable_names_its_qt() {
         let dir = std::env::temp_dir().join(format!("hangui-detect-pe-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        // On unix the library path comes back canonical (`origin_of`): on macOS
+        // the temp dir is under `/var`, a link to `/private/var`.
+        #[cfg(unix)]
+        let dir = std::fs::canonicalize(&dir).unwrap();
         let app = dir.join("app.exe");
         std::fs::write(
             &app,
