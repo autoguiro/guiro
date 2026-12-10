@@ -79,8 +79,8 @@ fn platform_provider(prefer: Option<Source>) -> Result<Box<dyn Provider>> {
 }
 
 #[cfg(target_os = "windows")]
-fn platform_provider(_prefer: Option<Source>) -> Result<Box<dyn Provider>> {
-    Ok(Box::new(hangui_windows::UiaProvider::connect(false)?))
+fn platform_provider(prefer: Option<Source>) -> Result<Box<dyn Provider>> {
+    Ok(Box::new(crate::probe::windows_provider(prefer, false)?))
 }
 
 #[cfg(target_os = "macos")]
