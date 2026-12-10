@@ -1,12 +1,13 @@
 // hangui in-process probe for Qt 5 applications (docs/plan/contracts.md §9).
 //
-// Loaded with LD_PRELOAD into an application that ships its own Qt (for
-// example one built without the AT-SPI bridge); on Windows hangui loads it
-// into the suspended process with LoadLibraryW (batch 12). It registers the
-// startup hook that Qt 5 exposes for tools such as GammaRay
-// (qtHookData[QHooks::Startup]), then serves the application's object tree over
-// a local socket — $XDG_RUNTIME_DIR/hangui/qt5-<pid>.sock, on Windows the named
-// pipe \\.\pipe\hangui-qt5-<pid> — one JSON request and one JSON reply per line:
+// Loaded with LD_PRELOAD (on macOS DYLD_INSERT_LIBRARIES, batch 14) into an
+// application that ships its own Qt (for example one built without the AT-SPI
+// bridge); on Windows hangui loads it into the suspended process with
+// LoadLibraryW (batch 12). It registers the startup hook that Qt 5 exposes for
+// tools such as GammaRay (qtHookData[QHooks::Startup]), then serves the
+// application's object tree over a local socket —
+// $XDG_RUNTIME_DIR/hangui/qt5-<pid>.sock (else the temp directory: $TMPDIR on
+// macOS), on Windows the named pipe \\.\pipe\hangui-qt5-<pid> — one JSON request and one JSON reply per line:
 //   {"cmd":"hello"}                          toolkit, Qt version, pid, app
 //   {"cmd":"tree","depth":N?}                windows, QWidget and QQuickItem trees
 //   {"cmd":"act","id":…,"action":…}          invoke | focus | set_value | toggle
