@@ -82,11 +82,9 @@ async fn activate(
 ) -> Result<()> {
     let action =
         proxy!(ActionProxy, conn, obj).map_err(|err| zbus_error("the action interface", err))?;
-    let actions = action
-        .get_actions()
+    let names = node::action_names(&action)
         .await
         .map_err(|err| zbus_error("the actions of the element", err))?;
-    let names: Vec<String> = actions.into_iter().map(|item| item.name).collect();
     let index = match preferred {
         Some(wanted) => wanted.iter().find_map(|name| {
             names
@@ -324,11 +322,9 @@ async fn planned_action(
 ) -> Result<String> {
     let action =
         proxy!(ActionProxy, conn, obj).map_err(|err| zbus_error("the action interface", err))?;
-    let actions = action
-        .get_actions()
+    let names = node::action_names(&action)
         .await
         .map_err(|err| zbus_error("the actions of the element", err))?;
-    let names: Vec<String> = actions.into_iter().map(|item| item.name).collect();
     let index = match preferred {
         Some(wanted) => wanted.iter().find_map(|name| {
             names

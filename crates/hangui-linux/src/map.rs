@@ -126,9 +126,12 @@ pub(crate) fn role(native: AtspiRole) -> Role {
 /// AT-SPI `StateSet` → §1 states. AT-SPI has no `offscreen`: `visible` and
 /// `showing` carry that distinction (`visible` = part of a shown hierarchy,
 /// `showing` = actually on screen), so the Linux provider never sets it.
+/// `sensitive` counts as `enabled`: GTK 4.18 publishes only `sensitive` on
+/// widgets that take input (gnome-text-editor 48, measured in batch 10).
 pub(crate) fn states(set: StateSet) -> BTreeSet<State> {
     let table = [
         (AtspiState::Enabled, State::Enabled),
+        (AtspiState::Sensitive, State::Enabled),
         (AtspiState::Visible, State::Visible),
         (AtspiState::Showing, State::Showing),
         (AtspiState::Focusable, State::Focusable),
@@ -296,6 +299,14 @@ mod tests {
         // `BTreeSet` keeps §1 declaration order: enabled, showing, mixed, default.
         let got: Vec<_> = states.iter().map(ToString::to_string).collect();
         assert_eq!(got, ["enabled", "showing", "mixed", "default"]);
+    }
+
+    #[test]
+    fn sensitive_alone_is_enabled() {
+        let set = StateSet::new(AtspiState::Sensitive | AtspiState::Showing);
+        assert!(states(set).contains(&State::Enabled));
+        let insensitive = StateSet::new(AtspiState::Showing);
+        assert!(!states(insensitive).contains(&State::Enabled));
     }
 
     /// AT-SPI has no `offscreen`; §5 hides nodes without `visible`/`showing`.
