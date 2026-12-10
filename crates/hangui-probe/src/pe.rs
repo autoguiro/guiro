@@ -8,9 +8,12 @@
 
 use hangui_core::{Error, Result};
 
-/// `IMAGE_FILE_MACHINE_*`.
+// `IMAGE_FILE_MACHINE_*`; only the Windows launcher compares them.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const MACHINE_AMD64: u16 = 0x8664;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const MACHINE_I386: u16 = 0x014c;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const MACHINE_ARM64: u16 = 0xaa64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
