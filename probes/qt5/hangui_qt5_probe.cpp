@@ -96,6 +96,7 @@ public:
 
     void str(const QString &v) { value(); quote(v); }
     void num(qint64 v) { value(); text += QString::number(v); }
+    void real(double v) { value(); text += QString::number(v, 'g', 15); }
     void boolean(bool v) { value(); text += v ? QLatin1String("true") : QLatin1String("false"); }
 
     void rect(const QRect &r)
@@ -407,6 +408,8 @@ void writeItem(Json &j, QQuickItem *it, int depth, int maxDepth)
     const QPointF topLeft = it->mapToScene(QPointF(0, 0));
     writeCommon(j, it, it->isVisible(), it->isEnabled(),
                 QRectF(topLeft, QSizeF(it->width(), it->height())).toRect());
+    // Siblings are drawn and hit-tested by z, then by order (§9).
+    if (it->z() != 0) { j.key("z"); j.real(it->z()); }
     const QList<QQuickItem *> children = it->childItems();
     if (!children.isEmpty()) {
         if (depth < maxDepth) {
