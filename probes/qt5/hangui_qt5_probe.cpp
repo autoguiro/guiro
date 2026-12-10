@@ -1,11 +1,12 @@
 // hangui in-process probe for Qt 5 applications (docs/plan/contracts.md §9).
 //
 // Loaded with LD_PRELOAD into an application that ships its own Qt (for
-// example one built without the AT-SPI bridge). It registers the startup hook
-// that Qt 5 exposes for tools such as GammaRay (qtHookData[QHooks::Startup]),
-// then serves the application's object tree over a Unix socket,
-// $XDG_RUNTIME_DIR/hangui/qt5-<pid>.sock, one JSON request and one JSON reply
-// per line:
+// example one built without the AT-SPI bridge); on Windows hangui loads it
+// into the suspended process with LoadLibraryW (batch 12). It registers the
+// startup hook that Qt 5 exposes for tools such as GammaRay
+// (qtHookData[QHooks::Startup]), then serves the application's object tree over
+// a local socket — $XDG_RUNTIME_DIR/hangui/qt5-<pid>.sock, on Windows the named
+// pipe \\.\pipe\hangui-qt5-<pid> — one JSON request and one JSON reply per line:
 //   {"cmd":"hello"}                          toolkit, Qt version, pid, app
 //   {"cmd":"tree","depth":N?}                windows, QWidget and QQuickItem trees
 //   {"cmd":"act","id":…,"action":…}          invoke | focus | set_value | toggle
@@ -50,8 +51,13 @@
 #include <string>
 #include <vector>
 
-// Defined in QtCore (qhooks_p.h); a global variable, so not name-mangled.
+// Defined in QtCore (qhooks_p.h). On Windows it is imported from Qt5Core.dll
+// (MSVC mangles the name from this declaration, the same as Qt's own).
+#ifdef Q_OS_WIN
+extern Q_DECL_IMPORT quintptr qtHookData[];
+#else
 extern quintptr qtHookData[];
+#endif
 
 namespace {
 
@@ -948,6 +954,11 @@ void startServer()
     // is active; without the AT-SPI bridge nobody else turns it on.
     QAccessible::setActive(true);
 
+#ifdef Q_OS_WIN
+    // QLocalServer on Windows: a bare name is the pipe \\.\pipe\<name>.
+    const QString path = QStringLiteral("hangui-qt5-")
+                         + QString::number(QCoreApplication::applicationPid());
+#else
     QString dir = QString::fromLocal8Bit(qgetenv("XDG_RUNTIME_DIR"));
     if (dir.isEmpty())
         dir = QDir::tempPath();
@@ -957,6 +968,7 @@ void startServer()
     const QString path = dir + QStringLiteral("/qt5-")
                          + QString::number(QCoreApplication::applicationPid())
                          + QStringLiteral(".sock");
+#endif
     QLocalServer::removeServer(path);
 
     QLocalServer *server = new QLocalServer(QCoreApplication::instance());
@@ -984,6 +996,9 @@ void startServer()
 // application, the one hangui launched.
 void forgetPreload()
 {
+#ifdef Q_OS_WIN
+    // A DLL loaded with LoadLibraryW is not inherited by child processes.
+#else
     const char *preload = std::getenv("LD_PRELOAD");
     if (!preload)
         return;
@@ -1006,6 +1021,7 @@ void forgetPreload()
         unsetenv("LD_PRELOAD");
     else
         setenv("LD_PRELOAD", kept.c_str(), 1);
+#endif
 }
 
 void onStartup()
@@ -1018,12 +1034,24 @@ void onStartup()
     QTimer::singleShot(0, QCoreApplication::instance(), &startServer);
 }
 
-__attribute__((constructor)) void install()
+#ifndef Q_OS_WIN
+__attribute__((constructor))
+#endif
+void install()
 {
     if (qtHookData[kHookDataSize] <= quintptr(kStartupHook))
         return;
     g_previousStartup = reinterpret_cast<StartupCallback>(qtHookData[kStartupHook]);
     qtHookData[kStartupHook] = reinterpret_cast<quintptr>(&onStartup);
 }
+
+#ifdef Q_OS_WIN
+// MSVC has no constructor attribute: a static object's constructor runs when
+// LoadLibraryW loads the DLL.
+struct Installer
+{
+    Installer() { install(); }
+} g_installer;
+#endif
 
 } // namespace

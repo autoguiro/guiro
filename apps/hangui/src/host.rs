@@ -80,11 +80,16 @@ fn platform_provider(prefer: Option<Source>) -> Result<Box<dyn Provider>> {
 }
 
 #[cfg(target_os = "windows")]
-fn platform_provider(_prefer: Option<Source>) -> Result<Box<dyn Provider>> {
-    Ok(Box::new(hangui_windows::UiaProvider::connect(false)?))
+fn platform_provider(prefer: Option<Source>) -> Result<Box<dyn Provider>> {
+    Ok(Box::new(crate::probe::windows_provider(prefer, false)?))
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(target_os = "macos")]
+fn platform_provider(_prefer: Option<Source>) -> Result<Box<dyn Provider>> {
+    Ok(Box::new(hangui_macos::AxProvider::connect()?))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 fn platform_provider(_prefer: Option<Source>) -> Result<Box<dyn Provider>> {
     Err(crate::no_provider())
 }

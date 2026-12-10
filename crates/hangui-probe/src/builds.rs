@@ -38,6 +38,11 @@ pub fn probe_dirs() -> Vec<PathBuf> {
     }
     let cache = std::env::var_os("HANGUI_CACHE_DIR")
         .map(PathBuf::from)
+        .or_else(|| {
+            cfg!(windows)
+                .then(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+                .flatten()
+        })
         .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from))
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")));
     if let Some(cache) = cache {
@@ -46,8 +51,18 @@ pub fn probe_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// The file name of a probe build on this OS.
+#[must_use]
+pub fn build_file(toolkit: &str) -> String {
+    if cfg!(windows) {
+        format!("hangui_{toolkit}_probe.dll")
+    } else {
+        format!("libhangui_{toolkit}_probe.so")
+    }
+}
+
 fn builds_in(dir: &Path, toolkit: &str) -> Vec<ProbeBuild> {
-    let file = format!("libhangui_{toolkit}_probe.so");
+    let file = build_file(toolkit);
     let Ok(entries) = std::fs::read_dir(dir.join(toolkit)) else {
         return Vec::new();
     };
@@ -112,10 +127,12 @@ pub fn find_build(toolkit: &str, target: (u32, u32)) -> Result<ProbeBuild> {
         }
     ))
     .with_fix(format!(
-        "build one against that Qt (probes/qt5/fetch-qt.sh, then probes/qt5/build.sh) and put it \
-         in $HANGUI_PROBE_DIR/{toolkit}/{}.{}/libhangui_{toolkit}_probe.so; looked in: {}",
+        "build one against that Qt (Linux: probes/qt5/fetch-qt.sh, then probes/qt5/build.sh; \
+         Windows: probes/qt5/build.ps1) and put it in $HANGUI_PROBE_DIR/{toolkit}/{}.{}/{}; \
+         looked in: {}",
         target.0,
         target.1,
+        build_file(toolkit),
         dirs.iter()
             .map(|dir| dir.display().to_string())
             .collect::<Vec<_>>()
@@ -157,7 +174,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("hangui-builds-{}", std::process::id()));
         let lib = dir.join("qt5").join("5.9");
         std::fs::create_dir_all(&lib).unwrap();
-        std::fs::write(lib.join("libhangui_qt5_probe.so"), b"").unwrap();
+        std::fs::write(lib.join(build_file("qt5")), b"").unwrap();
         std::fs::create_dir_all(dir.join("qt5").join("notaversion")).unwrap();
         let found = builds_in(&dir, "qt5");
         assert_eq!(found.len(), 1);

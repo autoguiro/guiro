@@ -5,6 +5,7 @@ members = [
     "crates/hangui-core",
     "crates/hangui-http",
     "crates/hangui-linux",
+    "crates/hangui-macos",
     "crates/hangui-mcp",
     "crates/hangui-probe",
     "crates/hangui-vision",
@@ -24,6 +25,7 @@ hangui-cdp = { path = "crates/hangui-cdp", version = "0.1.0" }
 hangui-core ={ path = "crates/hangui-core", version = "0.1.0" }
 hangui-http = { path = "crates/hangui-http", version = "0.1.0" }
 hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
+hangui-macos = { path = "crates/hangui-macos", version = "0.1.0" }
 hangui-mcp = { path = "crates/hangui-mcp", version = "0.1.0" }
 hangui-probe = { path = "crates/hangui-probe", version = "0.1.0" }
 hangui-vision = { path = "crates/hangui-vision", version = "0.1.0" }
@@ -83,8 +85,58 @@ windows = { version = "0.62", default-features = false, features = [
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     "Win32_UI_WindowsAndMessaging",
+    # Batch 12: SendInput, window capture, the probe's injection and pipe, and
+    # the OCR of the OS (Windows.Media.Ocr) for the vision rung.
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_Storage_FileSystem",
+    "Win32_Storage_Xps",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Foundation",
+    "Foundation_Collections",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
 ] }
 windows-core = { version = "0.62", default-features = false, features = ["std"] }
+# D5 (macOS, batch 13): objc2 bindings, only the frameworks and classes used.
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-application-services = { version = "0.3", default-features = false, features = [
+    "std",
+    "libc",
+    "AXError",
+    "AXUIElement",
+    "AXValue",
+    "HIServices",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "CFArray",
+    "CFCGTypes",
+    "CFDate",
+    "CFDictionary",
+    "CFNumber",
+    "CFRunLoop",
+    "CFString",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "libc",
+    "NSRunningApplication",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSEnumerator",
+    "NSString",
+    "NSURL",
+] }
 # D11 (batch 08): the MCP server over stdio. `chrono` is left out (default in
 # rmcp 3, unused here); `base64` encodes the PNG of `snapshot`/`screenshot`.
 rmcp = { version = "3.8", default-features = false, features = [
