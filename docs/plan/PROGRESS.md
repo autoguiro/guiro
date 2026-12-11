@@ -20,13 +20,13 @@
 | 12 | Windows: действия, ввод, захват, зонд         | ✅ (вопрос: `do` до узлов только зонда) |
 | 13 | macOS: чтение                                 | ✅     |
 | 14 | macOS: действия, ввод, захват                 | 🟡 код готов, ждёт GUI мака |
-| 15 | Релиз                                         | 🟡     |
+| 15 | Релиз                                         | 🟡 релиз v0.1.0 есть; долг ниже |
 | 16 | Локальный HTTP API (`guiro serve`)           | 🟡 код готов, ждёт VM |
-| 17 | SDK Python                                    | 🟡 код готов, ждёт 15 и VM |
-| 18 | SDK Go                                        | 🟡 код готов, ждёт 15 и VM |
-| 19 | SDK TypeScript/JavaScript                     | 🟡 код готов, ждёт 15 и VM |
-| 20 | SDK C#                                        | 🟡 код готов, ждёт 15 и VM |
-| 21 | Руководство для ИИ, публикация SDK            | 🟡     |
+| 17 | SDK Python                                    | 🟡 CI зелёный, ждёт VM |
+| 18 | SDK Go                                        | 🟡 CI зелёный, ждёт VM |
+| 19 | SDK TypeScript/JavaScript                     | 🟡 CI зелёный, ждёт VM |
+| 20 | SDK C#                                        | 🟡 CI зелёный, ждёт VM |
+| 21 | Руководство для ИИ, публикация SDK            | 🟡 CI публикации готов, ждёт настройки реестров |
 
 ## Стенды
 
@@ -645,3 +645,10 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
 - Ветка — `main`, CI запускается на push в `main`. В `guiro-go` CI не разбирался (`: ` в plain scalar шага `fresh-machine`) — исправлено.
 - В `guiro-py` Python 3.9 проверяется на `ubuntu-24.04`: на `ubuntu-latest` (26.04) сборки 3.9 нет.
 - CI всех SDK скачивает бинарь и набор совместимости из релиза `v0.1.0` репозитория `autoguiro/guiro`; релизов там пока нет, поэтому тестовые job'ы краснеют на шаге скачивания (checkout, setup и `lint and types` в `guiro-ts` — зелёные). Зелёный CI SDK — после первого релиза guiro (пачка 15).
+
+**Релиз и CI (2026-12-11)** — пачки 15 (частично) и 21 (п. 5, 6). Порядок выпуска и настройка реестров — `docs/releasing.md`.
+- guiro: `.github/workflows/ci.yml` (fmt на Linux, clippy `-D warnings`, test на ubuntu/windows/macos; `conformance-release.sh`) — зелёный. `release.yml` по тегу `v*`: шесть бинарей (Linux через `cargo zigbuild` под glibc 2.17, Windows с `+crt-static`, windows-arm64 на `windows-11-arm`, macOS x86_64 кросс-сборкой на arm64), `.gz` для SDK, архивы для людей, `checksums.json` (плоский объект «имя файла → sha256 распакованного бинаря»), `SHA256SUMS`, набор совместимости; перед публикацией — набор совместимости на Linux-бинаре релиза. Ручной запуск (`workflow_dispatch`) — сухой прогон без публикации.
+- Опубликован релиз **v0.1.0** (15 файлов). Зависимости: Linux — libc, libm, libpthread, libdl; macOS — только `/System/Library` и `/usr/lib`; Windows — `dumpbin` в CI не подключён (долг п. 3). Размеры: linux-x86_64 **10 816 896 Б** (больше бюджета 10 МБ — CI предупреждает, не падает; долг п. 4), linux-arm64 9 586 032, windows-arm64 8 374 784, macos-arm64 7 076 176. Чистые контейнеры (Ubuntu 18.04, Fedora, Server Core), зонды внутри бинаря, приёмка на VM — не сделаны.
+- Скрипты `*.sh` были в индексе без бита исполнения (коммиты с Windows) — исправлено во всех репозиториях.
+- SDK: CI всех четырёх зелёный против релиза v0.1.0, примеры на записанном приложении — в CI каждого (в Python добавлен шаг `pytest examples`). Найдено и исправлено: Python — `GUIRO_CONFORMANCE` указывал на архив, тесты совместимости молча пропускались; `Path.write_text(newline=)` нет в 3.9; wheel из sdist не видел `checksums.json`. Go — гонка в тестовом фейк-релизе (`delay`), Go 1.22 не запускается на текущей macOS (нет LC_UUID) — исключён из матрицы; gofmt только на Linux (CRLF). TS — тест `fetch` ждал пустую таблицу сумм. В `guiro-go` закоммичен `checksums_gen.go` релиза 0.1.0.
+- Публикация: `release.yml` по тегу `vX.Y.Z` в каждом SDK — PyPI (trusted publishing, environment `pypi`), npm (provenance; первый раз — секрет `NPM_TOKEN`), NuGet (`NuGet/login`, переменная `NUGET_USER`), Go (тег + прогрев proxy). Настройка реестров — за владельцем (`docs/releasing.md`); теги SDK не ставились.
