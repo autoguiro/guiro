@@ -1,0 +1,190 @@
+# Batch 15 task 2: a tag vX.Y.Z builds guiro for every target and publishes
+# the GitHub release the SDKs download from (contracts.md §11.5, §11.6):
+#
+#   guiro-<v>-<os>-<arch>.gz        one gzip file per binary, for the SDKs
+#   guiro-<v>-<os>-<arch>.tar.gz    archives for people (.zip on Windows)
+#   checksums.json                  sha256 of the UNPACKED binaries, keyed by
+#                                   "guiro-<v>-<os>-<arch>[.exe]"; the SDK
+#                                   packages embed it when they are built
+#   SHA256SUMS                      sha256 of every release file
+#   guiro-conformance-<v>.tar.gz    the conformance suite (conformance/)
+#
+# The tag must equal the workspace version in Cargo.toml.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  # A dry run from a branch: builds and checks everything, publishes nothing.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.os }}-${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux against glibc 2.17 (architecture.md, "Поставка").
+          - { os: linux, arch: x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, zig: true }
+          - { os: linux, arch: arm64, runner: ubuntu-latest, target: aarch64-unknown-linux-gnu, zig: true }
+          # +crt-static comes from .cargo/config.toml.
+          - { os: windows, arch: x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows, arch: arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { os: macos, arch: arm64, runner: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos, arch: x86_64, runner: macos-latest, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version of the tag equals Cargo.toml
+        run: |
+          v="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME, Cargo.toml $v" >&2; exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Rust toolchain
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install zig and cargo-zigbuild
+        if: matrix.zig
+        run: |
+          python3 -m pip install --user ziglang==0.13.0
+          echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+      - uses: taiki-e/install-action@v2
+        if: matrix.zig
+        with:
+          tool: cargo-zigbuild
+
+      - name: Build
+        run: |
+          if [ "${{ matrix.zig }}" = true ]; then
+            cargo zigbuild --release --locked -p guiro --target ${{ matrix.target }}.2.17
+          else
+            cargo build --release --locked -p guiro --target ${{ matrix.target }}
+          fi
+
+      - name: Package
+        run: |
+          exe=""; [ "${{ matrix.os }}" = windows ] && exe=".exe"
+          name="guiro-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+          mkdir -p out stage
+          cp "target/${{ matrix.target }}/release/guiro$exe" "stage/$name$exe"
+          bytes="$(wc -c < "stage/$name$exe" | tr -d ' ')"
+          echo "$name$exe: $bytes bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          # D18 budget is 10 MB; reported, not enforced (see PROGRESS, batch 15).
+          [ "$bytes" -le 10485760 ] || echo "::warning::$name$exe is $bytes bytes, over the 10 MB budget (D18)"
+          if command -v sha256sum >/dev/null; then sum="$(sha256sum "stage/$name$exe" | cut -d' ' -f1)"
+          else sum="$(shasum -a 256 "stage/$name$exe" | cut -d' ' -f1)"; fi
+          printf '{"%s": "%s"}\n' "$name$exe" "$sum" > "out/$name.sha256.json"
+          gzip -n -9 -c "stage/$name$exe" > "out/$name.gz"
+          # The archive for people holds the binary under its plain name.
+          mkdir -p "pkg/$name"
+          cp "stage/$name$exe" "pkg/$name/guiro$exe"
+          cp LICENSE README.md "pkg/$name/"
+          if [ "${{ matrix.os }}" = windows ]; then
+            (cd pkg && 7z a -tzip -bd "../out/$name.zip" "$name" >/dev/null)
+          else
+            tar -C pkg -czf "out/$name.tar.gz" "$name"
+          fi
+
+      - name: Runtime dependencies (D18)
+        run: |
+          f="stage/guiro-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+          case "${{ matrix.os }}" in
+            linux)
+              readelf -d "$f" | grep NEEDED | tee needed.txt
+              ! grep -vE '\[(libc\.so\.6|libm\.so\.6|libdl\.so\.2|libpthread\.so\.0|librt\.so\.1|libgcc_s\.so\.1|ld-linux[-a-z0-9_]*\.so\.[0-9]+)\]' needed.txt
+              ;;
+            macos)
+              otool -L "$f" | tail -n +2 | tee needed.txt
+              ! grep -vE '^[[:space:]]+(/System/Library/|/usr/lib/)' needed.txt
+              ;;
+            windows) echo "dumpbin check: not wired yet (batch 15 task 3)" ;;
+          esac
+
+      - name: Runs on this runner
+        if: (matrix.os == 'linux' && matrix.arch == 'x86_64') || (matrix.os == 'macos' && matrix.arch == 'arm64') || matrix.os == 'windows'
+        run: |
+          exe=""; [ "${{ matrix.os }}" = windows ] && exe=".exe"
+          f="stage/guiro-$VERSION-${{ matrix.os }}-${{ matrix.arch }}$exe"
+          "$f" version
+          "$f" --fixture tests/fixtures/sample-app.json tree > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guiro-${{ matrix.os }}-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Assemble the release files
+        run: |
+          v="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          mkdir -p release
+          scripts/conformance-pack.sh "$PWD/release" > /dev/null
+          cp artifacts/*.gz artifacts/*.zip release/
+          jq -s 'add' artifacts/*.sha256.json > release/checksums.json
+          cat release/checksums.json
+          [ "$(jq 'length' release/checksums.json)" -eq 6 ] || { echo "expected 6 binaries" >&2; exit 1; }
+          (cd release && sha256sum * > SHA256SUMS)
+          ls -l release
+
+      # The conformance suite against the published Linux binary, from a
+      # folder with no guiro sources (batch 16 task 12).
+      - name: Conformance on the release binary
+        run: |
+          v="$VERSION"
+          work="$(mktemp -d)"
+          gunzip -c "release/guiro-$v-linux-x86_64.gz" > "$work/guiro"
+          chmod +x "$work/guiro"
+          tar -C "$work" -xzf "release/guiro-conformance-$v.tar.gz"
+          cd "$work/guiro-conformance-$v"
+          python3 run.py --bin "$work/guiro"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/*
+
+      - name: Publish the GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --title "guiro ${GITHUB_REF_NAME}" \
+            --notes "Binaries for Linux (glibc 2.17+), Windows and macOS. SDKs download the \`.gz\` files and check them against \`checksums.json\`."
