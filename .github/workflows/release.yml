@@ -44,7 +44,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Version of the tag equals Cargo.toml
         run: |
@@ -133,7 +133,7 @@ jobs:
           "$f" version
           "$f" --fixture tests/fixtures/sample-app.json tree > /dev/null
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: guiro-${{ matrix.os }}-${{ matrix.arch }}
           path: out/*
@@ -145,8 +145,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           path: artifacts
           merge-multiple: true
@@ -175,7 +175,7 @@ jobs:
           cd "$work/guiro-conformance-$v"
           python3 run.py --bin "$work/guiro"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: release
           path: release/*
