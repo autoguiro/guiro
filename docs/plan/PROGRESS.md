@@ -641,6 +641,7 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
   после прогона (закрытие окна Xwayland), к следующему старту снова 79. Тесты: Windows 252, Linux 280; fmt/clippy чисты.
 
 **SDK на GitHub (2026-12-11)** — репозитории `autoguiro/guiro-py`, `guiro-go`, `guiro-ts`, `guiro-dotnet` (локально `C:\Users\beta_win\git\guiro-python`, `guiro-go`, `guiro-ts`, `guiro-dotnet`); ссылки и Go-модуль — `github.com/autoguiro/...`.
-- Репозитории GitHub созданы в формате SHA-256 с веткой `main`; локальная SHA-1 история переведена через `fast-export`/`fast-import` и слита с их «Initial commit» (README — из SDK, LICENSE — GitHub, `.gitignore` — объединение). Хеши коммитов, названные выше в пачках 17–20, остались только в бэкапе `C:\Users\beta_win\git\.sdk-sha1-backup\<repo>.git`.
+- Первые репозитории были в формате SHA-256: на них `actions/checkout` не находит коммит («couldn't find remote ref»), CI падает до тестов. Они переименованы в `autoguiro/guiro-*-sha256` (удалить, когда не нужны); под прежними именами — новые SHA-1 репозитории с исходной историей, хеши пачек 17–20 действительны. LICENSE (autoguiro) и `.gitignore` (свои строки + шаблон GitHub) взяты из их «Initial commit» отдельным коммитом. Локальные `.git` прежних версий — в `C:\Users\beta_win\git\.sdk-sha1-backup\`.
 - Ветка — `main`, CI запускается на push в `main`. В `guiro-go` CI не разбирался (`: ` в plain scalar шага `fresh-machine`) — исправлено.
-- CI всех SDK скачивает бинарь и набор совместимости из релиза `v0.1.0` репозитория `autoguiro/guiro`; релизов там пока нет.
+- В `guiro-py` Python 3.9 проверяется на `ubuntu-24.04`: на `ubuntu-latest` (26.04) сборки 3.9 нет.
+- CI всех SDK скачивает бинарь и набор совместимости из релиза `v0.1.0` репозитория `autoguiro/guiro`; релизов там пока нет, поэтому тестовые job'ы краснеют на шаге скачивания (checkout, setup и `lint and types` в `guiro-ts` — зелёные). Зелёный CI SDK — после первого релиза guiro (пачка 15).
