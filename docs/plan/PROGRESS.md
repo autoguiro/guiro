@@ -639,3 +639,8 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
 - При 984 из 1024 скрипты (верно) не стартовали. После перезапуска Cinnamon владельцем: `e2e-a11y.sh` (gnome-calculator)
   ×3 — PASS, fd 79 → 79 каждый раз; `e2e-probe.sh` (`~/e2e/guiro_qt5_testapp`, Qt 5.9.5) ×3 — PASS, 79 → 81 сразу
   после прогона (закрытие окна Xwayland), к следующему старту снова 79. Тесты: Windows 252, Linux 280; fmt/clippy чисты.
+
+**SDK на GitHub (2026-12-11)** — репозитории `autoguiro/guiro-py`, `guiro-go`, `guiro-ts`, `guiro-dotnet` (локально `C:\Users\beta_win\git\guiro-python`, `guiro-go`, `guiro-ts`, `guiro-dotnet`); ссылки и Go-модуль — `github.com/autoguiro/...`.
+- Репозитории GitHub созданы в формате SHA-256 с веткой `main`; локальная SHA-1 история переведена через `fast-export`/`fast-import` и слита с их «Initial commit» (README — из SDK, LICENSE — GitHub, `.gitignore` — объединение). Хеши коммитов, названные выше в пачках 17–20, остались только в бэкапе `C:\Users\beta_win\git\.sdk-sha1-backup\<repo>.git`.
+- Ветка — `main`, CI запускается на push в `main`. В `guiro-go` CI не разбирался (`: ` в plain scalar шага `fresh-machine`) — исправлено.
+- CI всех SDK скачивает бинарь и набор совместимости из релиза `v0.1.0` репозитория `autoguiro/guiro`; релизов там пока нет.
