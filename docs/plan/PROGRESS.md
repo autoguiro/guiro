@@ -494,7 +494,7 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
   **5 703 168 Б** (+1,4 МБ: только скачивание; vision на Windows — пачка 12, OCR вырезает LTO). Тесты: Windows 189, WSL 222.
 
 **18 (2026-12-10)** — Go SDK в отдельном репозитории `C:\Users\beta_win\git\guiro-go` (ветка master, `a86df72`; GitHub
-`insigmo/guiro-go` ещё не создан — origin и push после владельца). Модуль `github.com/insigmo/guiro-go`, Go 1.22, только stdlib.
+`autoguiro/guiro-go` ещё не создан — origin и push после владельца). Модуль `github.com/autoguiro/guiro-go`, Go 1.22, только stdlib.
 - §11.2–11.4: `IsRunning`/`Connect`/`Start`/`Launch` (свой сервер с `--exit-with`, чужой не трогает), `Client`/`App`/`Locator`,
   функциональные опции, `*guiro.Error` + `errors.Is`; §11.6 `EnsureBinary` (PATH → кэш → скачивание, блокировка, stderr),
   `cmd/guiro-fetch`, `go generate` → `checksums_gen.go` (пока пустая: релиза нет); `guirotest` (Start/Main/Launch/OnFailure).
@@ -508,7 +508,7 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
   `app: <имя>` — при двух экземплярах неоднозначно, нужен `pid` в `/v1/screenshot`; тип `cdp` в `/v1/launch` не указан (SDK — `true`).
 
 **19 (2026-12-10)** — TS/JS SDK в отдельном репозитории `C:\Users\beta_win\git\guiro-js` (ветка master, `a56fc2e`; GitHub
-`insigmo/guiro-js` ещё не создан — origin и push после владельца; npm-имя `guiro` на 2026-12-09 свободно). Пакет `guiro`: TS → ESM+CJS+`.d.ts`
+`autoguiro/guiro-ts` ещё не создан — origin и push после владельца; npm-имя `guiro` на 2026-12-09 свободно). Пакет `guiro`: TS → ESM+CJS+`.d.ts`
 (tsup), Node ≥18, без зависимостей; `start`/`connect`/`isRunning`/`launch`/`ensureBinary`, `Guiro`/`App`/`Locator`, `await using`, ошибки §11.4
 по подтипам; §11.6 на `node:http(s)` + `CONNECT` для `HTTPS_PROXY` (один путь вместо fetch), блокировка, `npx guiro fetch`; `guiro/global-setup`,
 `guiro/global-teardown` (Jest), `guiro/test` (`useGuiro`, `useApp`, `withArtifacts`; артефакты сами — только в Vitest через `onTestFailed`).
@@ -519,7 +519,7 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
 - Для guiro — те же находки, что у 18: формат `checksums.json` не описан (генератор принимает `{ключ: sha256}`), скриншот `App` без `pid`.
 
 **17 (2026-12-10)** — SDK Python, локальный репозиторий `C:\Users\beta_win\git\guiro-python` (ветка master, `5333160`; GitHub-репозиторий
-`insigmo/guiro-python` ещё не создан — origin и push после создания). Пакет `guiro` 0.1.0, stdlib, hatchling, `py.typed`, pytest11.
+`autoguiro/guiro-py` ещё не создан — origin и push после создания). Пакет `guiro` 0.1.0, stdlib, hatchling, `py.typed`, pytest11.
 - Сделано: §11.1–11.6, `python -m guiro fetch`, плагин pytest (`guiro`, `guiro_app`, `--guiro-*`, артефакты упавшего теста),
   `examples/test_sample_app.py`, CI-файл (3 ОС × 3.9/3.13, бинарь и набор — из релиза по `GUIRO_VERSION`; не запускался — нет репозитория и релиза).
 - Проверено (локальная сборка `scripts/conformance-release.sh`): conformance через SDK 34/34, всего 102 теста на Windows (3.9 и 3.13),
@@ -531,7 +531,7 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
   `serve --fixture <нет файла>` стартует и слушает вместо ошибки запуска; `screenshot` `app` — только имя, двух экземпляров не различить (нужен pid);
   `conformance-release.sh` в Git Bash: `python3` — заглушка WindowsApps (exit 49), прогон набора не идёт, бинарь и архив собираются.
 
-**20 (2026-12-10)** — SDK C#, `C:\Users\beta_win\git\guiro-dotnet` (master, `c4b8c8c`; GitHub `insigmo/guiro-dotnet` не создан — origin и push после владельца; NuGet — нет).
+**20 (2026-12-10)** — SDK C#, `C:\Users\beta_win\git\guiro-dotnet` (master, `c4b8c8c`; GitHub `autoguiro/guiro-dotnet` не создан — origin и push после владельца; NuGet — нет).
 - `Guiro` (net8.0 + netstandard2.0, зависимость только `System.Text.Json`, XML-доки, `TreatWarningsAsErrors`): §11.1–11.6, `Checksums.g.cs` из `checksums.json`
   релиза при сборке (версия сверяется); `Guiro.Xunit` (v3): `GuiroFixture`, `AppFixture`, `GuiroTest<T>` — снимок и дерево упавшего теста + вложения.
   Примеры xUnit/NUnit/MSTest, `scripts/fetch-guiro.sh` (релиз или локальный `dist/`), CI на 3 ОС + pack — не запускался (нет репозитория и релиза).

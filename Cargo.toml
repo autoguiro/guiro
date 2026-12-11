@@ -21,7 +21,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
-repository = "https://github.com/insigmo/guiro"
+repository = "https://github.com/autoguiro/guiro"
 
 [workspace.dependencies]
 guiro-cdp = { path = "crates/guiro-cdp", version = "0.1.0" }

@@ -2,7 +2,7 @@
 
 Зависит от: 16; приёмка — 15 (релиз) | Стенд: любая ОС на фикстуре; Ubuntu VM для приёмки | Параллельно с 17, 19, 20
 
-Репозиторий: **`insigmo/guiro-go`** — отдельный (D20), создаёт владелец.
+Репозиторий: **`autoguiro/guiro-go`** — отдельный (D20), создаёт владелец.
 Пути ниже — от его корня; этот план, contracts.md и PROGRESS — в
 репозитории guiro.
 
@@ -20,7 +20,7 @@
 - Набор совместимости из релиза guiro (§11.5).
 
 ## Задачи
-1. Корень репозитория — модуль `github.com/insigmo/guiro-go`, пакет `guiro`, Go ≥1.22, **только
+1. Корень репозитория — модуль `github.com/autoguiro/guiro-go`, пакет `guiro`, Go ≥1.22, **только
    стандартная библиотека** (`net/http`, `encoding/json`, `os/exec`).
 2. Клиент по §11: `guiro.IsRunning(ctx, url)`, `guiro.Connect(ctx, opts)`,
    `guiro.Start(ctx, opts)` → `*Client`; `Close()` останавливает только
