@@ -12,6 +12,9 @@ members = [
     "crates/hangui-windows",
     "apps/hangui",
 ]
+# Patched upstream crates (`[patch.crates-io]` below), not hangui's own code:
+# no lints, no tests of ours run over them.
+exclude = ["vendor/atspi"]
 
 [workspace.package]
 version = "0.1.0"
@@ -40,7 +43,10 @@ clap = { version = "4.6", default-features = false, features = [
     "error-context",
 ] }
 # D3 (Linux). `tokio` is the current-thread runtime the provider keeps (D6).
-# `p2p` is off: the peer listener spawns tasks hangui does not need.
+# `p2p` is off: it opens a peer-to-peer connection to every accessible
+# application at start, and each one leaves pidfds behind in that application
+# (the Cinnamon fd leak). Upstream 0.30 turns it on regardless, so the crate is
+# patched (`[patch.crates-io]` at the end).
 atspi = { version = "0.30", default-features = false, features = [
     "connection",
     "proxies",
@@ -242,3 +248,8 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.ocrs]
 opt-level = 3
+
+# atspi 0.30 takes `atspi-connection` with its default features, `p2p` among
+# them, whatever hangui asks for; vendor/atspi/Cargo.toml says why that matters.
+[patch.crates-io]
+atspi = { path = "vendor/atspi" }

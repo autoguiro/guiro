@@ -67,6 +67,14 @@
     приложениям висят. На 2026-12-10 03:40 сеанс в этом состоянии — нужен перезапуск
     Cinnamon (Alt+F2 `r`) или перелогин. В 15:11 то же: у `cinnamon` 1024 fd, `doctor` в сеансе висит; обход без
     перезапуска — вложенный `Xephyr :3` + `dbus-run-session` (`~/kesl-run.sh`).
+    **2026-12-11, причина найдена** (`docs/research/atspi-p2p-pidfd-leak.md`): приложение с мостом at-spi2-atk
+    (Cinnamon, любое GTK3) держит 3 pidfd на каждого клиента AT-SPI, открывшего к нему p2p-соединение, а hangui
+    открывал p2p ко всем приложениям при каждом запуске (`atspi` 0.30 включал `p2p` вопреки манифесту).
+    `hangui apps`/`doctor`: 3 fd на вызов → 0 (`vendor/atspi`); клиент libatspi по-прежнему даёт 3 — чужая ошибка,
+    воспроизведение `docs/research/atspi-p2p-pidfd-repro.sh`. Счётчик: `doctor` → строка `compositor_fds`;
+    e2e-скрипты не стартуют от 80 % лимита (`scripts/compositor-fds.sh`). Старые сборки hangui (`~/hangui-m`,
+    `~/hangui-acc` до пересборки) всё ещё течут. 2026-12-11 у `cinnamon` (pid 120238) 984 из 1024 fd —
+    до прогонов нужен перезапуск Cinnamon владельцем.
   - `ssh beta@betals-mac`: macOS 26.7.2 (x86_64), 4 ядра, 8 ГБ, Command Line Tools
     (без полного Xcode), Rust 1.100.1 (rustup). Стенд для пачек 13 и 14.
     С 2026-12-10 Accessibility выдан `/usr/libexec/sshd-keygen-wrapper` (так TCC видит
@@ -614,3 +622,18 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `hangui se
 - `scripts/e2e-macos.sh` (TextEdit: set_value, `type`, cmd+a, меню Format и Edit → Select All, fallback, скриншоты, vision; System Settings: два раздела) написан, но не прогнан — экран заблокирован, Screen Recording не выдан (долг «14» с шагами владельцу). `hangui-mcp` не менялся.
 - contracts §5 (`doctor --request`, OCR и захват на macOS), §9 (`.dylib`, `DYLD_INSERT_LIBRARIES`, hardened runtime); platform-notes «Пачка 14».
 - D18: macOS release 4 599 032 → **7 711 040 Б** (+3,1 МБ: слой vision с `ocrs`/`rten`, захват и Vision); `otool -L` — только системные, добавились Vision и ScreenCaptureKit. Тесты: Windows 248, macOS 240; fmt/clippy чисты на Windows, macOS и в WSL (на macOS — прежнее `unused dependency` у hangui-linux).
+
+**Утечка fd в Cinnamon (2026-12-11)** — стенд `ssh beta@debian`, сборка `~/hangui-fd`. Отчёт: `docs/research/atspi-p2p-pidfd-leak.md`.
+- Копились `anon_inode:[pidfd]` мёртвых процессов (553 из 617 fd сразу после рестарта). Серии по 20–50: X-клиенты,
+  GTK3 под Wayland, `hangui --version` — 0; `hangui apps`, `doctor` — **3 на вызов**; клиент libatspi — тоже 3.
+  `strace -k` на Cinnamon: `SO_PEERPIDFD` в libdbus при приёме p2p-соединения на сокет моста at-spi2-atk.
+- Причина в hangui: `atspi` 0.30 тянет `atspi-connection` с фичами по умолчанию (`p2p`), и `AccessibilityConnection::new()`
+  открывает p2p ко всем приложениям. Исправлено: `vendor/atspi` + `[patch.crates-io]` (`default-features = false`).
+  После: `apps`/`tree`/`doctor`/`inspect --at` ×50, `watch --hover` ×20, `launch`+kill ×10 — **0 fd на вызов**.
+- Чужая часть: мост держит pidfd отключившихся p2p-клиентов (dbus-daemon на той же libdbus — нет). Воспроизведение без
+  hangui: `docs/research/atspi-p2p-pidfd-repro.sh` (10 клиентов `gdbus` → 30 pidfd в GTK3-приложении); черновик отчёта
+  в at-spi2-core там же, не отправлен.
+- Защита: `doctor` — строка `compositor_fds` (contracts §5, `warning` от 80 %); `scripts/compositor-fds.sh` в
+  `e2e-a11y.sh` и `e2e-probe.sh` — стоп от 80 % лимита, провал при росте больше `HANGUI_E2E_FD_GROWTH` (5).
+- Не сделано: три прогона `e2e-probe.sh`/`e2e-a11y.sh` подряд — у Cinnamon 984 из 1024, скрипты (верно) не стартуют;
+  ждёт перезапуска Cinnamon владельцем. Тесты: Windows 252, Linux 280; fmt/clippy чисты на обеих. У `xapp-sn-watcher` (GTK3) тоже 917 fd, 903 pidfd.

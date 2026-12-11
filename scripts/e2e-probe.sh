@@ -17,6 +17,8 @@ APP="${HANGUI_E2E_APP:?path to hangui_qt5_testapp}"
 LIB="$QT/usr/lib/x86_64-linux-gnu"
 export LD_LIBRARY_PATH="$LIB" QT_PLUGIN_PATH="$LIB/qt5/plugins" QML2_IMPORT_PATH="$LIB/qt5/qml"
 export QT_QPA_PLATFORM=xcb HANGUI_PROBE_DIR
+. "$(dirname "$0")/compositor-fds.sh"
+compositor_fds_start
 
 fail=0
 step() { printf '\n== %s\n' "$*"; }
@@ -68,6 +70,10 @@ check "inspect --at the button's centre" 0 "$HANGUI" inspect --at "$X,$Y"
 contains "--at finds Greet" "$out" 'greetButton'
 out=$(timeout 3 "$HANGUI" watch --focus 2>&1); echo "$out" | head -8
 contains "watch --focus follows the focus" "$out" '#nameEdit\|#greetButton\|#remember\|#count'
+
+step "the run left no fds in the compositor"
+kill "$PID" 2>/dev/null; PID=
+compositor_fds_check || fail=1
 
 [ "$fail" -eq 0 ] && echo "PASS" || echo "FAIL"
 exit "$fail"

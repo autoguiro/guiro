@@ -183,6 +183,14 @@ accurate, en-US и ru-RU), моделей не качает; `HANGUI_OCR=ocrs` �
 (`doctor`, строка `screen_recording`); без него `screenshot` и
 `--source vision` — `permission_denied` с шагами в `fix`.
 
+Linux (2026-12-11): `doctor` пишет строку `compositor_fds` — открытые fd
+оболочки рабочего стола этого пользователя (`cinnamon`, `gnome-shell`,
+`kwin_wayland`, `kwin_x11`, `mutter`, `muffin`, `xfwm4`, `marco`, `openbox`)
+против её мягкого лимита: `ok` до 80 %, дальше `warning` с `fix`
+(перезапуск оболочки или перелогин). Оболочки нет — строки нет. Приложение с
+мостом at-spi2-atk держит 3 pidfd на каждого клиента AT-SPI, открывшего к нему
+p2p-соединение; hangui p2p не открывает (`vendor/atspi`).
+
 ## 6. Ошибки и коды выхода
 
 | Код ошибки | Exit | Когда |
