@@ -9,7 +9,7 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
-use hangui_core::{Error, ErrorCode, Result};
+use guiro_core::{Error, ErrorCode, Result};
 use objc2_application_services::{
     AXCopyMultipleAttributeOptions, AXError, AXUIElement, AXValue, AXValueType,
 };
@@ -20,7 +20,7 @@ use objc2_core_foundation::{
 use crate::map::{ATTRIBUTES, Attrs, Value};
 
 /// How long one AX call may wait for an application, in seconds (D9: a hung
-/// application must not hang hangui).
+/// application must not hang guiro).
 pub(crate) const TIMEOUT_SECONDS: f32 = 3.0;
 
 /// An `AXUIElementRef`. AX elements are immutable CF objects and the API is
@@ -237,7 +237,7 @@ fn attribute_names() -> CFRetained<CFArray<CFString>> {
     CFArray::from_retained_objects(&names)
 }
 
-/// Every attribute hangui shows, in one round trip, plus `AXActionNames`.
+/// Every attribute guiro shows, in one round trip, plus `AXActionNames`.
 pub(crate) fn read(ax: &Ax) -> Result<Attrs> {
     let names = attribute_names();
     let mut out: *const CFArray = std::ptr::null();

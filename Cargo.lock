@@ -912,19 +912,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui"
+name = "guiro"
 version = "0.1.0"
 dependencies = [
  "clap",
- "hangui-cdp",
- "hangui-core",
- "hangui-http",
- "hangui-linux",
- "hangui-macos",
- "hangui-mcp",
- "hangui-probe",
- "hangui-vision",
- "hangui-windows",
+ "guiro-cdp",
+ "guiro-core",
+ "guiro-http",
+ "guiro-linux",
+ "guiro-macos",
+ "guiro-mcp",
+ "guiro-probe",
+ "guiro-vision",
+ "guiro-windows",
  "libc",
  "ratatui",
  "serde",
@@ -932,18 +932,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui-cdp"
+name = "guiro-cdp"
 version = "0.1.0"
 dependencies = [
  "base64",
- "hangui-core",
+ "guiro-core",
  "png",
  "serde_json",
  "tungstenite",
 ]
 
 [[package]]
-name = "hangui-core"
+name = "guiro-core"
 version = "0.1.0"
 dependencies = [
  "png",
@@ -952,12 +952,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui-http"
+name = "guiro-http"
 version = "0.1.0"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
- "hangui-core",
+ "guiro-core",
  "libc",
  "serde",
  "serde_json",
@@ -965,13 +965,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui-linux"
+name = "guiro-linux"
 version = "0.1.0"
 dependencies = [
  "ashpd",
  "atspi",
  "futures-lite",
- "hangui-core",
+ "guiro-core",
  "libloading",
  "serde_json",
  "tokio",
@@ -979,11 +979,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui-macos"
+name = "guiro-macos"
 version = "0.1.0"
 dependencies = [
  "block2",
- "hangui-core",
+ "guiro-core",
  "libc",
  "objc2",
  "objc2-app-kit",
@@ -996,11 +996,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui-mcp"
+name = "guiro-mcp"
 version = "0.1.0"
 dependencies = [
  "base64",
- "hangui-core",
+ "guiro-core",
  "rmcp",
  "serde",
  "serde_json",
@@ -1008,10 +1008,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui-probe"
+name = "guiro-probe"
 version = "0.1.0"
 dependencies = [
- "hangui-core",
+ "guiro-core",
  "libc",
  "serde",
  "serde_json",
@@ -1019,10 +1019,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui-vision"
+name = "guiro-vision"
 version = "0.1.0"
 dependencies = [
- "hangui-core",
+ "guiro-core",
  "ocrs",
  "rten",
  "rten-imageproc",
@@ -1033,10 +1033,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "hangui-windows"
+name = "guiro-windows"
 version = "0.1.0"
 dependencies = [
- "hangui-core",
+ "guiro-core",
  "windows",
  "windows-core",
 ]

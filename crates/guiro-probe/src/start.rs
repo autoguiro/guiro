@@ -1,9 +1,9 @@
-//! What `hangui launch` decides before it starts anything, on every OS:
+//! What `guiro launch` decides before it starts anything, on every OS:
 //! which probe goes into the program (batch 05 task 3; Windows: batch 12).
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 
 use crate::builds::{ProbeBuild, find_build};
 use crate::detect::{Detected, QtInfo, detect_qt};
@@ -138,13 +138,13 @@ pub(crate) fn log_tail(path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use hangui_core::ErrorCode;
+    use guiro_core::ErrorCode;
 
     use super::*;
 
     #[test]
     fn a_script_gets_no_probe_under_auto() {
-        let dir = std::env::temp_dir().join(format!("hangui-launch-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("guiro-launch-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let script = dir.join("run.sh");
         std::fs::write(&script, "#!/bin/sh\n").unwrap();

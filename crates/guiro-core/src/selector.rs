@@ -674,7 +674,7 @@ pub fn exactly_one(selector: &Selector, matches: Vec<Match>) -> Result<Match> {
     match matches.len() {
         0 => Err(
             Error::not_found(format!("nothing matches {:?}", selector.input))
-                .with_fix("look at what is there: `hangui tree --all` or `hangui find '*'`"),
+                .with_fix("look at what is there: `guiro tree --all` or `guiro find '*'`"),
         ),
         1 => Ok(matches
             .into_iter()

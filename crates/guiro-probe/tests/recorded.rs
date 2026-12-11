@@ -6,11 +6,11 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ErrorCode, Handle, Node, Provider, Role, Selector, Source, State,
     TreeOptions, Via, find, find_one, read_tree, selector_for, tree_text,
 };
-use hangui_probe::{ProbeProvider, Transport};
+use guiro_probe::{ProbeProvider, Transport};
 use serde_json::Value;
 
 struct Replay {
@@ -21,7 +21,7 @@ struct Replay {
 }
 
 impl Transport for Replay {
-    fn request(&mut self, line: &str) -> hangui_core::Result<String> {
+    fn request(&mut self, line: &str) -> guiro_core::Result<String> {
         let request: Value = serde_json::from_str(line).unwrap();
         let cmd = request["cmd"].as_str().unwrap().to_owned();
         self.sent.lock().unwrap().push(request);
@@ -163,7 +163,7 @@ fn widgets_map_to_roles_states_and_actions() {
     assert!(!reports.is_enabled());
 
     // The window takes the top-level widget's name and class.
-    let (_, window) = one(&provider, r#"window[name="hangui Qt5 widgets"]"#);
+    let (_, window) = one(&provider, r#"window[name="guiro Qt5 widgets"]"#);
     assert_eq!(window.class.as_deref(), Some("QWidget"));
     assert_eq!(window.native_id.as_deref(), Some("mainWindow"));
 

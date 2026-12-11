@@ -1,4 +1,4 @@
-//! `hangui serve` (batch 16, D14): the local HTTP API of contracts.md §10.
+//! `guiro serve` (batch 16, D14): the local HTTP API of contracts.md §10.
 //! The SDKs (17–20) are thin clients of it; the CLI stays for one-off calls.
 
 mod server;

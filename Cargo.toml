@@ -1,18 +1,18 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/hangui-cdp",
-    "crates/hangui-core",
-    "crates/hangui-http",
-    "crates/hangui-linux",
-    "crates/hangui-macos",
-    "crates/hangui-mcp",
-    "crates/hangui-probe",
-    "crates/hangui-vision",
-    "crates/hangui-windows",
-    "apps/hangui",
+    "crates/guiro-cdp",
+    "crates/guiro-core",
+    "crates/guiro-http",
+    "crates/guiro-linux",
+    "crates/guiro-macos",
+    "crates/guiro-mcp",
+    "crates/guiro-probe",
+    "crates/guiro-vision",
+    "crates/guiro-windows",
+    "apps/guiro",
 ]
-# Patched upstream crates (`[patch.crates-io]` below), not hangui's own code:
+# Patched upstream crates (`[patch.crates-io]` below), not guiro's own code:
 # no lints, no tests of ours run over them.
 exclude = ["vendor/atspi"]
 
@@ -21,18 +21,18 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
-repository = "https://github.com/insigmo/hangui"
+repository = "https://github.com/insigmo/guiro"
 
 [workspace.dependencies]
-hangui-cdp = { path = "crates/hangui-cdp", version = "0.1.0" }
-hangui-core ={ path = "crates/hangui-core", version = "0.1.0" }
-hangui-http = { path = "crates/hangui-http", version = "0.1.0" }
-hangui-linux = { path = "crates/hangui-linux", version = "0.1.0" }
-hangui-macos = { path = "crates/hangui-macos", version = "0.1.0" }
-hangui-mcp = { path = "crates/hangui-mcp", version = "0.1.0" }
-hangui-probe = { path = "crates/hangui-probe", version = "0.1.0" }
-hangui-vision = { path = "crates/hangui-vision", version = "0.1.0" }
-hangui-windows = { path = "crates/hangui-windows", version = "0.1.0" }
+guiro-cdp = { path = "crates/guiro-cdp", version = "0.1.0" }
+guiro-core ={ path = "crates/guiro-core", version = "0.1.0" }
+guiro-http = { path = "crates/guiro-http", version = "0.1.0" }
+guiro-linux = { path = "crates/guiro-linux", version = "0.1.0" }
+guiro-macos = { path = "crates/guiro-macos", version = "0.1.0" }
+guiro-mcp = { path = "crates/guiro-mcp", version = "0.1.0" }
+guiro-probe = { path = "crates/guiro-probe", version = "0.1.0" }
+guiro-vision = { path = "crates/guiro-vision", version = "0.1.0" }
+guiro-windows = { path = "crates/guiro-windows", version = "0.1.0" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 clap = { version = "4.6", default-features = false, features = [
@@ -79,7 +79,7 @@ ashpd = { version = "0.13", default-features = false, features = [
 libloading = "0.9"
 # `StreamExt` for the AT-SPI event stream (batch 03); no executor of its own.
 futures-lite = { version = "2", default-features = false }
-# D4 (Windows): the `windows` crate directly, only the API families hangui calls.
+# D4 (Windows): the `windows` crate directly, only the API families guiro calls.
 windows = { version = "0.62", default-features = false, features = [
     "std",
     "Win32_Foundation",
@@ -192,13 +192,13 @@ rmcp = { version = "3.8", default-features = false, features = [
     "transport-io",
 ] }
 base64 = { version = "0.23", default-features = false, features = ["alloc"] }
-# Batch 09 (D12): `hangui tui`. The `crossterm` backend is re-exported as
+# Batch 09 (D12): `guiro tui`. The `crossterm` backend is re-exported as
 # `ratatui::crossterm`, so the two versions cannot drift apart.
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
-# Batch 16 (D14): `hangui serve`, the local HTTP API of contracts.md §10.
+# Batch 16 (D14): `guiro serve`, the local HTTP API of contracts.md §10.
 # HTTP/1 only; no tracing, forms or WebSocket.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
-# The token of `hangui serve` (§10.2); already in the tree through rmcp.
+# The token of `guiro serve` (§10.2); already in the tree through rmcp.
 getrandom = "0.4"
 # `serve`: owner-only state file, `close` and `--exit-with` (kill, waitpid).
 libc = "0.2"
@@ -233,7 +233,7 @@ strip = true
 opt-level = "s"
 
 # `ocrs` and `rten` are unusably slow without optimisation (their README), and
-# tests and debug builds of hangui run OCR too.
+# tests and debug builds of guiro run OCR too.
 [profile.dev.package.rten]
 opt-level = 3
 [profile.dev.package.rten-tensor]
@@ -250,6 +250,6 @@ opt-level = 3
 opt-level = 3
 
 # atspi 0.30 takes `atspi-connection` with its default features, `p2p` among
-# them, whatever hangui asks for; vendor/atspi/Cargo.toml says why that matters.
+# them, whatever guiro asks for; vendor/atspi/Cargo.toml says why that matters.
 [patch.crates-io]
 atspi = { path = "vendor/atspi" }

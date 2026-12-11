@@ -15,12 +15,12 @@ when they are not running; works in Notepad's first window and leaves its text
 changed. Exit 1 on any failed step.
 
 .EXAMPLE
-$env:HANGUI = "$PWD\target\debug\hangui.exe"; scripts\e2e-windows.ps1
+$env:GUIRO = "$PWD\target\debug\guiro.exe"; scripts\e2e-windows.ps1
 1..3 | ForEach-Object { scripts\e2e-windows.ps1 -Quiet; if ($LASTEXITCODE) { break } }
 #>
 param(
-    [string]$Hangui = $(if ($env:HANGUI) { $env:HANGUI } else { 'hangui' }),
-    [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) 'hangui-e2e-windows'),
+    [string]$Guiro = $(if ($env:GUIRO) { $env:GUIRO } else { 'guiro' }),
+    [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) 'guiro-e2e-windows'),
     [switch]$Quiet
 )
 # Native stderr must not turn into a terminating error under 5.1.
@@ -37,12 +37,12 @@ function Step([string]$text) { Write-Host "`n== $text" }
 function Say([string]$text) { if (-not $Quiet -or $text -like 'FAILED*') { Write-Host "   $text" } }
 function Fail([string]$text) { Say "FAILED: $text"; $script:failed = 1 }
 
-# Runs hangui, prints the command and its output; returns the exit code.
+# Runs guiro, prints the command and its output; returns the exit code.
 function Hg {
     $shown = ($args | ForEach-Object { if ($_ -match '\s|"') { "'$_'" } else { $_ } }) -join ' '
-    Say "`$ hangui $shown"
+    Say "`$ guiro $shown"
     $quoted = $args | ForEach-Object { Q $_ }
-    $output = & $Hangui @quoted 2>&1
+    $output = & $Guiro @quoted 2>&1
     $code = $LASTEXITCODE
     foreach ($line in $output) { Say "  $line" }
     return $code
@@ -55,7 +55,7 @@ function Expect-Exit([int]$want) {
 }
 
 function Get-Json([string]$selector) {
-    $json = & $Hangui inspect (Q $selector) --format json 2>$null
+    $json = & $Guiro inspect (Q $selector) --format json 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }
     return ($json -join "`n") | ConvertFrom-Json
 }
@@ -88,7 +88,7 @@ $Text = 'Hello, мир 123'
 $Settings = 'application[name="SystemSettings"]'
 
 Step 'doctor: UIA, input, capture, ocr'
-& $Hangui doctor 2>&1 | Where-Object { $_ -match 'uia|input|capture|ocr|a11y' } | ForEach-Object { Say "$_" }
+& $Guiro doctor 2>&1 | Where-Object { $_ -match 'uia|input|capture|ocr|a11y' } | ForEach-Object { Say "$_" }
 
 Step 'Notepad is in the UIA tree'
 if (-not (Get-Process notepad -ErrorAction SilentlyContinue)) { Start-Process notepad.exe }
@@ -131,7 +131,7 @@ Expect-Png "$Out\editor.png"
 
 Step 'the Notepad window read by the vision source'
 $watch = [Diagnostics.Stopwatch]::StartNew()
-$vision = & $Hangui tree --source vision (Q $Notepad) 2>&1
+$vision = & $Guiro tree --source vision (Q $Notepad) 2>&1
 $code = $LASTEXITCODE
 $watch.Stop()
 Say ("tree --source vision: {0:N1} s, {1} lines" -f $watch.Elapsed.TotalSeconds, @($vision).Count)

@@ -7,12 +7,12 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
-use hangui_core::{Error, ErrorCode, Result};
+use guiro_core::{Error, ErrorCode, Result};
 use serde_json::{Value, json};
 use tungstenite::{Message, WebSocket};
 
 /// A large page's tree takes a moment to serialize; a renderer stuck in a
-/// script (a breakpoint, a busy loop) should not hang hangui for good.
+/// script (a breakpoint, a busy loop) should not hang guiro for good.
 const IO_TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -25,7 +25,7 @@ fn gone(port: u16, err: &std::io::Error) -> Error {
         "the DevTools endpoint on port {port} does not answer: {err}"
     ))
     .with_fix(
-        "the application has exited or closed its port: start it again with `hangui launch --cdp`",
+        "the application has exited or closed its port: start it again with `guiro launch --cdp`",
     )
 }
 
@@ -180,7 +180,7 @@ impl Session {
         let stream = connect(port)?;
         let (socket, _) = tungstenite::client::client(ws, stream).map_err(|err| {
             Error::stale(format!("cannot open {ws}: {err}"))
-                .with_fix("the page has closed; `hangui tree` lists the pages that are open now")
+                .with_fix("the page has closed; `guiro tree` lists the pages that are open now")
         })?;
         Ok(Self { socket, next: 1 })
     }

@@ -1,6 +1,6 @@
 [package]
-name = "hangui-probe"
-description = "In-process probes for hangui: toolkit detection, launch with a probe, probe protocol client"
+name = "guiro-probe"
+description = "In-process probes for guiro: toolkit detection, launch with a probe, probe protocol client"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,11 +8,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-hangui-core = { workspace = true }
+guiro-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
-# Batch 12: named pipes of §9, and `hangui launch` with the probe injected.
+# Batch 12: named pipes of §9, and `guiro launch` with the probe injected.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true }
 

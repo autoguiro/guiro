@@ -7,43 +7,43 @@
 # dialog, the second must not). Under WSLg the GTK3 gallery stands in:
 #
 #   GDK_BACKEND=x11 python3 tests/apps/gtk3-sample.py &
-#   HANGUI=target/debug/hangui \
-#   HANGUI_E2E_APP_NAME=hangui-sample \
-#   HANGUI_E2E_DISPLAY='*[name="display"]' \
-#   HANGUI_E2E_SECOND=5 \n#   HANGUI_E2E_LABEL='application[name="hangui-sample"] >> status_bar' \
+#   GUIRO=target/debug/guiro \
+#   GUIRO_E2E_APP_NAME=guiro-sample \
+#   GUIRO_E2E_DISPLAY='*[name="display"]' \
+#   GUIRO_E2E_SECOND=5 \n#   GUIRO_E2E_LABEL='application[name="guiro-sample"] >> status_bar' \
 #   scripts/e2e-input.sh
 #
 # Steps whose element is not there are reported as skipped, not as failures.
 set -uo pipefail
-HANGUI="${HANGUI:-hangui}"
-NAME="${HANGUI_E2E_APP_NAME:-gnome-calculator}"
+GUIRO="${GUIRO:-guiro}"
+NAME="${GUIRO_E2E_APP_NAME:-gnome-calculator}"
 APP="application[name=\"$NAME\"]"
-DISPLAY_SEL="${HANGUI_E2E_DISPLAY:-$APP >> edit}"
-SEVEN="${HANGUI_E2E_SEVEN:-$APP >> button[name=\"7\"]}"
-SECOND="${HANGUI_E2E_SECOND:-8}"
+DISPLAY_SEL="${GUIRO_E2E_DISPLAY:-$APP >> edit}"
+SEVEN="${GUIRO_E2E_SEVEN:-$APP >> button[name=\"7\"]}"
+SECOND="${GUIRO_E2E_SECOND:-8}"
 EIGHT="$APP >> button[name=\"$SECOND\"]"
 # An element with bounds and no semantic action, for the `via: input` fallback.
-LABEL="${HANGUI_E2E_LABEL:-}"
-TEXT="${HANGUI_E2E_TEXT:-Hello, мир 123}"
-OUT="${HANGUI_E2E_OUT:-${TMPDIR:-/tmp}/hangui-e2e-input}"
+LABEL="${GUIRO_E2E_LABEL:-}"
+TEXT="${GUIRO_E2E_TEXT:-Hello, мир 123}"
+OUT="${GUIRO_E2E_OUT:-${TMPDIR:-/tmp}/guiro-e2e-input}"
 mkdir -p "$OUT"
 failed=0
 
 step() { printf '\n== %s\n' "$*"; }
 say() { printf '   %s\n' "$*"; }
 run() {
-    say "\$ hangui $*"
-    if ! "$HANGUI" "$@"; then
+    say "\$ guiro $*"
+    if ! "$GUIRO" "$@"; then
         say "FAILED"
         failed=1
     fi
 }
 value() {
-    "$HANGUI" inspect "$DISPLAY_SEL" --format json 2>/dev/null |
+    "$GUIRO" inspect "$DISPLAY_SEL" --format json 2>/dev/null |
         python3 -c 'import json,sys; print(json.load(sys.stdin).get("value",""))'
 }
 center() {
-    "$HANGUI" inspect "$1" --format json |
+    "$GUIRO" inspect "$1" --format json |
         python3 -c 'import json,sys; b=json.load(sys.stdin)["bounds"]; print(f"{b["x"]+b["w"]//2},{b["y"]+b["h"]//2}")'
 }
 expect_value() {
@@ -67,10 +67,10 @@ EOF
 }
 
 step "doctor: session, input path, token, capture"
-"$HANGUI" doctor | grep -E "session_type|input|portal_token|capture" | sed 's/^/   /'
+"$GUIRO" doctor | grep -E "session_type|input|portal_token|capture" | sed 's/^/   /'
 
 step "the application is on the accessibility bus"
-if ! "$HANGUI" wait "$APP" --timeout 10000 >/dev/null; then
+if ! "$GUIRO" wait "$APP" --timeout 10000 >/dev/null; then
     echo "$APP never appeared on the accessibility bus"
     exit 1
 fi
@@ -96,14 +96,14 @@ run type "$TEXT"
 expect_value "$TEXT"
 
 step "the via: input fallback, and --no-fallback refusing it"
-if [ -n "$LABEL" ] && "$HANGUI" find "$LABEL" >/dev/null 2>&1; then
-    say "\$ hangui do invoke $LABEL --no-fallback  (expect exit 5)"
-    "$HANGUI" do invoke "$LABEL" --no-fallback
+if [ -n "$LABEL" ] && "$GUIRO" find "$LABEL" >/dev/null 2>&1; then
+    say "\$ guiro do invoke $LABEL --no-fallback  (expect exit 5)"
+    "$GUIRO" do invoke "$LABEL" --no-fallback
     code=$?
     if [ "$code" -ne 5 ]; then say "FAILED: exit $code"; failed=1; fi
     run do invoke "$LABEL"
 else
-    say "skipped: no element without a semantic action (HANGUI_E2E_LABEL)"
+    say "skipped: no element without a semantic action (GUIRO_E2E_LABEL)"
 fi
 
 if [ "$failed" -ne 0 ]; then

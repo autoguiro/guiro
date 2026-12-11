@@ -1,24 +1,24 @@
 //! Whether a process runs, and closing one: `POST /v1/close`, the stop of
-//! `hangui serve` without `--keep-apps`, `--exit-with` (batch 16).
+//! `guiro serve` without `--keep-apps`, `--exit-with` (batch 16).
 
 use std::time::Duration;
 #[cfg(unix)]
 use std::time::Instant;
 
-use hangui_core::Result;
+use guiro_core::Result;
 
 /// Unix: `SIGTERM` (a toolkit closes its windows on it), then `SIGKILL`.
 #[cfg(unix)]
 pub fn close(pid: u32, timeout: Duration) -> Result<bool> {
     let Ok(raw) = i32::try_from(pid) else {
-        return Err(hangui_core::Error::usage(format!("{pid} is not a pid")));
+        return Err(guiro_core::Error::usage(format!("{pid} is not a pid")));
     };
     // SAFETY: `kill` has no memory preconditions.
     if unsafe { libc::kill(raw, libc::SIGTERM) } != 0 {
         // Already gone (`ESRCH`) is a closed application, not an error.
         return if alive(pid) {
-            Err(hangui_core::Error::new(
-                hangui_core::ErrorCode::PermissionDenied,
+            Err(guiro_core::Error::new(
+                guiro_core::ErrorCode::PermissionDenied,
                 format!(
                     "cannot signal pid {pid}: {}",
                     std::io::Error::last_os_error()
@@ -70,12 +70,12 @@ pub fn alive(pid: u32) -> bool {
 
 #[cfg(windows)]
 pub fn close(pid: u32, timeout: Duration) -> Result<bool> {
-    hangui_windows::lifecycle::close(pid, timeout)
+    guiro_windows::lifecycle::close(pid, timeout)
 }
 
 #[cfg(windows)]
 pub fn alive(pid: u32) -> bool {
-    hangui_windows::lifecycle::alive(pid)
+    guiro_windows::lifecycle::alive(pid)
 }
 
 #[cfg(unix)]

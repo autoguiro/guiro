@@ -3,21 +3,21 @@
 #
 # A compositor that keeps an fd per finished client runs out at its soft
 # limit (1024): it stops accepting clients and AT-SPI calls hang. On the
-# debian stand Cinnamon kept 3 pidfds per hangui process while hangui opened
+# debian stand Cinnamon kept 3 pidfds per guiro process while guiro opened
 # peer-to-peer AT-SPI connections (PROGRESS.md, «Стенды», 2026-12-11). So:
 #   compositor_fds_start  — refuses to run past 80 % of the limit (exit 2);
 #   compositor_fds_check  — fails when the run left more than K fds behind.
 #
-#   HANGUI_E2E_COMPOSITOR  pid of the compositor (default: the first of
+#   GUIRO_E2E_COMPOSITOR  pid of the compositor (default: the first of
 #                          cinnamon, gnome-shell, kwin_wayland, kwin_x11,
 #                          mutter, muffin, xfwm4, marco, openbox owned by $USER)
-#   HANGUI_E2E_FD_GROWTH   K, fds a run may leave behind (default 5)
+#   GUIRO_E2E_FD_GROWTH   K, fds a run may leave behind (default 5)
 #
 # Without a compositor, or without /proc, both report "skipped" and pass.
 
 compositor_fds_pid() {
-    if [ -n "${HANGUI_E2E_COMPOSITOR:-}" ]; then
-        echo "$HANGUI_E2E_COMPOSITOR"
+    if [ -n "${GUIRO_E2E_COMPOSITOR:-}" ]; then
+        echo "$GUIRO_E2E_COMPOSITOR"
         return
     fi
     local name pid
@@ -65,7 +65,7 @@ compositor_fds_start() {
 # Returns 1 when the run left more than K fds in the compositor.
 compositor_fds_check() {
     [ -n "${COMPOSITOR_FDS_BEFORE:-}" ] || return 0
-    local open limit pidfds growth max=${HANGUI_E2E_FD_GROWTH:-5}
+    local open limit pidfds growth max=${GUIRO_E2E_FD_GROWTH:-5}
     # Let the compositor see the last clients go.
     sleep 1
     read -r open limit pidfds < <(compositor_fds_read "$COMPOSITOR_FDS_PID")

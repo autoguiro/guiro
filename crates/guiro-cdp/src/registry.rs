@@ -1,11 +1,11 @@
-//! Applications started with `hangui launch --cdp`: one file per process,
+//! Applications started with `guiro launch --cdp`: one file per process,
 //! `<dir>/cdp-<pid>.json` with the DevTools port, next to the probe sockets of
-//! §9 (`$XDG_RUNTIME_DIR/hangui`). A file whose process is gone is removed
+//! §9 (`$XDG_RUNTIME_DIR/guiro`). A file whose process is gone is removed
 //! when the directory is read.
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 use serde_json::{Value, json};
 
 /// One application with a DevTools endpoint.
@@ -25,7 +25,7 @@ pub fn dir() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .or_else(|| std::env::var_os("TMPDIR"))
         .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join("hangui")
+        .join("guiro")
 }
 
 fn file_of(dir: &Path, pid: u32) -> PathBuf {
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn an_endpoint_round_trips_and_a_dead_one_is_dropped() {
-        let dir = std::env::temp_dir().join(format!("hangui-cdp-reg-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("guiro-cdp-reg-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let me = Endpoint {
             pid: std::process::id(),

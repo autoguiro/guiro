@@ -2,7 +2,7 @@
 //! library inside the application's process serves its object tree over a
 //! local socket (contracts.md §9); this crate finds which toolkit and version
 //! an executable uses, picks the probe build for it, starts the application
-//! with the probe (`hangui launch`) and turns the probe's answers into the
+//! with the probe (`guiro launch`) and turns the probe's answers into the
 //! nodes of §1 behind the `Provider` of §8.
 //!
 //! The protocol client, the role mapping and the ELF reader are plain Rust

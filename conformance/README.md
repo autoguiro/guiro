@@ -1,11 +1,11 @@
-# hangui conformance suite
+# guiro conformance suite
 
-A language-neutral description of how `hangui serve` (contracts.md §10)
-answers, as requests and expected responses. Every hangui SDK runs it in its
-CI against the release binary of the hangui version it targets (contracts.md
+A language-neutral description of how `guiro serve` (contracts.md §10)
+answers, as requests and expected responses. Every guiro SDK runs it in its
+CI against the release binary of the guiro version it targets (contracts.md
 §11.5). You can write a runner from this file alone; `run.py` is a reference
-runner in Python (standard library only), and hangui's own Rust test
-(`apps/hangui/tests/conformance.rs`) applies the same rules.
+runner in Python (standard library only), and guiro's own Rust test
+(`apps/guiro/tests/conformance.rs`) applies the same rules.
 
 Files:
 
@@ -13,14 +13,14 @@ Files:
 |---|---|
 | `cases.json` | the suite |
 | `fixtures/sample-app.json` | the recorded tree the server answers from |
-| `run.py` | reference runner: `python3 run.py --bin /path/to/hangui` |
+| `run.py` | reference runner: `python3 run.py --bin /path/to/guiro` |
 
-The release archive `hangui-conformance-<version>.tar.gz` holds exactly this
-folder (`hangui-conformance-<version>/…`).
+The release archive `guiro-conformance-<version>.tar.gz` holds exactly this
+folder (`guiro-conformance-<version>/…`).
 
 ## Starting the server
 
-1. Run `<hangui> serve --port 0 --fixture <this folder>/<cases.fixture>`
+1. Run `<guiro> serve --port 0 --fixture <this folder>/<cases.fixture>`
    with stdin closed. Send its stderr to a file or discard it (it logs one
    line per request; a pipe nobody reads fills up and blocks the server).
 2. Read the first line of stdout (wait at most 10 s). It is JSON:
@@ -74,7 +74,7 @@ Always send `Host: 127.0.0.1:<port>` unless `headers` replaces it. Without a
 ## Process checks
 
 `processes` is a list of `{ "name", "args", "expect" }`, run while the
-server from above is still up. Run `<hangui> <args…>` with `{port}` replaced
+server from above is still up. Run `<guiro> <args…>` with `{port}` replaced
 by that server's port and `{fixture}` by the absolute path of the fixture;
 wait at most 10 s.
 
@@ -102,7 +102,7 @@ that vanishes between two reads), `permission_denied` (the OS refusing),
 Facts the cases pin down that a client relies on:
 
 - `POST /v1/find` with nothing matching is `404 not_found`, not an empty
-  list (as `hangui find`); a client's `count()` turns that into 0.
+  list (as `guiro find`); a client's `count()` turns that into 0.
 - `POST /v1/tree` with one root answers the node; with several roots (no
   selector and several applications) an array of nodes.
 - A node cut by `depth` has `children: []` and its real `child_count`.

@@ -1,4 +1,4 @@
-//! `hangui tui` — the inspector for a person (batch 09, D12): the tree on the
+//! `guiro tui` — the inspector for a person (batch 09, D12): the tree on the
 //! left, every property of the selected node and its selector on the right.
 //! This file only draws and reads keys; what they do lives in `state`.
 
@@ -8,7 +8,7 @@ mod state;
 use std::io::{IsTerminal, Write};
 use std::time::Duration;
 
-use hangui_core::{ActionKind, Error, Provider, Result, node_line};
+use guiro_core::{ActionKind, Error, Provider, Result, node_line};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -28,8 +28,8 @@ const NAME_WIDTH: usize = 14;
 pub fn run(provider: &dyn Provider) -> Result<()> {
     if !std::io::stdout().is_terminal() || !std::io::stdin().is_terminal() {
         return Err(
-            Error::usage("`hangui tui` needs a terminal on stdin and stdout")
-                .with_fix("for scripts, use `hangui tree`, `hangui find` and `hangui inspect`"),
+            Error::usage("`guiro tui` needs a terminal on stdin and stdout")
+                .with_fix("for scripts, use `guiro tree`, `guiro find` and `guiro inspect`"),
         );
     }
     // The applications are read before the screen switches, so a provider
@@ -269,7 +269,7 @@ fn centered(over: Rect, width: u16, height: u16) -> Rect {
 mod tests {
     use std::path::Path;
 
-    use hangui_core::FixtureProvider;
+    use guiro_core::FixtureProvider;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 

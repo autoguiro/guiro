@@ -1,4 +1,4 @@
-//! OS-independent core of hangui: the node model (§1), selectors (§3),
+//! OS-independent core of guiro: the node model (§1), selectors (§3),
 //! rendering (§5), error codes (§6) and the `Provider` seam (§8).
 //!
 //! Section numbers refer to `docs/plan/contracts.md`.

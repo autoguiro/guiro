@@ -10,14 +10,14 @@
 # `tree --source vision`. System Settings: two sections opened, each title read.
 #
 # Needs an unlocked session, Accessibility and Screen Recording for the program
-# that runs hangui (`hangui doctor`). Opens TextEdit on a scratch file and
+# that runs guiro (`guiro doctor`). Opens TextEdit on a scratch file and
 # System Settings with `open`; leaves both running. Exit 1 on any failed step.
 #
-#   HANGUI=target/debug/hangui scripts/e2e-macos.sh
+#   GUIRO=target/debug/guiro scripts/e2e-macos.sh
 #   for i in 1 2 3; do scripts/e2e-macos.sh -q || break; done
 set -uo pipefail
-HANGUI="${HANGUI:-hangui}"
-OUT="${HANGUI_E2E_OUT:-${TMPDIR:-/tmp}/hangui-e2e-macos}"
+GUIRO="${GUIRO:-guiro}"
+OUT="${GUIRO_E2E_OUT:-${TMPDIR:-/tmp}/guiro-e2e-macos}"
 QUIET=0
 [ "${1:-}" = "-q" ] && QUIET=1
 mkdir -p "$OUT"
@@ -26,11 +26,11 @@ failed=0
 step() { printf '\n== %s\n' "$*"; }
 say() { [ "$QUIET" = 1 ] && [[ "$1" != FAILED* ]] && return; printf '   %s\n' "$*"; }
 fail() { say "FAILED: $*"; failed=1; }
-# hg <args...>: runs hangui, shows the command and its output, returns its exit code.
+# hg <args...>: runs guiro, shows the command and its output, returns its exit code.
 hg() {
-    say "\$ hangui $*"
+    say "\$ guiro $*"
     local out code
-    out=$("$HANGUI" "$@" 2>&1)
+    out=$("$GUIRO" "$@" 2>&1)
     code=$?
     while IFS= read -r line; do say "  $line"; done <<<"$out"
     return $code
@@ -43,7 +43,7 @@ expect_exit() {
     code=$?
     [ "$code" -eq "$want" ] || fail "exit $code, expected $want"
 }
-field() { "$HANGUI" inspect "$1" --format json 2>/dev/null | jq -r ".$2 // empty"; }
+field() { "$GUIRO" inspect "$1" --format json 2>/dev/null | jq -r ".$2 // empty"; }
 expect_value() {
     local sel=$1 want=$2 got=
     for _ in $(seq 15); do
@@ -67,18 +67,18 @@ expect_png() {
 command -v jq >/dev/null || { echo "jq is needed (macOS 15+ ships /usr/bin/jq)"; exit 1; }
 
 EDIT='application[name="TextEdit"]'
-DOC_FILE="$OUT/hangui-e2e.txt"
-WIN="$EDIT > window[name^=\"hangui-e2e\"]"
+DOC_FILE="$OUT/guiro-e2e.txt"
+WIN="$EDIT > window[name^=\"guiro-e2e\"]"
 DOC="$WIN >> edit"
 TEXT='Hello, мир 123'
 SETTINGS='application[name="System Settings"]'
-SECTION_A="${HANGUI_E2E_SECTION_A:-General}"
-SECTION_B="${HANGUI_E2E_SECTION_B:-Appearance}"
+SECTION_A="${GUIRO_E2E_SECTION_A:-General}"
+SECTION_B="${GUIRO_E2E_SECTION_B:-Appearance}"
 # The role of a sidebar entry (an AXRow of the sidebar outline on macOS 26).
-ROW_ROLE="${HANGUI_E2E_ROW_ROLE:-tree_item}"
+ROW_ROLE="${GUIRO_E2E_ROW_ROLE:-tree_item}"
 
 step 'doctor: accessibility, input, screen recording, ocr'
-"$HANGUI" doctor 2>&1 | grep -E 'accessibility|screen_recording|session|ocr' | while IFS= read -r l; do say "$l"; done
+"$GUIRO" doctor 2>&1 | grep -E 'accessibility|screen_recording|session|ocr' | while IFS= read -r l; do say "$l"; done
 
 step 'TextEdit is in the AX tree'
 [ -f "$DOC_FILE" ] || : >"$DOC_FILE"
@@ -126,12 +126,12 @@ expect_png "$OUT/editor.png"
 
 step 'the TextEdit window read by the vision source (Vision OCR)'
 start=$(date +%s)
-vision=$("$HANGUI" tree --source vision "$EDIT" 2>&1)
+vision=$("$GUIRO" tree --source vision "$EDIT" 2>&1)
 code=$?
 say "tree --source vision: $(($(date +%s) - start)) s, $(wc -l <<<"$vision" | tr -d ' ') lines"
 [ "$code" -eq 0 ] || fail "exit $code"
 grep -q '"Third"' <<<"$vision" || fail 'vision did not read "Third"'
-grep -q 'hangui-e2e' <<<"$vision" || fail 'vision did not read the window title'
+grep -q 'guiro-e2e' <<<"$vision" || fail 'vision did not read the window title'
 
 step 'System Settings: open two sections and read each title'
 open -a 'System Settings'

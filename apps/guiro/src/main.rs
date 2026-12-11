@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use cli::{A11yCommand, Cli, Command, FetchArg, Format};
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, Check, CheckStatus, Chord, Error, ErrorCode, EventKind, FixtureProvider,
     Handle, MouseButton, Node, PROTOCOL, Provider, Result, Selector, Shot, State, TreeOptions,
     WaitOptions, error_text, find, find_one, json as to_json, node_details, node_line, read_tree,
@@ -87,7 +87,7 @@ fn run(cli: &Cli) -> Result<()> {
             keep_apps,
             exit_with,
         } => {
-            let options = hangui_http::Options {
+            let options = guiro_http::Options {
                 port: *port,
                 host: host.clone(),
                 token: token.clone(),
@@ -95,7 +95,7 @@ fn run(cli: &Cli) -> Result<()> {
                 keep_apps: *keep_apps,
                 exit_with: *exit_with,
             };
-            return hangui_http::serve(options, Box::new(host::PlatformHost { fixture: None }));
+            return guiro_http::serve(options, Box::new(host::PlatformHost { fixture: None }));
         }
         _ => {}
     }
@@ -213,7 +213,7 @@ fn run(cli: &Cli) -> Result<()> {
 
 /// AT-SPI merged with the probes (batch 05).
 #[cfg(target_os = "linux")]
-fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
+fn platform_provider(command: &Command) -> Result<guiro_core::MergedProvider> {
     probe::linux_provider(probe::prefer(command), command.needs_tree())
 }
 
@@ -221,7 +221,7 @@ fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
 /// `tree --all` walks the UIA RawView, everything else the ControlView
 /// (batch 11).
 #[cfg(target_os = "windows")]
-fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
+fn platform_provider(command: &Command) -> Result<guiro_core::MergedProvider> {
     probe::windows_provider(
         probe::prefer(command),
         matches!(command, Command::Tree { all: true, .. }),
@@ -231,7 +231,7 @@ fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
 /// AX merged with the probes and the pixels of every window (batch 14);
 /// without the Accessibility permission every command stops here (batch 13).
 #[cfg(target_os = "macos")]
-fn platform_provider(command: &Command) -> Result<hangui_core::MergedProvider> {
+fn platform_provider(command: &Command) -> Result<guiro_core::MergedProvider> {
     probe::macos_provider(probe::prefer(command))
 }
 
@@ -254,7 +254,7 @@ fn doctor(app: Option<&str>, format: Format, request: bool) -> Result<()> {
 /// prompts (batches 13, 14).
 #[cfg(target_os = "macos")]
 fn request_permission() -> Result<()> {
-    let _ = hangui_macos::request_accessibility();
+    let _ = guiro_macos::request_accessibility();
     Ok(())
 }
 
@@ -267,9 +267,9 @@ fn request_permission() -> Result<()> {
 
 #[cfg(target_os = "linux")]
 fn checks(app: Option<&str>) -> Vec<Check> {
-    let mut checks = hangui_linux::doctor(app);
-    checks.extend(hangui_probe::doctor(app));
-    checks.extend(hangui_cdp::doctor(app));
+    let mut checks = guiro_linux::doctor(app);
+    checks.extend(guiro_probe::doctor(app));
+    checks.extend(guiro_cdp::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
     checks
@@ -277,8 +277,8 @@ fn checks(app: Option<&str>) -> Vec<Check> {
 
 #[cfg(target_os = "windows")]
 fn checks(app: Option<&str>) -> Vec<Check> {
-    let mut checks = hangui_windows::doctor(app);
-    checks.extend(hangui_probe::doctor(app));
+    let mut checks = guiro_windows::doctor(app);
+    checks.extend(guiro_probe::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
     checks
@@ -286,8 +286,8 @@ fn checks(app: Option<&str>) -> Vec<Check> {
 
 #[cfg(target_os = "macos")]
 fn checks(app: Option<&str>) -> Vec<Check> {
-    let mut checks = hangui_macos::doctor(app);
-    checks.extend(hangui_probe::doctor(app));
+    let mut checks = guiro_macos::doctor(app);
+    checks.extend(guiro_probe::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
     checks
@@ -305,7 +305,7 @@ fn checks(_app: Option<&str>) -> Vec<Check> {
             std::env::consts::OS
         )),
         fix: Some(
-            "hangui reads Linux, Windows and macOS; elsewhere \
+            "guiro reads Linux, Windows and macOS; elsewhere \
              pass --fixture <file.json> to work against a recorded tree"
                 .to_owned(),
         ),
@@ -348,7 +348,7 @@ fn a11y(command: &A11yCommand) -> Result<()> {
         A11yCommand::Status => {
             println!(
                 "{}",
-                if hangui_linux::accessibility_status()? {
+                if guiro_linux::accessibility_status()? {
                     "enabled"
                 } else {
                     "disabled"
@@ -356,7 +356,7 @@ fn a11y(command: &A11yCommand) -> Result<()> {
             );
         }
         A11yCommand::Enable => {
-            let enabled = hangui_linux::enable_accessibility()?;
+            let enabled = guiro_linux::enable_accessibility()?;
             println!(
                 "{}",
                 if enabled {
@@ -373,7 +373,7 @@ fn a11y(command: &A11yCommand) -> Result<()> {
 #[cfg(not(target_os = "linux"))]
 fn a11y(_command: &A11yCommand) -> Result<()> {
     Err(Error::unsupported(
-        "`hangui a11y` reads the Linux accessibility flag (§5)",
+        "`guiro a11y` reads the Linux accessibility flag (§5)",
     ))
 }
 
@@ -425,7 +425,7 @@ fn tree(
             if matches.is_empty() {
                 return Err(
                     Error::not_found(format!("nothing matches {:?}", parsed.input))
-                        .with_fix("look at what is there: `hangui tree --all`"),
+                        .with_fix("look at what is there: `guiro tree --all`"),
                 );
             }
             matches
@@ -445,7 +445,7 @@ fn tree(
     if roots.is_empty() {
         return Err(match options.source {
             Some(wanted) => Error::not_found(format!("no {wanted} tree here"))
-                .with_fix("`hangui doctor` says which sources are available"),
+                .with_fix("`guiro doctor` says which sources are available"),
             None => Error::not_found("no applications are running"),
         });
     }
@@ -523,8 +523,8 @@ fn inspect(
             Some(found) => found,
             None => {
                 return Err(Error::not_found(format!("no element at {x},{y}")).with_fix(
-                    "check the coordinates against `hangui tree` bounds, or use \
-                     `hangui inspect --focused`",
+                    "check the coordinates against `guiro tree` bounds, or use \
+                     `guiro inspect --focused`",
                 ));
             }
         }
@@ -604,7 +604,7 @@ fn watch(provider: &dyn Provider, focus: bool, hover: bool) -> Result<()> {
                     println!("{}", watch_line(provider, "hover", &handle, &node));
                 }
                 Ok(_) => {}
-                // The pointer is over a window hangui may not read (UIPI on
+                // The pointer is over a window guiro may not read (UIPI on
                 // Windows) or one that just closed: one line, and the stream
                 // goes on.
                 Err(err) if matches!(err.code, ErrorCode::PermissionDenied | ErrorCode::Stale) => {
@@ -645,7 +645,7 @@ fn perform(
         .map_err(|why| Error::usage(format!("unknown action {action:?}: {why}")))?;
     if kind.is_input() {
         return Err(Error::usage(format!(
-            "`{kind}` is OS input, not a semantic action: use `hangui {kind}`"
+            "`{kind}` is OS input, not a semantic action: use `guiro {kind}`"
         )));
     }
 
@@ -801,7 +801,7 @@ fn wait_cmd(
     Ok(())
 }
 
-/// §5 `hangui version --format json`. A struct, not `json!`, so the keys come
+/// §5 `guiro version --format json`. A struct, not `json!`, so the keys come
 /// out in the documented order (`serde_json` sorts map keys).
 #[derive(Serialize)]
 struct VersionInfo {

@@ -2,7 +2,7 @@
 # "Press" that adds a label "pressed". WinForms exposes both through UIA.
 Add-Type -AssemblyName System.Windows.Forms
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'hangui-http-sample'
+$form.Text = 'guiro-http-sample'
 $form.Width = 320
 $form.Height = 200
 $button = New-Object System.Windows.Forms.Button

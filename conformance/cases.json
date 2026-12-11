@@ -10,7 +10,7 @@
           "request": { "method": "GET", "path": "/v1/health", "auth": false },
           "expect": {
             "status": 200,
-            "json": { "name": "hangui", "version": "$any", "protocol": 1, "pid": "$any", "fixture": true }
+            "json": { "name": "guiro", "version": "$any", "protocol": 1, "pid": "$any", "fixture": true }
           }
         }
       ]

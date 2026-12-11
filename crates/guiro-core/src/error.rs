@@ -45,7 +45,7 @@ impl ErrorCode {
 
 wire_enum!(ErrorCode);
 
-/// The single error type of hangui. Serializes to the §6 JSON body
+/// The single error type of guiro. Serializes to the §6 JSON body
 /// (`{"error":…,"message":…,"fix":…}`); `Display` is the one-line form.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Error {

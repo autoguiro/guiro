@@ -6,9 +6,9 @@
 
 use std::collections::BTreeSet;
 
-use hangui_core::{ActionKind, Bounds, Node, Role, Source, State};
+use guiro_core::{ActionKind, Bounds, Node, Role, Source, State};
 
-/// An `AXValue` as hangui reads it: the CF types that carry text.
+/// An `AXValue` as guiro reads it: the CF types that carry text.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Value {
     Text(String),

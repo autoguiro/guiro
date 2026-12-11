@@ -79,7 +79,7 @@ impl fmt::Debug for Handle {
     }
 }
 
-/// One line of `hangui doctor` output (§10.3 `checks`).
+/// One line of `guiro doctor` output (§10.3 `checks`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Check {
     pub name: String,

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use atspi::proxy::accessible::ObjectRefExt;
 use atspi::{AtspiError, CoordType, ObjectRefOwned};
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ActionOutcome, Check, Chord, Error, ErrorCode, Event, EventKind, Handle,
     Image, MouseButton, Node, Provider, Result, Shot, State, Via, label,
 };
@@ -198,7 +198,7 @@ impl Provider for AtSpiProvider {
                 "no application reports screen coordinates, so nothing can be found by position",
             )
             .with_fix(
-                "use `hangui inspect --focused` or `hangui watch --focus`; `--at X,Y` works \
+                "use `guiro inspect --focused` or `guiro watch --focus`; `--at X,Y` works \
                  for X11 clients (on X11, or through XWayland on a Wayland session)",
             ));
         }
@@ -397,7 +397,7 @@ impl Provider for AtSpiProvider {
         crate::x11::pointer().ok_or_else(|| {
             Error::unsupported("this session does not report where the pointer is").with_fix(
                 "on Wayland the compositor keeps the position to itself: use \
-                 `hangui inspect --focused` or `hangui watch --focus`",
+                 `guiro inspect --focused` or `guiro watch --focus`",
             )
         })
     }
@@ -432,7 +432,7 @@ impl Provider for AtSpiProvider {
                         "no application or window named {name:?}"
                     ))
                     .with_fix(
-                        "`hangui apps` lists accessible applications; X11 windows are matched \
+                        "`guiro apps` lists accessible applications; X11 windows are matched \
                          by class, title and process name",
                     ));
                 }
@@ -464,8 +464,8 @@ const FOCUS_SEARCH_LIMIT: usize = 20_000;
 
 /// A top-level window: Cinnamon's stage reports one as `focused` all the
 /// time, so it says little about where the keyboard focus is.
-fn is_window(role: hangui_core::Role) -> bool {
-    matches!(role, hangui_core::Role::Window | hangui_core::Role::Dialog)
+fn is_window(role: guiro_core::Role) -> bool {
+    matches!(role, guiro_core::Role::Window | guiro_core::Role::Dialog)
 }
 
 fn contains(node: &Node, x: i32, y: i32) -> bool {
@@ -502,7 +502,7 @@ impl AtSpiProvider {
             let handle = obj.handle();
             match node::read(conn, &obj, bus.session()).await {
                 // The element is already gone: nothing to report, keep watching.
-                Err(err) if err.code == hangui_core::ErrorCode::Stale => Ok(None),
+                Err(err) if err.code == guiro_core::ErrorCode::Stale => Ok(None),
                 Err(err) => Err(err),
                 Ok(node) => Ok(Some(Event {
                     kind: raw.kind,
@@ -647,7 +647,7 @@ pub(crate) fn into_zbus(err: AtspiError) -> atspi::zbus::Error {
 
 #[cfg(test)]
 mod tests {
-    use hangui_core::{Role, Source};
+    use guiro_core::{Role, Source};
 
     use super::*;
 

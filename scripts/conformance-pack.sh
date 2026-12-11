@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Packs conformance/ into dist/hangui-conformance-<version>.tar.gz (batch 16
+# Packs conformance/ into dist/guiro-conformance-<version>.tar.gz (batch 16
 # task 12, contracts.md §11.5). The release of batch 15 publishes the file.
 #
 #   scripts/conformance-pack.sh [OUT_DIR]      # default: dist/
 #
-# The archive holds one folder, hangui-conformance-<version>/, with README.md,
+# The archive holds one folder, guiro-conformance-<version>/, with README.md,
 # cases.json, run.py and fixtures/. Bytes do not depend on the machine:
 # sorted names, mtime 0, owner 0.
 set -euo pipefail
@@ -14,7 +14,7 @@ out="${1:-$root/dist}"
 version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")"
 [ -n "$version" ] || { echo "conformance-pack: no workspace version in Cargo.toml" >&2; exit 1; }
 
-name="hangui-conformance-$version"
+name="guiro-conformance-$version"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$name/fixtures" "$out"

@@ -14,7 +14,7 @@ reports:
 and the time `tree --source vision` took. Exit 1 when a name of `--expect`
 is not read, or a share is below `--min-labels` / `--min-iou`.
 
-HANGUI selects the binary (default: hangui on PATH).
+GUIRO selects the binary (default: guiro on PATH).
 """
 
 import argparse
@@ -38,16 +38,16 @@ CONTROLS = {
 }
 
 
-def tree(hangui, selector, source):
+def tree(guiro, selector, source):
     started = time.monotonic()
     out = subprocess.run(
-        [hangui, "tree", "--source", source, selector, "--format", "json"],
+        [guiro, "tree", "--source", source, selector, "--format", "json"],
         capture_output=True,
         text=True,
     )
     took = time.monotonic() - started
     if out.returncode != 0:
-        sys.exit(f"hangui tree --source {source} failed ({out.returncode}): {out.stderr.strip()}")
+        sys.exit(f"guiro tree --source {source} failed ({out.returncode}): {out.stderr.strip()}")
     data = json.loads(out.stdout)
     return (data if isinstance(data, list) else [data]), took
 
@@ -80,10 +80,10 @@ def main():
     parser.add_argument("--min-labels", type=float, default=0.0)
     parser.add_argument("--min-iou", type=float, default=0.0)
     args = parser.parse_args()
-    hangui = os.environ.get("HANGUI", "hangui")
+    guiro = os.environ.get("GUIRO", "guiro")
 
-    truth_roots, _ = tree(hangui, args.selector, args.truth)
-    vision_roots, took = tree(hangui, args.selector, "vision")
+    truth_roots, _ = tree(guiro, args.selector, args.truth)
+    vision_roots, took = tree(guiro, args.selector, "vision")
     vision = [
         n for n in walk(vision_roots) if n.get("bounds") and n.get("role") not in ("application", "window")
     ]

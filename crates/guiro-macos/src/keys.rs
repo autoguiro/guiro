@@ -178,7 +178,7 @@ pub(crate) fn typed(text: &str) -> Vec<Typed> {
 
 #[cfg(test)]
 mod tests {
-    use hangui_core::Chord;
+    use guiro_core::Chord;
 
     use super::*;
 

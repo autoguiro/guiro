@@ -1,15 +1,15 @@
-# hangui как MCP-сервер
+# guiro как MCP-сервер
 
-`hangui mcp` — MCP-сервер по stdio (D11, contracts.md §7). ИИ-агент видит карту
+`guiro mcp` — MCP-сервер по stdio (D11, contracts.md §7). ИИ-агент видит карту
 любого приложения и управляет им, не зная, какая ступень лестницы сработала
 (a11y, зонд, CDP, пиксели).
 
 ## Подключение к Claude Code
 
-Бинарь `hangui` должен быть в `PATH` (или укажите полный путь).
+Бинарь `guiro` должен быть в `PATH` (или укажите полный путь).
 
 ```sh
-claude mcp add hangui -- hangui mcp
+claude mcp add guiro -- guiro mcp
 ```
 
 или `.mcp.json` в корне проекта:
@@ -17,7 +17,7 @@ claude mcp add hangui -- hangui mcp
 ```json
 {
   "mcpServers": {
-    "hangui": { "command": "hangui", "args": ["mcp"] }
+    "guiro": { "command": "guiro", "args": ["mcp"] }
   }
 }
 ```
@@ -28,7 +28,7 @@ Claude Code должен работать в графическом сеансе
 чего не хватает. Провайдер открывается при первом инструменте, которому нужно
 дерево, поэтому сервер отвечает на `initialize` и без шины доступности.
 
-Для отладки без рабочего стола: `hangui --fixture tests/fixtures/sample-app.json mcp`
+Для отладки без рабочего стола: `guiro --fixture tests/fixtures/sample-app.json mcp`
 — те же инструменты поверх записанного дерева.
 
 ## Инструменты
@@ -74,7 +74,7 @@ Claude Code должен работать в графическом сеансе
 исправлялась сама:
 
 ```
-hangui: disabled: button "Reports" is not enabled, `invoke` was not performed
+guiro: disabled: button "Reports" is not enabled, `invoke` was not performed
   fix: wait for the element to become enabled, or pick another one
 ```
 

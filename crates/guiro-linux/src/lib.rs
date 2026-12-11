@@ -1,4 +1,4 @@
-//! Linux provider for hangui: the `a11y` rung of the source ladder (D1).
+//! Linux provider for guiro: the `a11y` rung of the source ladder (D1).
 //!
 //! Empty on every other OS, so `cargo test --workspace` still builds the
 //! workspace on Windows and macOS; the platform code lives behind
@@ -35,7 +35,7 @@ pub use screen::{TopWindow, capture_window, input_backend, send_input, top_windo
 ///
 /// # Errors
 /// The bus error (§6 `permission_denied` with a `fix`) when a tree is needed.
-pub fn connect(needs_tree: bool) -> hangui_core::Result<Box<dyn hangui_core::Provider>> {
+pub fn connect(needs_tree: bool) -> guiro_core::Result<Box<dyn guiro_core::Provider>> {
     match AtSpiProvider::connect() {
         Ok(provider) => Ok(Box::new(provider)),
         Err(err) if !needs_tree => Ok(Box::new(Desktop::new(err))),

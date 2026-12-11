@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ActionOutcome, Check, CheckStatus, Error, Event, EventKind, Handle, Node,
     Provider, Result, Role, Source, State, Via,
 };
@@ -94,7 +94,7 @@ fn parse_key(key: &str) -> Option<(u32, Option<&str>)> {
 }
 
 fn stale(key: &str) -> Error {
-    Error::stale(format!("{key} is gone")).with_fix("read the tree again: `hangui tree`")
+    Error::stale(format!("{key} is gone")).with_fix("read the tree again: `guiro tree`")
 }
 
 impl ProbeProvider {
@@ -127,7 +127,7 @@ impl ProbeProvider {
         })
     }
 
-    /// Probes on this machine: the sockets of §9 in `$XDG_RUNTIME_DIR/hangui`.
+    /// Probes on this machine: the sockets of §9 in `$XDG_RUNTIME_DIR/guiro`.
     #[cfg(unix)]
     #[must_use]
     pub fn connect() -> Self {
@@ -220,7 +220,7 @@ impl ProbeProvider {
                 .get(&pid)
                 .is_some_and(|session| session.snapshot.is_none());
         if needs && let Err(err) = refresh(&mut inner, pid) {
-            if err.code != hangui_core::ErrorCode::Stale {
+            if err.code != guiro_core::ErrorCode::Stale {
                 inner.sessions.remove(&pid);
             }
             return Err(stale(&app_key(pid)).with_cause(err));
@@ -661,7 +661,7 @@ impl Provider for ProbeProvider {
                 "the probe's windows have no screen coordinates (Qt on Wayland)",
             )
             .with_fix(
-                "use `hangui inspect --focused`, or start the application with QT_QPA_PLATFORM=xcb",
+                "use `guiro inspect --focused`, or start the application with QT_QPA_PLATFORM=xcb",
             ))
         }
     }
@@ -787,7 +787,7 @@ impl Provider for ProbeProvider {
                 name: "probes".to_owned(),
                 status: CheckStatus::Ok,
                 detail: Some(
-                    "no application runs with a probe; start one with `hangui launch -- <cmd>`"
+                    "no application runs with a probe; start one with `guiro launch -- <cmd>`"
                         .to_owned(),
                 ),
                 fix: None,

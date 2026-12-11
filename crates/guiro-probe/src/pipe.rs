@@ -1,4 +1,4 @@
-//! Probe pipes of §9 on Windows: `\\.\pipe\hangui-<toolkit>-<pid>` (batch
+//! Probe pipes of §9 on Windows: `\\.\pipe\guiro-<toolkit>-<pid>` (batch
 //! 12). The Qt probe listens with `QLocalServer`, which on Windows is a named
 //! pipe of that name; a pipe disappears with its process, so there is nothing
 //! to clean up.
@@ -9,7 +9,7 @@ use std::os::windows::io::AsRawHandle;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
     FindClose, FindFirstFileW, FindNextFileW, WIN32_FIND_DATAW,
@@ -20,12 +20,12 @@ use windows::core::w;
 use crate::protocol::Transport;
 use crate::provider::Connector;
 
-/// As on Unix: a stuck application must not hang hangui for good.
+/// As on Unix: a stuck application must not hang guiro for good.
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// `hangui-qt5-1234` → (`qt5`, 1234).
+/// `guiro-qt5-1234` → (`qt5`, 1234).
 fn parse_name(name: &str) -> Option<(&str, u32)> {
-    let rest = name.strip_prefix("hangui-")?;
+    let rest = name.strip_prefix("guiro-")?;
     let (toolkit, pid) = rest.rsplit_once('-')?;
     if toolkit.is_empty() {
         return None;
@@ -36,7 +36,7 @@ fn parse_name(name: &str) -> Option<(&str, u32)> {
 /// The pipe a probe of `toolkit` in `pid` listens on.
 #[must_use]
 pub fn pipe_path(toolkit: &str, pid: u32) -> String {
-    format!(r"\\.\pipe\hangui-{toolkit}-{pid}")
+    format!(r"\\.\pipe\guiro-{toolkit}-{pid}")
 }
 
 /// Every probe pipe on this machine, as (toolkit, pid, path).
@@ -155,10 +155,10 @@ mod tests {
 
     #[test]
     fn pipe_names() {
-        assert_eq!(parse_name("hangui-qt5-1234"), Some(("qt5", 1234)));
-        assert_eq!(parse_name("hangui-qt5-x"), None);
+        assert_eq!(parse_name("guiro-qt5-1234"), Some(("qt5", 1234)));
+        assert_eq!(parse_name("guiro-qt5-x"), None);
         assert_eq!(parse_name("mojo.1234"), None);
-        assert_eq!(pipe_path("qt5", 7), r"\\.\pipe\hangui-qt5-7");
+        assert_eq!(pipe_path("qt5", 7), r"\\.\pipe\guiro-qt5-7");
     }
 
     /// A pipe server of our own stands in for a probe: one request, one reply.

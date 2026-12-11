@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 use std::thread;
 
-use hangui_core::{Error, ErrorCode, Result};
+use guiro_core::{Error, ErrorCode, Result};
 use windows::Win32::Foundation::{E_ACCESSDENIED, E_POINTER, RPC_E_DISCONNECTED};
 use windows::Win32::System::Com::{
     COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, SAFEARRAY,

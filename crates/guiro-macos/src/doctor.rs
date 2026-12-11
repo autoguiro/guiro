@@ -1,7 +1,7 @@
-//! `hangui doctor` on macOS (§5, D10): the Accessibility permission (TCC),
+//! `guiro doctor` on macOS (§5, D10): the Accessibility permission (TCC),
 //! the running applications and, for one application, whether it has a tree.
 
-use hangui_core::{Check, CheckStatus, Provider};
+use guiro_core::{Check, CheckStatus, Provider};
 use objc2_application_services::{AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFRetained, CFString, CFType};
 
@@ -23,7 +23,7 @@ fn check(name: &str, status: CheckStatus, detail: String, fix: Option<String>) -
 /// the SSH server's wrapper.
 fn grantee() -> String {
     if std::env::var_os("SSH_CONNECTION").is_some() {
-        return "/usr/libexec/sshd-keygen-wrapper (hangui runs over SSH; every SSH login \
+        return "/usr/libexec/sshd-keygen-wrapper (guiro runs over SSH; every SSH login \
                 then has the permission)"
             .to_owned();
     }
@@ -33,7 +33,7 @@ fn grantee() -> String {
         Ok("vscode") => "Visual Studio Code".to_owned(),
         Ok(other) if !other.is_empty() => other.to_owned(),
         _ => std::env::current_exe().map_or_else(
-            |_| "the program that runs hangui".to_owned(),
+            |_| "the program that runs guiro".to_owned(),
             |path| path.display().to_string(),
         ),
     }
@@ -43,7 +43,7 @@ fn grantee() -> String {
 pub(crate) fn grant_fix() -> String {
     format!(
         "System Settings → Privacy & Security → Accessibility: switch on the program \
-         that starts hangui — {}; `hangui doctor --request` adds it to that list. \
+         that starts guiro — {}; `guiro doctor --request` adds it to that list. \
          Start that program anew after switching it on",
         grantee()
     )
@@ -53,7 +53,7 @@ pub(crate) fn grant_fix() -> String {
 pub(crate) fn screen_recording_fix() -> String {
     format!(
         "System Settings → Privacy & Security → Screen & System Audio Recording: switch on \
-         the program that starts hangui — {}; `hangui doctor --request` adds it to that \
+         the program that starts guiro — {}; `guiro doctor --request` adds it to that \
          list. Start that program anew after switching it on",
         grantee()
     )
@@ -175,7 +175,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             "app",
             CheckStatus::Missing,
             format!("no running application named {want:?}"),
-            Some("`hangui apps` lists the names".to_owned()),
+            Some("`guiro apps` lists the names".to_owned()),
         ));
         return out;
     };
@@ -185,7 +185,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             .apps()?
             .into_iter()
             .find(|(_, node)| node.pid == Some(found.pid))
-            .ok_or_else(|| hangui_core::Error::stale("the application exited"))?;
+            .ok_or_else(|| guiro_core::Error::stale("the application exited"))?;
         let windows = provider.children(&handle)?.len();
         Ok((node.child_count, windows))
     });
@@ -210,7 +210,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             CheckStatus::Warning,
             format!("{} (pid {}) answers no tree", found.name, found.pid),
             Some(if chromium {
-                "Chromium builds its tree a moment after hangui asks: run the command again"
+                "Chromium builds its tree a moment after guiro asks: run the command again"
                     .to_owned()
             } else {
                 "the application may still be starting, or draws without AppKit accessibility"

@@ -3,9 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{
-    FixtureProvider, Handle, Node, Provider, Selector, find, find_one, selector_for,
-};
+use guiro_core::{FixtureProvider, Handle, Node, Provider, Selector, find, find_one, selector_for};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -3,7 +3,7 @@
   "toolkit": "qt5",
   "version": "5.9.5",
   "pid": 276,
-  "app": "hangui-qt5-testapp",
+  "app": "guiro-qt5-testapp",
   "platform": "xcb",
   "protocol": 1
  },
@@ -11,14 +11,14 @@
   "toolkit": "qt5",
   "version": "5.9.5",
   "pid": 276,
-  "app": "hangui-qt5-testapp",
+  "app": "guiro-qt5-testapp",
   "platform": "xcb",
   "protocol": 1,
   "windows": [
    {
     "id": "q5756352a2d30",
     "class": "QWidgetWindow",
-    "title": "hangui Qt5 widgets",
+    "title": "guiro Qt5 widgets",
     "visible": true,
     "active": false,
     "geometry": {
@@ -40,11 +40,11 @@
       "h": 210
      },
      "props": {
-      "windowTitle": "hangui Qt5 widgets"
+      "windowTitle": "guiro Qt5 widgets"
      },
      "acc": {
       "role": 10,
-      "name": "hangui Qt5 widgets",
+      "name": "guiro Qt5 widgets",
       "states": [],
       "actions": []
      },
@@ -326,7 +326,7 @@
    {
     "id": "q7fff52782940",
     "class": "QQuickWindow",
-    "title": "hangui Qt5 quick",
+    "title": "guiro Qt5 quick",
     "visible": true,
     "active": false,
     "geometry": {

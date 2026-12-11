@@ -8,7 +8,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, CheckStatus, Chord, Error, ErrorCode, Handle, Host, LaunchRequest, Node,
     Provider, Result, Role, Selector, Shot, Source, State, WaitOptions, find, find_one, is_app,
     label, node_details, node_line, parse_action, parse_source, selector_for, wait_for,
@@ -414,7 +414,7 @@ impl Session {
         app: Option<&str>,
         selector: Option<&str>,
     ) -> Result<Vec<(Handle, Node)>> {
-        hangui_core::roots(provider, app, selector)
+        guiro_core::roots(provider, app, selector)
     }
 
     // -- find / inspect --------------------------------------------------------

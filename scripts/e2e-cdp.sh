@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Acceptance for batch 10: the CDP rung on an Electron application.
 #
-#   HANGUI=target/debug/hangui ELECTRON=~/apps/electron/electron scripts/e2e-cdp.sh
+#   GUIRO=target/debug/guiro ELECTRON=~/apps/electron/electron scripts/e2e-cdp.sh
 #
-# Starts tests/apps/electron-sample with `hangui launch --cdp`, reads its
+# Starts tests/apps/electron-sample with `guiro launch --cdp`, reads its
 # map and drives every action the page offers: set_value, invoke, toggle,
 # expand, select, focus, a menu that opens on mousedown, `type --into`, a
 # disabled button (exit 9). The application is closed at the end.
@@ -11,7 +11,7 @@
 # File menu (batch 10 "Готово").
 set -uo pipefail
 
-HANGUI="${HANGUI:-hangui}"
+GUIRO="${GUIRO:-guiro}"
 ELECTRON="${ELECTRON:-electron}"
 VSCODE="${VSCODE:-}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,10 +25,10 @@ fail() {
     failed=1
 }
 h() {
-    say "\$ hangui $*"
-    "$HANGUI" "$@"
+    say "\$ guiro $*"
+    "$GUIRO" "$@"
 }
-# expect <text> <hangui args…>: the command succeeds and prints <text>.
+# expect <text> <guiro args…>: the command succeeds and prints <text>.
 expect() {
     local want="$1"
     shift
@@ -94,7 +94,7 @@ expect "listens for DevTools" doctor electron
 
 if [ -n "$VSCODE" ]; then
     step "VS Code: menus and tabs in the map, invoke opens the panel"
-    profile="$(mktemp -d -t hangui-vscode.XXXXXX)"
+    profile="$(mktemp -d -t guiro-vscode.XXXXXX)"
     out="$(h launch --cdp --timeout 30000 --format json -- "$VSCODE" \
         "--user-data-dir=$profile" --disable-workspace-trust "$HERE")" || fail "launch VS Code"
     vpid="$(printf '%s' "$out" | grep -o '"pid": *[0-9]*' | head -1 | grep -o '[0-9]*$')"

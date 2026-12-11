@@ -8,11 +8,11 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionOutcome, Check, ErrorCode, Event, EventKind, FixtureProvider, Handle, Host,
     LaunchRequest, Launched, Node, Provider, Result,
 };
-use hangui_http::{Options, Reply, Service, serve, state_dir};
+use guiro_http::{Options, Reply, Service, serve, state_dir};
 use serde_json::{Value, json};
 
 fn sample() -> FixtureProvider {
@@ -31,7 +31,7 @@ impl Provider for Panics {
         Ok(Vec::new())
     }
     fn node(&self, handle: &Handle) -> Result<Node> {
-        Err(hangui_core::Error::stale(handle.key()))
+        Err(guiro_core::Error::stale(handle.key()))
     }
     fn at_point(&self, _x: i32, _y: i32) -> Result<Option<(Handle, Node)>> {
         Ok(None)
@@ -43,7 +43,7 @@ impl Provider for Panics {
         Ok(None)
     }
     fn perform(&self, handle: &Handle, _action: &Action) -> Result<ActionOutcome> {
-        Err(hangui_core::Error::stale(handle.key()))
+        Err(guiro_core::Error::stale(handle.key()))
     }
     fn subscribe(&self, _kinds: &[EventKind]) -> Result<()> {
         Ok(())

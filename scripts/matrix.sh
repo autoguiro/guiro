@@ -6,13 +6,13 @@
 #
 #   scripts/matrix.sh <app> <invoke-selector> <type-selector> [-- <launch command>]
 #
-#   <app>              the application's name as `hangui apps` shows it
+#   <app>              the application's name as `guiro apps` shows it
 #   <invoke-selector>  a button whose `invoke` changes nothing for good
-#   <type-selector>    a text field; "hangui 10" is typed into it
-#   -- <command>       start it first (`hangui launch`, add MATRIX_LAUNCH="--cdp"
+#   <type-selector>    a text field; "guiro 10" is typed into it
+#   -- <command>       start it first (`guiro launch`, add MATRIX_LAUNCH="--cdp"
 #                      for Chromium/Electron); it is closed at the end
 #
-# Environment: HANGUI (binary, default `hangui`), MATRIX_DE (shell and
+# Environment: GUIRO (binary, default `guiro`), MATRIX_DE (shell and
 # session, default `$XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE`), MATRIX_VERSION
 # (application version, default from dpkg for the launched binary),
 # MATRIX_LAUNCH (extra `launch` flags), MATRIX_OPEN (a selector invoked
@@ -28,7 +28,7 @@
 # given.
 set -uo pipefail
 
-HANGUI="${HANGUI:-hangui}"
+GUIRO="${GUIRO:-guiro}"
 if [ $# -lt 3 ]; then
     sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
@@ -41,12 +41,12 @@ if [ "${1:-}" = "--" ]; then
     LAUNCH=("$@")
 fi
 DE="${MATRIX_DE:-${XDG_CURRENT_DESKTOP:-?} ${XDG_SESSION_TYPE:-?}}"
-LOG="${MATRIX_LOG:-$(mktemp -t hangui-matrix.XXXXXX)}"
+LOG="${MATRIX_LOG:-$(mktemp -t guiro-matrix.XXXXXX)}"
 SEL="application[name=\"$APP\"]"
 log() { printf '%s\n' "$*" >>"$LOG"; }
 h() {
-    log "\$ hangui $*"
-    "$HANGUI" "$@" >>"$LOG.out" 2>&1
+    log "\$ guiro $*"
+    "$GUIRO" "$@" >>"$LOG.out" 2>&1
     local status=$?
     cat "$LOG.out" >>"$LOG"
     return $status
@@ -71,7 +71,7 @@ if [ ${#LAUNCH[@]} -gt 0 ]; then
     sleep "${MATRIX_SETTLE:-3}"
     # The launched pid names the application unless it handed over to
     # another process (Firefox restarts itself after an unclean exit).
-    if [ -n "$pid" ] && "$HANGUI" find "application[pid=\"$pid\"]" >/dev/null 2>&1; then
+    if [ -n "$pid" ] && "$GUIRO" find "application[pid=\"$pid\"]" >/dev/null 2>&1; then
         SEL="application[pid=\"$pid\"]"
     fi
     if [ -n "${MATRIX_DISMISS:-}" ]; then
@@ -120,13 +120,13 @@ if [ -n "$TYPE" ]; then
     fi
     : >"$LOG.out"
     typ="—"
-    if h type "hangui 10" --into "$SEL >> $TYPE"; then
+    if h type "guiro 10" --into "$SEL >> $TYPE"; then
         typ="$(grep -o 'via [a-z_]*' "$LOG.out" | head -1)"
         # "ok" is what the input backend said; the text in the field is
         # what happened (XTest reaches no native Wayland window).
         sleep 0.5
         : >"$LOG.out"
-        if h find "$SEL >> $TYPE" --format json && ! grep -q 'hangui 10' "$LOG.out"; then
+        if h find "$SEL >> $TYPE" --format json && ! grep -q 'guiro 10' "$LOG.out"; then
             typ="$typ, text not in the field"
         fi
     fi

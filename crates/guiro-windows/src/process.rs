@@ -25,7 +25,7 @@ use windows::core::{BOOL, PWSTR};
 
 /// `fix` of every UIPI refusal (platform-notes.md, Windows).
 pub(crate) const ELEVATION_FIX: &str = "Windows does not let a process read the windows of a \
-     more privileged one (UIPI): run hangui from an elevated terminal (Run as administrator), \
+     more privileged one (UIPI): run guiro from an elevated terminal (Run as administrator), \
      or start the application without elevation";
 
 /// Mandatory integrity levels (`SECURITY_MANDATORY_*_RID`).
@@ -127,7 +127,7 @@ pub(crate) fn elevated_above_us(pid: u32, ours: Option<u32>) -> Option<&'static 
     match integrity(Some(pid)) {
         Some(theirs) if theirs > ours => Some(level_name(theirs)),
         Some(_) => None,
-        // An elevated hangui can open any token on its desktop; a token it
+        // An elevated guiro can open any token on its desktop; a token it
         // cannot open belongs to a process above it.
         None if ours < HIGH => Some("high"),
         None => None,

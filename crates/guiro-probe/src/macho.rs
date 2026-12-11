@@ -1,4 +1,4 @@
-//! A Mach-O executable as `hangui launch` needs it on macOS (batch 14 task
+//! A Mach-O executable as `guiro launch` needs it on macOS (batch 14 task
 //! 5): the libraries it loads (`LC_LOAD_DYLIB`), where `@rpath` points
 //! (`LC_RPATH`), and whether dyld will let `DYLD_INSERT_LIBRARIES` in — not
 //! for a binary signed with the hardened runtime or as restricted, unless
@@ -6,7 +6,7 @@
 //!
 //! Plain byte parsing, so it builds and is tested on every OS.
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 
 const MH_MAGIC_64: u32 = 0xfeed_facf;
 const FAT_MAGIC: u32 = 0xcafe_babe;

@@ -19,7 +19,7 @@ pub fn unmet_effect(action: &Action, before: &Node, after: &Node) -> Option<Erro
         {
             Some(
                 Error::internal(format!("`toggle` did not change `checked` on {what}")).with_fix(
-                    "the element reports the same state as before; `hangui inspect` shows its \
+                    "the element reports the same state as before; `guiro inspect` shows its \
                      states and actions",
                 ),
             )

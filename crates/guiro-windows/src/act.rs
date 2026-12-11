@@ -11,7 +11,7 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use hangui_core::{Action, ActionKind, Error, ErrorCode, Node, Result, State, label};
+use guiro_core::{Action, ActionKind, Error, ErrorCode, Node, Result, State, label};
 use windows::Win32::Foundation::{E_INVALIDARG, E_NOTIMPL};
 use windows::Win32::UI::Accessibility::{
     IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern,
@@ -134,7 +134,7 @@ fn choose(
     let what = label(node.role, node.name.as_deref());
     let missing = |pattern: &str| -> Error {
         Error::unsupported(format!("{what} has no {pattern} pattern")).with_fix(
-            "`hangui inspect` lists the actions the element supports; `hangui click` sends \
+            "`guiro inspect` lists the actions the element supports; `guiro click` sends \
              a mouse click instead",
         )
     };
@@ -199,7 +199,7 @@ fn choose(
         kind => {
             return Err(
                 Error::unsupported(format!("`{kind}` is OS input, not a semantic action"))
-                    .with_fix("OS input is `hangui click`, `hangui type` and `hangui key`"),
+                    .with_fix("OS input is `guiro click`, `guiro type` and `guiro key`"),
             );
         }
     })
@@ -211,7 +211,7 @@ fn choose(
 pub(crate) fn execute(pending: Pending) -> Result<()> {
     let (done, answer) = mpsc::sync_channel(1);
     std::thread::Builder::new()
-        .name("hangui-uia-act".to_owned())
+        .name("guiro-uia-act".to_owned())
         .spawn(move || {
             let pending = pending;
             let _ = done.send(pending.0.run());
@@ -249,4 +249,4 @@ fn call_error(err: &windows::core::Error) -> Error {
     }
 }
 
-pub(crate) use hangui_core::{same_value, unmet_effect as unmet};
+pub(crate) use guiro_core::{same_value, unmet_effect as unmet};

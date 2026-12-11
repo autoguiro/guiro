@@ -12,18 +12,18 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
-fn hangui(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_hangui"))
+fn guiro(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_guiro"))
         .args(args)
         .output()
-        .expect("hangui runs")
+        .expect("guiro runs")
 }
 
 fn with_sample(args: &[&str]) -> Output {
     let path = fixture("sample-app.json");
     let mut all = vec!["--fixture", path.to_str().unwrap()];
     all.extend_from_slice(args);
-    hangui(&all)
+    guiro(&all)
 }
 
 fn stdout(output: &Output) -> String {
@@ -76,8 +76,8 @@ fn tree_takes_a_selector_depth_all_and_json() {
 
     let kesl = fixture("kesl-gui-probe.json");
     let path = kesl.to_str().unwrap();
-    let hidden = hangui(&["--fixture", path, "tree"]);
-    let all = hangui(&["--fixture", path, "tree", "--all"]);
+    let hidden = guiro(&["--fixture", path, "tree"]);
+    let all = guiro(&["--fixture", path, "tree", "--all"]);
     assert!(stdout(&all).lines().count() > stdout(&hidden).lines().count());
 }
 
@@ -256,7 +256,7 @@ fn every_exit_code_of_section_six_is_reachable() {
     // UIA on Windows (batch 11), AX on macOS (batch 13; exit 6 without the
     // Accessibility permission). The exit code depends on the session the test
     // runs in, but it is always a §6 code.
-    let output = hangui(&["tree", "--depth", "1"]);
+    let output = guiro(&["tree", "--depth", "1"]);
     #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     assert!(
         matches!(output.status.code(), Some(0 | 3 | 6)),
@@ -270,7 +270,7 @@ fn every_exit_code_of_section_six_is_reachable() {
         assert!(stderr(&output).contains("--fixture"), "{}", stderr(&output));
     }
     // A fixture that is not there is a bad argument.
-    let output = hangui(&["--fixture", "no/such/file.json", "tree"]);
+    let output = guiro(&["--fixture", "no/such/file.json", "tree"]);
     assert_eq!(output.status.code(), Some(2));
 }
 
@@ -279,7 +279,7 @@ fn every_exit_code_of_section_six_is_reachable() {
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn doctor_request_is_macos_only() {
-    let output = hangui(&["doctor", "--request"]);
+    let output = guiro(&["doctor", "--request"]);
     assert_eq!(output.status.code(), Some(5), "{}", stderr(&output));
     assert!(stderr(&output).contains("macOS"), "{}", stderr(&output));
 }
@@ -297,11 +297,11 @@ fn with_format_json_an_error_is_the_body_of_section_six() {
 
 #[test]
 fn version_reports_the_protocol_without_a_provider() {
-    let output = hangui(&["version", "--format", "json"]);
+    let output = guiro(&["version", "--format", "json"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let text = stdout(&output);
     let info: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(info["name"], "hangui");
+    assert_eq!(info["name"], "guiro");
     assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(info["protocol"], 1);
     assert_eq!(info["os"], std::env::consts::OS);
@@ -312,13 +312,9 @@ fn version_reports_the_protocol_without_a_provider() {
         .collect();
     assert_eq!(keys, vec!["name", "version", "protocol", "os", "arch"]);
 
-    let output = hangui(&["version"]);
+    let output = guiro(&["version"]);
     assert_eq!(output.status.code(), Some(0));
-    assert!(
-        stdout(&output).starts_with("hangui "),
-        "{}",
-        stdout(&output)
-    );
+    assert!(stdout(&output).starts_with("guiro "), "{}", stdout(&output));
     assert!(
         stdout(&output).contains("protocol 1"),
         "{}",
@@ -330,7 +326,7 @@ fn version_reports_the_protocol_without_a_provider() {
 fn the_probe_fixture_drives_the_same_cli() {
     let kesl = fixture("kesl-gui-probe.json");
     let path = kesl.to_str().unwrap();
-    let output = hangui(&["--fixture", path, "find", r#"button[name="Reports"]"#]);
+    let output = guiro(&["--fixture", path, "find", r#"button[name="Reports"]"#]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(
         stdout(&output).contains(r#"button "Reports""#),
@@ -338,7 +334,7 @@ fn the_probe_fixture_drives_the_same_cli() {
         stdout(&output)
     );
 
-    let output = hangui(&["--fixture", path, "tree", "--source", "a11y"]);
+    let output = guiro(&["--fixture", path, "tree", "--source", "a11y"]);
     assert_eq!(output.status.code(), Some(3));
 }
 
@@ -481,7 +477,7 @@ fn a_fixture_element_screenshot_is_a_grey_png_of_its_bounds() {
     // §8: the fixture has no pixels, but an element or a window has bounds,
     // so `screenshot` writes a grey image of that size (the HTTP conformance
     // suite checks the PNG path on any OS).
-    let file = std::env::temp_dir().join(format!("hangui-cli-shot-{}.png", std::process::id()));
+    let file = std::env::temp_dir().join(format!("guiro-cli-shot-{}.png", std::process::id()));
     let _ = std::fs::remove_file(&file);
     let output = with_sample(&[
         "screenshot",
@@ -509,7 +505,7 @@ fn tui_without_a_terminal_is_a_usage_error() {
     );
 }
 
-/// Batch 08: `hangui mcp` speaks MCP on stdin/stdout — `initialize`, the
+/// Batch 08: `guiro mcp` speaks MCP on stdin/stdout — `initialize`, the
 /// tools of §7, a snapshot with refs, an error with `fix` — and nothing else
 /// reaches stdout.
 #[test]
@@ -518,13 +514,13 @@ fn mcp_serves_the_tools_of_section_seven_over_stdio() {
     use std::process::Stdio;
 
     let path = fixture("sample-app.json");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_hangui"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_guiro"))
         .args(["--fixture", path.to_str().unwrap(), "mcp"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("hangui mcp starts");
+        .expect("guiro mcp starts");
     let requests = [
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cli-test","version":"0"}}}"#,
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
@@ -556,7 +552,7 @@ fn mcp_serves_the_tools_of_section_seven_over_stdio() {
     let status = child.wait().unwrap();
     assert!(status.success(), "exit {status}");
 
-    assert_eq!(replies[&1]["result"]["serverInfo"]["name"], "hangui");
+    assert_eq!(replies[&1]["result"]["serverInfo"]["name"], "guiro");
     let tools: Vec<&str> = replies[&2]["result"]["tools"]
         .as_array()
         .unwrap()
@@ -591,7 +587,7 @@ fn mcp_serves_the_tools_of_section_seven_over_stdio() {
     assert_eq!(act["isError"], true);
     let text = act["content"][0]["text"].as_str().unwrap();
     assert!(
-        text.starts_with("hangui: stale: e9 is not from the latest snapshot"),
+        text.starts_with("guiro: stale: e9 is not from the latest snapshot"),
         "{text}"
     );
     assert!(text.contains("fix: "), "{text}");

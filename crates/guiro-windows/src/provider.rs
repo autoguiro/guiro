@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ActionOutcome, Bounds, Check, Chord, Error, ErrorCode, Event, EventKind,
     Handle, Image, Node, Provider, Result, Shot, State, Via, label,
 };
@@ -36,7 +36,7 @@ impl UiaProvider {
         process::declare_dpi_awareness();
         let (tx, rx) = mpsc::channel();
         let com = ComThread::start(
-            "hangui-uia",
+            "guiro-uia",
             move || Uia::new(raw_view, tx),
             |uia: &Uia| {
                 // SAFETY: on the COM thread, outside every handler.
@@ -87,7 +87,7 @@ fn center(node: &Node) -> Result<(i32, i32)> {
             "{} has no place on the screen, so it cannot be clicked",
             label(node.role, node.name.as_deref())
         ))
-        .with_fix("scroll it into view first (`hangui do scroll_into_view`)")
+        .with_fix("scroll it into view first (`guiro do scroll_into_view`)")
     })?;
     Ok((bounds.x + bounds.w / 2, bounds.y + bounds.h / 2))
 }
@@ -165,7 +165,7 @@ impl UiaProvider {
             return Err(Error::disabled(&node, &action.kind.to_string()));
         }
         let (x, y) = center(&node)?;
-        input::click(x, y, hangui_core::MouseButton::Left, 1)?;
+        input::click(x, y, guiro_core::MouseButton::Left, 1)?;
         if action.kind == ActionKind::SetValue {
             let value = action.value.as_deref().unwrap_or_default();
             input::press(&Chord::parse("ctrl+a")?)?;
@@ -420,7 +420,7 @@ impl Provider for UiaProvider {
                     .ok_or_else(|| {
                         Error::not_found(format!("no application or window named {name:?}"))
                             .with_fix(
-                                "`hangui apps` lists the applications; a minimised window \
+                                "`guiro apps` lists the applications; a minimised window \
                                  shows nothing to capture",
                             )
                     })?;

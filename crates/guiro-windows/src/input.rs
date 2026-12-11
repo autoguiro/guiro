@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use hangui_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
+use guiro_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
 use windows::Win32::Foundation::{GetLastError, HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,

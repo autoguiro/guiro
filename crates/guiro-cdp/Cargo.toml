@@ -1,6 +1,6 @@
 [package]
-name = "hangui-cdp"
-description = "Chromium/Electron for hangui through the Chrome DevTools Protocol"
+name = "guiro-cdp"
+description = "Chromium/Electron for guiro through the Chrome DevTools Protocol"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-hangui-core = { workspace = true }
+guiro-core = { workspace = true }
 serde_json = { workspace = true }
 tungstenite = { workspace = true }
 base64 = { workspace = true }

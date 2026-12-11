@@ -7,13 +7,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hangui_core::{
+use guiro_core::{
     Action, Chord, ErrorCode, FixtureProvider, Handle, Host, LaunchRequest, MouseButton, Node,
     Provider, Result, Selector, Shot, TreeOptions, WaitOptions, auto_wait, find_some, one,
     parse_action, parse_source, parse_state, read_tree, roots, selector_report, tree_text,
     wait_for,
 };
-use hangui_core::{ActionKind, Error};
+use guiro_core::{ActionKind, Error};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -62,7 +62,7 @@ impl Service {
         if close_apps {
             for pid in std::mem::take(&mut self.launched) {
                 if let Err(err) = self.host.close(pid, Duration::from_millis(5000)) {
-                    eprintln!("hangui: cannot close pid {pid}: {err}");
+                    eprintln!("guiro: cannot close pid {pid}: {err}");
                 }
             }
         }
@@ -184,7 +184,7 @@ impl Service {
     fn launch(&mut self, request: LaunchBody) -> Result<Reply> {
         if self.is_fixture() {
             return Err(Error::unsupported("a fixture server starts no processes")
-                .with_fix("run `hangui serve` without `--fixture` to launch applications"));
+                .with_fix("run `guiro serve` without `--fixture` to launch applications"));
         }
         let mut command = vec![request.command];
         command.extend(request.args);
@@ -201,7 +201,7 @@ impl Service {
         let pid = launched.pid;
         self.launched.push(pid);
         if let Some(note) = &launched.note {
-            eprintln!("hangui: {note}");
+            eprintln!("guiro: {note}");
         }
 
         // §10.3: the answer comes once the application has a window, so the
@@ -290,7 +290,7 @@ impl Service {
         for (handle, node) in starts {
             match read_tree(&*provider, &handle, node.clone(), &options) {
                 Ok(tree) => trees.push(tree),
-                // As `hangui tree`: one application that refuses to be read
+                // As `guiro tree`: one application that refuses to be read
                 // does not fail the whole desktop.
                 Err(err)
                     if request.selector.is_none() && err.code == ErrorCode::PermissionDenied =>
@@ -444,7 +444,7 @@ impl Service {
             return Err(Error::unsupported(
                 "`fixture/reset` needs a server started with `--fixture`",
             )
-            .with_fix("hangui serve --port 0 --fixture <file.json>"));
+            .with_fix("guiro serve --port 0 --fixture <file.json>"));
         };
         // Loaded before the old one is dropped: a broken file keeps the
         // server on the tree it had.

@@ -1,7 +1,7 @@
-//! `hangui doctor` on Windows (§5, D10): UI Automation, DPI awareness, this
+//! `guiro doctor` on Windows (§5, D10): UI Automation, DPI awareness, this
 //! process's integrity level and the elevated windows it cannot read (UIPI).
 
-use hangui_core::{Check, CheckStatus, ErrorCode, Provider};
+use guiro_core::{Check, CheckStatus, ErrorCode, Provider};
 
 use crate::process;
 use crate::provider::UiaProvider;
@@ -66,7 +66,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             "dpi_awareness",
             CheckStatus::Warning,
             "not per-monitor v2: coordinates on a scaled monitor may be off".to_owned(),
-            Some("report this: hangui declares per-monitor v2 at start"),
+            Some("report this: guiro declares per-monitor v2 at start"),
         )
     });
 
@@ -132,7 +132,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
                 &format!("app:{wanted}"),
                 CheckStatus::Missing,
                 "a11y: no application with that executable name or window title".to_owned(),
-                Some("start it, then `hangui apps` lists what is there"),
+                Some("start it, then `guiro apps` lists what is there"),
             ),
             (Some(_), Some(err)) => check(
                 &format!("app:{wanted}"),
@@ -162,7 +162,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             check(
                 "elevated_windows",
                 CheckStatus::Ok,
-                "none that hangui cannot read".to_owned(),
+                "none that guiro cannot read".to_owned(),
                 None,
             )
         } else {
@@ -196,8 +196,8 @@ mod tests {
         assert_eq!(app_query("notepad.exe"), "notepad");
         assert_eq!(app_query("Notepad.EXE"), "notepad");
         assert_eq!(
-            app_query(r"C:\Apps\Qt Test\hangui_qt5_testapp.exe"),
-            "hangui_qt5_testapp"
+            app_query(r"C:\Apps\Qt Test\guiro_qt5_testapp.exe"),
+            "guiro_qt5_testapp"
         );
         assert_eq!(app_query("C:/Apps/viewer.exe"), "viewer");
         assert_eq!(app_query("Untitled - Notepad"), "untitled - notepad");

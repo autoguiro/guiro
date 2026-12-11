@@ -1,4 +1,4 @@
-//! Windows provider of hangui: UI Automation (`CUIAutomation8` on a COM MTA
+//! Windows provider of guiro: UI Automation (`CUIAutomation8` on a COM MTA
 //! thread) for the tree, hit-test, focus and events (batch 11); actions over
 //! UIA patterns, `SendInput`, window capture and the OCR of the OS for the
 //! vision rung (batch 12).
@@ -43,7 +43,7 @@ pub use provider::UiaProvider;
 #[cfg(target_os = "windows")]
 pub use capture::{TopWindow, capture_screen, capture_window, top_windows};
 
-/// OS input for the vision rung (§8 `input`; `hangui_vision::Screen`): a click
+/// OS input for the vision rung (§8 `input`; `guiro_vision::Screen`): a click
 /// at `at`, keys and text into the window under `focus_at`.
 ///
 /// # Errors
@@ -51,10 +51,10 @@ pub use capture::{TopWindow, capture_screen, capture_window, top_windows};
 /// workstation), `usage` for a bad chord.
 #[cfg(target_os = "windows")]
 pub fn send_input(
-    action: &hangui_core::Action,
+    action: &guiro_core::Action,
     at: Option<(i32, i32)>,
     focus_at: Option<(i32, i32)>,
-) -> hangui_core::Result<()> {
+) -> guiro_core::Result<()> {
     input::send(action, at, focus_at)
 }
 

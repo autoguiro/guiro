@@ -1,8 +1,8 @@
-//! The probe rung in the CLI (batch 05): `hangui launch`, and on Linux the
+//! The probe rung in the CLI (batch 05): `guiro launch`, and on Linux the
 //! provider that merges the AT-SPI tree with the probes'.
 
-use hangui_core::Source;
-use hangui_core::{Error, Result};
+use guiro_core::Source;
+use guiro_core::{Error, Result};
 use serde_json::json;
 
 use crate::cli::Command;
@@ -30,15 +30,15 @@ pub fn prefer(command: &Command) -> Option<Source> {
 pub fn linux_provider(
     prefer: Option<Source>,
     needs_tree: bool,
-) -> Result<hangui_core::MergedProvider> {
-    let cdp = hangui_cdp::CdpProvider::connect();
-    let probe = hangui_probe::ProbeProvider::connect();
+) -> Result<guiro_core::MergedProvider> {
+    let cdp = guiro_cdp::CdpProvider::connect();
+    let probe = guiro_probe::ProbeProvider::connect();
     let vision = crate::vision::provider();
     let pixels_will_do = prefer == Some(Source::Vision) && vision.has_windows();
-    let desktop = hangui_linux::connect(
+    let desktop = guiro_linux::connect(
         needs_tree && !probe.has_apps() && !cdp.has_apps() && !pixels_will_do,
     )?;
-    Ok(hangui_core::MergedProvider::new(
+    Ok(guiro_core::MergedProvider::new(
         vec![Box::new(cdp), desktop, Box::new(probe), Box::new(vision)],
         prefer,
     ))
@@ -53,14 +53,14 @@ fn start_cdp(
     env: &[(String, String)],
     cwd: Option<&std::path::Path>,
 ) -> Result<Started> {
-    use hangui_core::Provider;
+    use guiro_core::Provider;
 
     if matches!(probe, ProbeArg::Qt5 | ProbeArg::Qt6) {
         return Err(Error::usage(
             "`--cdp` starts Chromium/Electron; a Qt probe does not go with it",
         ));
     }
-    let launched = hangui_cdp::launch(
+    let launched = guiro_cdp::launch(
         command,
         std::time::Duration::from_millis(timeout_ms),
         env,
@@ -69,7 +69,7 @@ fn start_cdp(
     // The page may take a moment to exist after the port opens.
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
     let app = loop {
-        let found = hangui_cdp::CdpProvider::connect()
+        let found = guiro_cdp::CdpProvider::connect()
             .apps()?
             .into_iter()
             .map(|(_, node)| node)
@@ -105,7 +105,7 @@ pub struct Started {
     /// The application's name as the probe says it.
     pub app_name: Option<String>,
     /// The application as `tree` shows it.
-    pub app: Option<hangui_core::Node>,
+    pub app: Option<guiro_core::Node>,
     pub sources: Vec<&'static str>,
     pub log: std::path::PathBuf,
     /// Why there is no probe, when `auto` decided to start without one.
@@ -114,7 +114,7 @@ pub struct Started {
     pub cdp_port: Option<u16>,
 }
 
-/// §5 `hangui launch [--probe auto|qt5|qt6|none] [--cdp] -- <cmd> [args]`.
+/// §5 `guiro launch [--probe auto|qt5|qt6|none] [--cdp] -- <cmd> [args]`.
 pub fn launch(
     command: &[String],
     probe: ProbeArg,
@@ -124,7 +124,7 @@ pub fn launch(
 ) -> Result<()> {
     let started = start(command, probe, cdp, timeout_ms, &[], None)?;
     if let Some(note) = &started.note {
-        eprintln!("hangui: {note}");
+        eprintln!("guiro: {note}");
     }
     match format {
         Format::Text => {
@@ -146,7 +146,7 @@ pub fn launch(
         }
         Format::Json => println!(
             "{}",
-            hangui_core::json(&json!({
+            guiro_core::json(&json!({
                 "pid": started.pid,
                 "app": started.app,
                 "sources": started.sources,
@@ -169,8 +169,8 @@ pub fn start(
     env: &[(String, String)],
     cwd: Option<&std::path::Path>,
 ) -> Result<Started> {
-    use hangui_core::Provider;
-    use hangui_probe::ProbeChoice;
+    use guiro_core::Provider;
+    use guiro_probe::ProbeChoice;
 
     if cdp {
         #[cfg(target_os = "linux")]
@@ -184,7 +184,7 @@ pub fn start(
         ProbeArg::Qt6 => ProbeChoice::Qt6,
         ProbeArg::None => ProbeChoice::None,
     };
-    let launched = hangui_probe::launch_in(
+    let launched = guiro_probe::launch_in(
         command,
         choice,
         std::time::Duration::from_millis(timeout_ms),
@@ -198,7 +198,7 @@ pub fn start(
         .as_ref()
         .map_or(launched.pid, |hello| hello.pid);
     let app = if launched.hello.is_some() {
-        hangui_probe::ProbeProvider::connect()
+        guiro_probe::ProbeProvider::connect()
             .apps()?
             .into_iter()
             .map(|(_, node)| node)
@@ -261,7 +261,7 @@ pub fn start(
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    let log = std::env::temp_dir().join(format!("hangui-launch-{stamp}.log"));
+    let log = std::env::temp_dir().join(format!("guiro-launch-{stamp}.log"));
     let out = std::fs::File::create(&log)
         .map_err(|err| Error::internal(format!("cannot create {}: {err}", log.display())))?;
     let err = out
@@ -279,7 +279,7 @@ pub fn start(
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // CREATE_NEW_PROCESS_GROUP: Ctrl+C in hangui's console does not reach it.
+        // CREATE_NEW_PROCESS_GROUP: Ctrl+C in guiro's console does not reach it.
         cmd.creation_flags(0x0000_0200);
     }
     let child = cmd
@@ -310,12 +310,12 @@ pub fn start(
 pub fn windows_provider(
     prefer: Option<Source>,
     raw_view: bool,
-) -> Result<hangui_core::MergedProvider> {
-    let uia = hangui_windows::UiaProvider::connect(raw_view)?;
-    Ok(hangui_core::MergedProvider::new(
+) -> Result<guiro_core::MergedProvider> {
+    let uia = guiro_windows::UiaProvider::connect(raw_view)?;
+    Ok(guiro_core::MergedProvider::new(
         vec![
             Box::new(uia),
-            Box::new(hangui_probe::ProbeProvider::connect()),
+            Box::new(guiro_probe::ProbeProvider::connect()),
             Box::new(crate::vision::provider()),
         ],
         prefer,
@@ -335,12 +335,12 @@ fn cdp_elsewhere() -> Error {
 /// The ladder on macOS (batch 14): AX, the probes (Unix sockets, §9), and
 /// the pixels of every window last, as on Linux and Windows.
 #[cfg(target_os = "macos")]
-pub fn macos_provider(prefer: Option<Source>) -> Result<hangui_core::MergedProvider> {
-    let ax = hangui_macos::AxProvider::connect()?;
-    Ok(hangui_core::MergedProvider::new(
+pub fn macos_provider(prefer: Option<Source>) -> Result<guiro_core::MergedProvider> {
+    let ax = guiro_macos::AxProvider::connect()?;
+    Ok(guiro_core::MergedProvider::new(
         vec![
             Box::new(ax),
-            Box::new(hangui_probe::ProbeProvider::connect()),
+            Box::new(guiro_probe::ProbeProvider::connect()),
             Box::new(crate::vision::provider()),
         ],
         prefer,

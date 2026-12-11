@@ -140,7 +140,7 @@ pub fn json<T: Serialize>(value: &T) -> Result<String> {
 /// reading a failing test needs them (§11.4).
 #[must_use]
 pub fn error_text(err: &Error) -> String {
-    let mut out = format!("hangui: {}: {}", err.code, err.message);
+    let mut out = format!("guiro: {}: {}", err.code, err.message);
     if let Some(candidates) = &err.candidates {
         for (index, candidate) in candidates.iter().enumerate() {
             out.push_str(&format!("\n  {}. {candidate}", index + 1));

@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, Bounds, Check, CheckStatus, Chord, Error, ErrorCode, Event, EventKind,
     Handle, Image, MouseButton, Node, Provider, Result, Shot,
 };
@@ -123,11 +123,11 @@ pub(crate) fn center(node: &Node) -> Result<(i32, i32)> {
     let bounds = node.bounds.filter(|b| b.w > 0 && b.h > 0).ok_or_else(|| {
         Error::unsupported(format!(
             "{} has no screen coordinates, so it cannot be clicked",
-            hangui_core::label(node.role, node.name.as_deref())
+            guiro_core::label(node.role, node.name.as_deref())
         ))
         .with_fix(
             "a native Wayland window is never told where it is (§1): use the semantic \
-             actions (`hangui do invoke`, `do set_value`), or run the application under \
+             actions (`guiro do invoke`, `do set_value`), or run the application under \
              XWayland (GDK_BACKEND=x11, QT_QPA_PLATFORM=xcb)",
         )
     })?;
@@ -153,7 +153,7 @@ pub(crate) fn shoot_pids(
             Error::unsupported(format!("{what} has no X11 window to capture")).with_fix(
                 "windows of native Wayland clients have no position to cut out of the screen: \
              run the application under XWayland (GDK_BACKEND=x11, QT_QPA_PLATFORM=xcb), or \
-             capture everything with `hangui screenshot --screen`",
+             capture everything with `guiro screenshot --screen`",
             ),
         );
     };
@@ -186,7 +186,7 @@ pub(crate) fn shoot_screen() -> Result<Image> {
     }
 }
 
-/// The provider `hangui` runs with when the accessibility bus cannot be
+/// The provider `guiro` runs with when the accessibility bus cannot be
 /// reached: input and capture still work (kesl-gui has no tree at all), and
 /// every question about the tree answers with the reason the bus is missing.
 pub struct Desktop {
@@ -223,7 +223,7 @@ impl Provider for Desktop {
     fn parent(&self, _handle: &Handle) -> Result<Option<Handle>> {
         self.no_tree()
     }
-    fn perform(&self, _handle: &Handle, _action: &Action) -> Result<hangui_core::ActionOutcome> {
+    fn perform(&self, _handle: &Handle, _action: &Action) -> Result<guiro_core::ActionOutcome> {
         self.no_tree()
     }
     fn subscribe(&self, _kinds: &[EventKind]) -> Result<()> {

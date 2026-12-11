@@ -1,4 +1,4 @@
-//! `hangui serve` (§10.1, §10.2): the socket, the checks every request goes
+//! `guiro serve` (§10.1, §10.2): the socket, the checks every request goes
 //! through, the state file and the readiness line. Providers are synchronous
 //! (D6): each request runs on tokio's blocking pool, one at a time behind a
 //! mutex, since a GUI answers one caller at a time anyway.
@@ -15,7 +15,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::Response;
-use hangui_core::{Error, ErrorCode, Host, PROTOCOL, Result};
+use guiro_core::{Error, ErrorCode, Host, PROTOCOL, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -151,7 +151,7 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
         token,
         hosts,
         health: json!(Health {
-            name: "hangui",
+            name: "guiro",
             version: env!("CARGO_PKG_VERSION"),
             protocol: PROTOCOL,
             pid,
@@ -185,7 +185,7 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
         let _ = stdout.flush();
         drop(stdout);
         eprintln!(
-            "hangui: listening on {url} (state file {})",
+            "guiro: listening on {url} (state file {})",
             state_file.display()
         );
 
@@ -198,7 +198,7 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
     // Outside the runtime: a platform provider may own a runtime of its own,
     // and that must not be dropped inside `block_on` (batch 08).
     drop(runtime);
-    eprintln!("hangui: stopping");
+    eprintln!("guiro: stopping");
     service
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -229,7 +229,7 @@ fn bind(host: &str, port: u16) -> Result<TcpListener> {
                 let text = std::fs::read_to_string(&path).ok()?;
                 let state: StateFile = serde_json::from_str(&text).ok()?;
                 Some(format!(
-                    "`hangui serve` pid {} holds it (state file {})",
+                    "`guiro serve` pid {} holds it (state file {})",
                     state.pid,
                     path.display()
                 ))
@@ -260,20 +260,20 @@ fn random_token() -> Result<String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// §10.1: `$XDG_RUNTIME_DIR/hangui/` (else `$TMPDIR/hangui-<uid>/`) on
-/// Linux and macOS, `%LOCALAPPDATA%\hangui\run\` on Windows.
+/// §10.1: `$XDG_RUNTIME_DIR/guiro/` (else `$TMPDIR/guiro-<uid>/`) on
+/// Linux and macOS, `%LOCALAPPDATA%\guiro\run\` on Windows.
 pub fn state_dir() -> Result<PathBuf> {
     #[cfg(windows)]
     let dir = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("hangui")
+        .join("guiro")
         .join("run");
     #[cfg(unix)]
     let dir = match std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()) {
-        Some(runtime) => PathBuf::from(runtime).join("hangui"),
+        Some(runtime) => PathBuf::from(runtime).join("guiro"),
         // SAFETY: `getuid` has no preconditions and cannot fail.
-        None => std::env::temp_dir().join(format!("hangui-{}", unsafe { libc::getuid() })),
+        None => std::env::temp_dir().join(format!("guiro-{}", unsafe { libc::getuid() })),
     };
     std::fs::create_dir_all(&dir)
         .map_err(|err| Error::internal(format!("cannot create {}: {err}", dir.display())))?;
@@ -337,7 +337,7 @@ fn watch_parent(pid: u32, service: Arc<Mutex<Service>>, stop: Arc<Notify>) {
             .await
             .unwrap_or(true);
             if !alive {
-                eprintln!("hangui: pid {pid} (--exit-with) is gone");
+                eprintln!("guiro: pid {pid} (--exit-with) is gone");
                 stop.notify_one();
                 return;
             }
@@ -367,7 +367,7 @@ async fn handle(
         }
     };
     eprintln!(
-        "hangui: {method} {path} {} {} ms",
+        "guiro: {method} {path} {} {} ms",
         response.status().as_u16(),
         started.elapsed().as_millis()
     );

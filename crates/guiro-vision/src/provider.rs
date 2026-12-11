@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ActionOutcome, Bounds, Check, Error, Event, EventKind, Handle, Image, Node,
     Provider, Result, Role, Shot, Source, State, Via, label,
 };
@@ -552,7 +552,7 @@ impl Provider for VisionProvider {
 fn is_about_the_window(err: &Error) -> bool {
     matches!(
         err.code,
-        hangui_core::ErrorCode::Stale | hangui_core::ErrorCode::Unsupported
+        guiro_core::ErrorCode::Stale | guiro_core::ErrorCode::Unsupported
     ) && !err.message.contains("OCR")
 }
 
@@ -561,7 +561,7 @@ mod tests {
     use super::*;
     use crate::detect::TextLine;
     use crate::detect::tests::{b, dialog};
-    use hangui_core::{Selector, find_one, read_tree, selector_for, tree_text};
+    use guiro_core::{Selector, find_one, read_tree, selector_for, tree_text};
 
     /// One window of pid 7 at 100,50 showing the test dialog.
     struct FakeScreen {
@@ -692,11 +692,11 @@ mod tests {
         let mut strict = Action::new(ActionKind::Invoke);
         strict.no_fallback = true;
         let err = provider.perform(&edit.handle, &strict).unwrap_err();
-        assert_eq!(err.code, hangui_core::ErrorCode::Unsupported);
+        assert_eq!(err.code, guiro_core::ErrorCode::Unsupported);
         let err = provider
             .perform(&edit.handle, &Action::new(ActionKind::Toggle))
             .unwrap_err();
-        assert_eq!(err.code, hangui_core::ErrorCode::Unsupported);
+        assert_eq!(err.code, guiro_core::ErrorCode::Unsupported);
     }
 
     #[test]

@@ -1,10 +1,10 @@
 # Linux support matrix
 
-What hangui did with each application in each desktop shell, measured on
+What guiro did with each application in each desktop shell, measured on
 2026-12-10 by [`scripts/matrix.sh`](../scripts/matrix.sh) (batch 10). Every
 cell is what the command did, never what it should do.
 
-**Stand.** Debian 13 (trixie), kernel 6.12, AT-SPI 2.56, hangui built from
+**Stand.** Debian 13 (trixie), kernel 6.12, AT-SPI 2.56, guiro built from
 this repository (debug build). Applications: mousepad 0.6.3 (GTK3),
 gnome-text-editor 48.3 (GTK 4.18), Firefox ESR 153.5.1, Electron 45.7.0 (the
 sample in `tests/apps/electron-sample`), VS Code 1.150.0 (portable build).
@@ -19,14 +19,14 @@ pop-ups differ from a login session, so its rows are marked "Xephyr".
 
 ## Columns
 
-- **rung** — the source of the first node of `hangui tree --depth 4`:
-  `a11y` (AT-SPI), `cdp` (Chrome DevTools Protocol, `hangui launch --cdp`),
+- **rung** — the source of the first node of `guiro tree --depth 4`:
+  `a11y` (AT-SPI), `cdp` (Chrome DevTools Protocol, `guiro launch --cdp`),
   `probe` (Qt probe), `vision` (OCR).
 - **read** — nodes and named nodes in that tree.
-- **action** — `hangui do invoke` of a harmless button, and how it was done
+- **action** — `guiro do invoke` of a harmless button, and how it was done
   (`via semantic`: the toolkit's own action; `via in_process`: CDP input
   inside the page; `via input`: OS input).
-- **input** — `hangui type "hangui 10" --into <field>`, then the field is read
+- **input** — `guiro type "guiro 10" --into <field>`, then the field is read
   back. "text not in the field" means the input backend said `ok` but the
   text did not arrive.
 - `—` — the step failed; the cause is in the notes under the table.
@@ -102,7 +102,7 @@ Selection, …) and the activity-bar tabs (Explorer, Search, Source Control, …
    An X11 client in the same session takes the input
    (`GDK_BACKEND=x11 mousepad`: `type --into` wrote the text, checked by hand).
    CDP input never leaves the page, so it works in any session.
-2. The field has no focus, and to give it focus hangui would click it, but a
+2. The field has no focus, and to give it focus guiro would click it, but a
    native Wayland window has no screen coordinates (§1): `unsupported` with
    that explanation.
 3. GNOME nested with `gnome-session --builtin`: mousepad's window was there,
@@ -123,8 +123,8 @@ Other findings of the run:
 
 - **Electron and Chromium over AT-SPI** give a thin tree (5–8 nodes for the
   sample, against 16 over CDP); `--force-renderer-accessibility` does not
-  change it. Use `hangui launch --cdp` for them.
-- **VS Code** re-renders its title-bar buttons after every toggle; hangui
+  change it. Use `guiro launch --cdp` for them.
+- **VS Code** re-renders its title-bar buttons after every toggle; guiro
   treats the redrawn node as the same element. The `checked` state read back
   right after a toggle may still be the old one (the AX tree lags).
 - **Escape through XTest** in a nested Xephyr session ended Electron 45 (the

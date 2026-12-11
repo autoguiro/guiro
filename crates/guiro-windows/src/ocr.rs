@@ -7,7 +7,7 @@
 
 use std::sync::OnceLock;
 
-use hangui_core::{Bounds, Error, Image, Result};
+use guiro_core::{Bounds, Error, Image, Result};
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;

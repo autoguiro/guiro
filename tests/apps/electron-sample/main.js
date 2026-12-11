@@ -1,7 +1,7 @@
-// A one-window Electron app for the CDP rung of hangui (batch 10).
+// A one-window Electron app for the CDP rung of guiro (batch 10).
 //
 //   electron tests/apps/electron-sample
-//   hangui launch --cdp -- <electron> tests/apps/electron-sample
+//   guiro launch --cdp -- <electron> tests/apps/electron-sample
 //
 // The window holds what scripts/e2e-cdp.sh drives: a menu bar with a popup
 // that opens on mousedown (as VS Code's does), tabs, a check box, a
@@ -12,7 +12,7 @@ const path = require('path');
 
 Menu.setApplicationMenu(null);
 app.whenReady().then(() => {
-  const win = new BrowserWindow({ width: 640, height: 480, title: 'hangui electron sample' });
+  const win = new BrowserWindow({ width: 640, height: 480, title: 'guiro electron sample' });
   win.loadFile(path.join(__dirname, 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());

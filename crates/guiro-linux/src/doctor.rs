@@ -1,17 +1,17 @@
-//! `hangui doctor` on Linux (batch 02 task 5): is the accessibility bus there,
+//! `guiro doctor` on Linux (batch 02 task 5): is the accessibility bus there,
 //! is accessibility on, which session is this, and which visible windows have
 //! no tree at all.
 
 use std::sync::Arc;
 
-use hangui_core::{Check, CheckStatus};
+use guiro_core::{Check, CheckStatus};
 
 use crate::a11y;
 use crate::bus::{Bus, Session};
 use crate::x11;
 
 /// Runs every check. `app` narrows the report to one application (§5
-/// `hangui doctor [<app>]`).
+/// `guiro doctor [<app>]`).
 #[must_use]
 pub fn checks(app: Option<&str>) -> Vec<Check> {
     let mut out = vec![session_bus(), session_type(), user()];
@@ -121,7 +121,7 @@ fn user() -> Check {
             "this process is uid {own}, the graphical session is uid {gui}"
         )),
         fix: Some(
-            "run hangui as the user of the graphical session: elements of another \
+            "run guiro as the user of the graphical session: elements of another \
              user's session are on another accessibility bus"
                 .to_owned(),
         ),
@@ -236,7 +236,7 @@ fn a11y_enabled() -> Check {
                     .to_owned(),
             ),
             fix: Some(
-                "`hangui a11y enable`, then restart the application: most toolkits read \
+                "`guiro a11y enable`, then restart the application: most toolkits read \
                  the flag only at startup"
                     .to_owned(),
             ),
@@ -259,7 +259,7 @@ fn a11y_enabled() -> Check {
 fn applications(bus: &Arc<Bus>, app: Option<&str>) -> Vec<Check> {
     let provider = crate::provider::AtSpiProvider::from_bus(bus.clone());
     let mut out = Vec::new();
-    let apps = match hangui_core::Provider::apps(&provider) {
+    let apps = match guiro_core::Provider::apps(&provider) {
         Ok(apps) => apps,
         Err(err) => {
             return vec![Check {
@@ -295,8 +295,8 @@ fn applications(bus: &Arc<Bus>, app: Option<&str>) -> Vec<Check> {
                 None
             } else {
                 Some(
-                    "start it with `hangui launch -- <cmd>` to inject a probe, or check \
-                     `hangui doctor` output below for a window without a tree"
+                    "start it with `guiro launch -- <cmd>` to inject a probe, or check \
+                     `guiro doctor` output below for a window without a tree"
                         .to_owned(),
                 )
             },
@@ -384,9 +384,9 @@ fn windows_without_tree(pids: &[u32], app: Option<&str>) -> Vec<Check> {
             )),
             fix: Some(
                 "the toolkit publishes no AT-SPI tree (a Qt built without the bridge, or \
-                 accessibility is off): use `hangui launch --probe auto -- <cmd>` for the \
+                 accessibility is off): use `guiro launch --probe auto -- <cmd>` for the \
                  in-process probe, or read the window from its pixels: \
-                 `hangui tree --source vision 'application[pid=\"<pid>\"]'`"
+                 `guiro tree --source vision 'application[pid=\"<pid>\"]'`"
                     .to_owned(),
             ),
         })

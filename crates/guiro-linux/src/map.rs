@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use atspi::{Interface, InterfaceSet, Role as AtspiRole, State as AtspiState, StateSet};
-use hangui_core::{ActionKind, Role, State};
+use guiro_core::{ActionKind, Role, State};
 
 /// AT-SPI role and states → §2 role. GTK4 reports every text input
 /// (`GtkEntry`, `GtkTextView`, `GtkSourceView`) as `text`, the role of a

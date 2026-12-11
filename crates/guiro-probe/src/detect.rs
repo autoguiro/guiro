@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 
 use crate::elf::read_dynamic;
 
@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn a_windows_executable_names_its_qt() {
-        let dir = std::env::temp_dir().join(format!("hangui-detect-pe-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("guiro-detect-pe-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // On unix the library path comes back canonical (`origin_of`): on macOS
         // the temp dir is under `/var`, a link to `/private/var`.
@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn a_mac_executable_finds_its_qt_framework_through_rpath() {
-        let dir = std::env::temp_dir().join(format!("hangui-detect-macho-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("guiro-detect-macho-{}", std::process::id()));
         let macos = dir.join("App.app/Contents/MacOS");
         let core = dir.join("App.app/Contents/Frameworks/QtCore.framework/Versions/5");
         std::fs::create_dir_all(&macos).unwrap();
@@ -376,7 +376,7 @@ mod tests {
 
     #[test]
     fn a_binary_without_qtcore_is_not_qt() {
-        let dir = std::env::temp_dir().join(format!("hangui-detect-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("guiro-detect-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let plain = dir.join("plain");
         std::fs::write(&plain, tiny_elf(&["libc.so.6"], None)).unwrap();

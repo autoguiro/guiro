@@ -1,11 +1,11 @@
-//! What `hangui tui` shows and how keys change it, without a terminal: the
+//! What `guiro tui` shows and how keys change it, without a terminal: the
 //! tree as a flat list of rows, the selection, the tracking modes, search,
 //! the action menu and the lines of both panels. Everything here runs against
 //! any `Provider`, so it is tested on `FixtureProvider` (batch 09).
 
 use std::collections::HashSet;
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, Error, ErrorCode, Handle, Node, Provider, Result, Selector, error_text,
     find, node_line, selector_for,
 };
@@ -516,7 +516,7 @@ impl Inspector {
                 self.fail(&err);
                 return false;
             }
-            // The pointer is over a window hangui may not read, or the
+            // The pointer is over a window guiro may not read, or the
             // element died between the two calls: wait for the next tick.
             Err(err) => {
                 self.fail(&err);
@@ -870,7 +870,7 @@ mod tests {
     use std::sync::Mutex;
     use std::time::Duration;
 
-    use hangui_core::{ActionOutcome, Check, Event, EventKind, FixtureProvider, find_one};
+    use guiro_core::{ActionOutcome, Check, Event, EventKind, FixtureProvider, find_one};
 
     use super::*;
 
@@ -1256,7 +1256,7 @@ mod tests {
                 .selected_row()
                 .unwrap()
                 .node
-                .has_state(hangui_core::State::Checked),
+                .has_state(guiro_core::State::Checked),
             "the row shows the node read back after the action"
         );
     }
@@ -1344,7 +1344,7 @@ mod tests {
         assert_eq!(inspector.rows().len(), 2);
         assert_eq!(inspector.selected(), 1);
         assert!(
-            inspector.status.starts_with("hangui: "),
+            inspector.status.starts_with("guiro: "),
             "{}",
             inspector.status
         );

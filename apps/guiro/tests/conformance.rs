@@ -1,9 +1,9 @@
-//! Batch 16 task 10: `conformance/cases.json` against `hangui serve`, by the
+//! Batch 16 task 10: `conformance/cases.json` against `guiro serve`, by the
 //! rules of `conformance/README.md` (the same ones `conformance/run.py` and
 //! the SDK repositories implement).
 //!
-//! `HANGUI_BIN` replaces the binary under test (the release build of task
-//! 12), `HANGUI_CONFORMANCE_DIR` the suite (an unpacked release archive).
+//! `GUIRO_BIN` replaces the binary under test (the release build of task
+//! 12), `GUIRO_CONFORMANCE_DIR` the suite (an unpacked release archive).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -15,14 +15,12 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 fn binary() -> PathBuf {
-    std::env::var_os("HANGUI_BIN").map_or_else(
-        || PathBuf::from(env!("CARGO_BIN_EXE_hangui")),
-        PathBuf::from,
-    )
+    std::env::var_os("GUIRO_BIN")
+        .map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_guiro")), PathBuf::from)
 }
 
 fn suite_dir() -> PathBuf {
-    std::env::var_os("HANGUI_CONFORMANCE_DIR").map_or_else(
+    std::env::var_os("GUIRO_CONFORMANCE_DIR").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance"),
         PathBuf::from,
     )
@@ -76,7 +74,7 @@ impl Server {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .expect("start hangui serve");
+            .expect("start guiro serve");
         let stdout = child.stdout.take().expect("stdout");
         let (send, receive) = mpsc::channel();
         std::thread::spawn(move || {
@@ -290,7 +288,7 @@ fn check_process(check: &Value, port: u16, fixture: &Path) -> Vec<String> {
         .args(&args)
         .stdin(Stdio::null())
         .output()
-        .expect("run hangui");
+        .expect("run guiro");
     let expect = &check["expect"];
     let mut problems = Vec::new();
     if output.status.code().map(i64::from) != expect["exit"].as_i64() {
@@ -317,7 +315,7 @@ fn check_process(check: &Value, port: u16, fixture: &Path) -> Vec<String> {
 #[test]
 fn the_suite_fixture_is_the_one_of_batch_01() {
     // Only in the source tree: a release archive has no `tests/`.
-    if std::env::var_os("HANGUI_CONFORMANCE_DIR").is_some() {
+    if std::env::var_os("GUIRO_CONFORMANCE_DIR").is_some() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -334,7 +332,7 @@ fn the_suite_fixture_is_the_one_of_batch_01() {
 }
 
 #[test]
-fn hangui_serve_passes_the_conformance_suite() {
+fn guiro_serve_passes_the_conformance_suite() {
     let dir = suite_dir();
     let suite: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("cases.json")).expect("cases.json"))

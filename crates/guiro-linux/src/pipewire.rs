@@ -1,6 +1,6 @@
 //! One frame of a PipeWire video stream — the ScreenCast portal's monitor —
 //! with libpipewire loaded by `dlopen` at the first call (D18: the binary
-//! links glibc only; without the library the rest of hangui works and this
+//! links glibc only; without the library the rest of guiro works and this
 //! answers `unsupported` with a `fix`).
 //!
 //! Only the handful of calls one frame needs are bound: a thread loop, a
@@ -15,7 +15,7 @@ use std::os::fd::{IntoRawFd, OwnedFd};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use hangui_core::{Error, Image, Result};
+use guiro_core::{Error, Image, Result};
 use libloading::Library;
 
 const LIBRARY: &str = "libpipewire-0.3.so.0";
@@ -171,7 +171,7 @@ impl Api {
         let library = unsafe { Library::new(LIBRARY) }.map_err(|err| {
             Error::unsupported(format!("cannot load {LIBRARY}: {err}")).with_fix(
                 "screen capture on Wayland goes through PipeWire: install the pipewire \
-                 library (`libpipewire-0.3-0`); everything else in hangui works without it",
+                 library (`libpipewire-0.3-0`); everything else in guiro works without it",
             )
         })?;
         Ok(Self {
@@ -255,7 +255,7 @@ pub(crate) fn grab(fd: Option<OwnedFd>, node: u32, timeout: Duration) -> Result<
     // thread with the loop lock held, and this thread touches the stream
     // only while holding the same lock.
     unsafe {
-        let thread_loop = (api.thread_loop_new)(c"hangui-capture".as_ptr(), std::ptr::null());
+        let thread_loop = (api.thread_loop_new)(c"guiro-capture".as_ptr(), std::ptr::null());
         if thread_loop.is_null() {
             return Err(Error::internal("pw_thread_loop_new failed"));
         }
@@ -309,7 +309,7 @@ unsafe fn run(
         let props = (api.properties_new_string)(
             c"media.type=Video media.category=Capture media.role=Screen".as_ptr(),
         );
-        let stream = (api.stream_new)(core, c"hangui-screenshot".as_ptr(), props);
+        let stream = (api.stream_new)(core, c"guiro-screenshot".as_ptr(), props);
         if stream.is_null() {
             (api.core_disconnect)(core);
             return Err(Error::internal("pw_stream_new failed"));
@@ -396,7 +396,7 @@ unsafe fn wait(
         }
         if Instant::now() >= deadline {
             return Err(Error::new(
-                hangui_core::ErrorCode::Timeout,
+                guiro_core::ErrorCode::Timeout,
                 format!(
                     "no frame from the screen-cast stream in {} ms",
                     timeout.as_millis()
@@ -712,12 +712,12 @@ mod tests {
     /// Live: one frame from a PipeWire video source of the user's daemon,
     /// e.g. `gst-launch-1.0 videotestsrc ! pipewiresink mode=provide
     /// stream-properties="p,media.class=Video/Source"`, then
-    /// `HANGUI_TEST_PW_NODE=<id> cargo test -p hangui-linux -- --ignored`.
+    /// `GUIRO_TEST_PW_NODE=<id> cargo test -p guiro-linux -- --ignored`.
     #[test]
-    #[ignore = "needs a running PipeWire video source (HANGUI_TEST_PW_NODE)"]
+    #[ignore = "needs a running PipeWire video source (GUIRO_TEST_PW_NODE)"]
     fn grabs_a_frame_from_a_live_node() {
-        let node: u32 = std::env::var("HANGUI_TEST_PW_NODE")
-            .expect("HANGUI_TEST_PW_NODE")
+        let node: u32 = std::env::var("GUIRO_TEST_PW_NODE")
+            .expect("GUIRO_TEST_PW_NODE")
             .parse()
             .unwrap();
         let image = grab(None, node, Duration::from_secs(5)).unwrap();

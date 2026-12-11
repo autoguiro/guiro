@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Reference runner of the hangui conformance suite (README.md in this folder).
+"""Reference runner of the guiro conformance suite (README.md in this folder).
 
 Standard library only. Usage:
 
-    python3 run.py --bin /path/to/hangui        # or HANGUI_BIN=/path/to/hangui
+    python3 run.py --bin /path/to/guiro        # or GUIRO_BIN=/path/to/guiro
 
 Exit 0 when every case and process check passes.
 """
@@ -61,7 +61,7 @@ def substitute(value, port, fixture):
 
 class Server:
     def __init__(self, binary, fixture):
-        self.log = tempfile.NamedTemporaryFile(prefix="hangui-serve-", suffix=".log", delete=False)
+        self.log = tempfile.NamedTemporaryFile(prefix="guiro-serve-", suffix=".log", delete=False)
         self.process = subprocess.Popen(
             [binary, "serve", "--port", "0", "--fixture", fixture],
             stdout=subprocess.PIPE,
@@ -177,11 +177,11 @@ def check_process(binary, check, port, fixture):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--bin", default=os.environ.get("HANGUI_BIN"), help="the hangui binary")
+    parser.add_argument("--bin", default=os.environ.get("GUIRO_BIN"), help="the guiro binary")
     parser.add_argument("--cases", default=os.path.join(HERE, "cases.json"))
     options = parser.parse_args()
     if not options.bin:
-        raise SystemExit("pass --bin or set HANGUI_BIN")
+        raise SystemExit("pass --bin or set GUIRO_BIN")
     if os.path.exists(options.bin):
         options.bin = os.path.abspath(options.bin)
     with open(options.cases, encoding="utf-8") as file:

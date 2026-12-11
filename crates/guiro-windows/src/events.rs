@@ -5,7 +5,7 @@
 
 use std::sync::mpsc::Sender;
 
-use hangui_core::{EventKind, Result};
+use guiro_core::{EventKind, Result};
 use windows::Win32::System::Com::SAFEARRAY;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{

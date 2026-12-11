@@ -1,6 +1,6 @@
 [package]
-name = "hangui-vision"
-description = "The vision rung of hangui: a map of any window from its pixels (OCR and boxes)"
+name = "guiro-vision"
+description = "The vision rung of guiro: a map of any window from its pixels (OCR and boxes)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-hangui-core = { workspace = true }
+guiro-core = { workspace = true }
 ocrs = { workspace = true }
 rten = { workspace = true }
 rten-imageproc = { workspace = true }

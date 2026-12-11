@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use atspi::zbus;
 use atspi::{AccessibilityConnection, AtspiError};
-use hangui_core::{Error, ErrorCode, Result};
+use guiro_core::{Error, ErrorCode, Result};
 use tokio::runtime::{Builder, Runtime};
 
 /// What the session is: `XDG_SESSION_TYPE`, then `WAYLAND_DISPLAY`, then

@@ -1,13 +1,13 @@
-// hangui in-process probe for Qt 5 applications (docs/plan/contracts.md §9).
+// guiro in-process probe for Qt 5 applications (docs/plan/contracts.md §9).
 //
 // Loaded with LD_PRELOAD (on macOS DYLD_INSERT_LIBRARIES, batch 14) into an
 // application that ships its own Qt (for example one built without the AT-SPI
-// bridge); on Windows hangui loads it into the suspended process with
+// bridge); on Windows guiro loads it into the suspended process with
 // LoadLibraryW (batch 12). It registers the startup hook that Qt 5 exposes for
 // tools such as GammaRay (qtHookData[QHooks::Startup]), then serves the
 // application's object tree over a local socket —
-// $XDG_RUNTIME_DIR/hangui/qt5-<pid>.sock (else the temp directory: $TMPDIR on
-// macOS), on Windows the named pipe \\.\pipe\hangui-qt5-<pid> — one JSON request and one JSON reply per line:
+// $XDG_RUNTIME_DIR/guiro/qt5-<pid>.sock (else the temp directory: $TMPDIR on
+// macOS), on Windows the named pipe \\.\pipe\guiro-qt5-<pid> — one JSON request and one JSON reply per line:
 //   {"cmd":"hello"}                          toolkit, Qt version, pid, app
 //   {"cmd":"tree","depth":N?}                windows, QWidget and QQuickItem trees
 //   {"cmd":"act","id":…,"action":…}          invoke | focus | set_value | toggle
@@ -960,13 +960,13 @@ void startServer()
 
 #ifdef Q_OS_WIN
     // QLocalServer on Windows: a bare name is the pipe \\.\pipe\<name>.
-    const QString path = QStringLiteral("hangui-qt5-")
+    const QString path = QStringLiteral("guiro-qt5-")
                          + QString::number(QCoreApplication::applicationPid());
 #else
     QString dir = QString::fromLocal8Bit(qgetenv("XDG_RUNTIME_DIR"));
     if (dir.isEmpty())
         dir = QDir::tempPath();
-    dir += QStringLiteral("/hangui");
+    dir += QStringLiteral("/guiro");
     QDir().mkpath(dir);
     QFile::setPermissions(dir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     const QString path = dir + QStringLiteral("/qt5-")
@@ -978,7 +978,7 @@ void startServer()
     QLocalServer *server = new QLocalServer(QCoreApplication::instance());
     server->setSocketOptions(QLocalServer::UserAccessOption);
     if (!server->listen(path)) {
-        std::fprintf(stderr, "hangui-probe: listen %s failed: %s\n", qPrintable(path),
+        std::fprintf(stderr, "guiro-probe: listen %s failed: %s\n", qPrintable(path),
                      qPrintable(server->errorString()));
         return;
     }
@@ -993,7 +993,7 @@ void startServer()
             });
         }
     });
-    std::fprintf(stderr, "hangui-probe: listening on %s (Qt %s)\n", qPrintable(path), qVersion());
+    std::fprintf(stderr, "guiro-probe: listening on %s (Qt %s)\n", qPrintable(path), qVersion());
 }
 
 // The variable that loaded the probe (macOS: dyld, batch 14).
@@ -1004,7 +1004,7 @@ const char *const kPreloadVar = "LD_PRELOAD";
 #endif
 
 // Processes the application starts should not load the probe: it serves one
-// application, the one hangui launched.
+// application, the one guiro launched.
 void forgetPreload()
 {
 #ifdef Q_OS_WIN
@@ -1021,7 +1021,7 @@ void forgetPreload()
         if (end == std::string::npos)
             end = all.size();
         const std::string entry = all.substr(start, end - start);
-        if (!entry.empty() && entry.find("libhangui_qt5_probe") == std::string::npos) {
+        if (!entry.empty() && entry.find("libguiro_qt5_probe") == std::string::npos) {
             if (!kept.empty())
                 kept += ':';
             kept += entry;

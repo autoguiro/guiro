@@ -1,4 +1,4 @@
-//! `hangui launch --cdp` (§5): the application starts with
+//! `guiro launch --cdp` (§5): the application starts with
 //! `--remote-debugging-port=0`, Chromium picks a free port and says which —
 //! on stderr (`DevTools listening on ws://127.0.0.1:<port>/…`) and in
 //! `<user-data-dir>/DevToolsActivePort`. The process that listens on it is
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use hangui_core::{Error, ErrorCode, Result};
+use guiro_core::{Error, ErrorCode, Result};
 
 use crate::registry::{self, Endpoint};
 
@@ -140,7 +140,7 @@ pub fn launch(
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        // Its own process group: Ctrl+C in hangui's terminal does not reach it.
+        // Its own process group: Ctrl+C in guiro's terminal does not reach it.
         cmd.process_group(0);
     }
     #[cfg(windows)]
@@ -218,7 +218,7 @@ pub fn launch(
                 ),
             )
             .with_fix(
-                "is it Chromium/Electron (`hangui doctor <app>`)? An application that drops \
+                "is it Chromium/Electron (`guiro doctor <app>`)? An application that drops \
                  unknown switches never opens the port; `kill` it if it should not keep running",
             ));
         }
@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn the_profile_file_gives_the_port_too() {
-        let dir = std::env::temp_dir().join(format!("hangui-cdp-prof-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("guiro-cdp-prof-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("DevToolsActivePort"),

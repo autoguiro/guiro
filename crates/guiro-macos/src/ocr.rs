@@ -2,7 +2,7 @@
 //! `VNRecognizeTextRequest`, accurate level, English and Russian. Nothing to
 //! download (architecture.md «Поставка»): the models ship with the OS.
 
-use hangui_core::{Bounds, Error, Image, Result};
+use guiro_core::{Bounds, Error, Image, Result};
 use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2_core_foundation::CFRetained;

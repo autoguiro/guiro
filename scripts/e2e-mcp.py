@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Acceptance for batch 08: the calculator scenario through `hangui mcp`.
+"""Acceptance for batch 08: the calculator scenario through `guiro mcp`.
 
-An MCP client on the standard library only: it starts `hangui mcp`, calls
+An MCP client on the standard library only: it starts `guiro mcp`, calls
 `list_apps`, `snapshot`, `act` on the refs of the keys and `inspect` on the
 display, the way a model does, and prints every call and answer (the log goes
 into PROGRESS.md).
@@ -10,9 +10,9 @@ Defaults address gnome-calculator on the Ubuntu VM (17 × 23 = 391). Where the
 VM is not available the GTK3 gallery stands in:
 
     python3 tests/apps/gtk3-sample.py &
-    HANGUI=target/debug/hangui HANGUI_E2E_APP=hangui-sample \
-    HANGUI_E2E_KEYS='7 + 5 =' HANGUI_E2E_EXPECT=12 \
-    HANGUI_E2E_PID=$! HANGUI_E2E_DISPLAY='*[name="display"]' python3 scripts/e2e-mcp.py
+    GUIRO=target/debug/guiro GUIRO_E2E_APP=guiro-sample \
+    GUIRO_E2E_KEYS='7 + 5 =' GUIRO_E2E_EXPECT=12 \
+    GUIRO_E2E_PID=$! GUIRO_E2E_DISPLAY='*[name="display"]' python3 scripts/e2e-mcp.py
 """
 
 import json
@@ -22,17 +22,17 @@ import subprocess
 import sys
 import time
 
-HANGUI = os.environ.get("HANGUI", "hangui")
-APP = os.environ.get("HANGUI_E2E_APP", "gnome-calculator")
-KEYS = os.environ.get("HANGUI_E2E_KEYS", "1 7 × 2 3 =").split()
-EXPECT = os.environ.get("HANGUI_E2E_EXPECT", "391")
-DISPLAY = os.environ.get("HANGUI_E2E_DISPLAY", "edit")
+GUIRO = os.environ.get("GUIRO", "guiro")
+APP = os.environ.get("GUIRO_E2E_APP", "gnome-calculator")
+KEYS = os.environ.get("GUIRO_E2E_KEYS", "1 7 × 2 3 =").split()
+EXPECT = os.environ.get("GUIRO_E2E_EXPECT", "391")
+DISPLAY = os.environ.get("GUIRO_E2E_DISPLAY", "edit")
 
 
 class Client:
     def __init__(self):
         self.proc = subprocess.Popen(
-            [HANGUI, "mcp"],
+            [GUIRO, "mcp"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -54,7 +54,7 @@ class Client:
         while True:
             line = self.proc.stdout.readline()
             if not line:
-                raise SystemExit("hangui mcp closed its stdout")
+                raise SystemExit("guiro mcp closed its stdout")
             reply = json.loads(line)
             if reply.get("id") == self.next_id:
                 return reply
@@ -105,7 +105,7 @@ def main():
     pids = re.findall(rf'^"{re.escape(APP)}" pid (\d+)', apps, re.MULTILINE)
     if not pids:
         raise SystemExit(f"FAIL: {APP} is not running")
-    pid = os.environ.get("HANGUI_E2E_PID", pids[0])
+    pid = os.environ.get("GUIRO_E2E_PID", pids[0])
     snapshot = client.call("snapshot", app=pid)
     keys = refs_by_label(snapshot)
     for key in KEYS:

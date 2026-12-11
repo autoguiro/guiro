@@ -5,12 +5,12 @@
 # a plain executable (no .app bundle) linked without the hardened runtime, so
 # DYLD_INSERT_LIBRARIES reaches it.
 set -euo pipefail
-SRC="$(dirname "$0")/hangui_qt5_testapp.cpp"
+SRC="$(dirname "$0")/guiro_qt5_testapp.cpp"
 
 if [ "$(uname)" = Darwin ]; then
     : "${TARGET_QT:?}"
     TARGET_RPATH="${TARGET_RPATH:-$TARGET_QT}"
-    OUT="${OUT:-hangui_qt5_testapp}"
+    OUT="${OUT:-guiro_qt5_testapp}"
     clang++ -std=c++11 -O2 -F"$TARGET_QT" "$SRC" -o "$OUT" \
         -framework QtQuick -framework QtQml -framework QtWidgets -framework QtGui \
         -framework QtNetwork -framework QtCore \
@@ -21,7 +21,7 @@ fi
 
 : "${QT5_INCLUDE:?}" "${TARGET_QT:?}"
 TARGET_RPATH="${TARGET_RPATH:-$TARGET_QT}"
-OUT="${OUT:-hangui_qt5_testapp}"
+OUT="${OUT:-guiro_qt5_testapp}"
 LINK="$(mktemp -d)"
 trap 'rm -rf "$LINK"' EXIT
 for l in Core Gui Widgets Quick Qml Network; do ln -sf "$TARGET_QT/libQt5$l.so.5" "$LINK/libQt5$l.so"; done

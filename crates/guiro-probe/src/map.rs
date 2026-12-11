@@ -2,7 +2,7 @@
 //! the accessible interface says nothing useful (custom QML items have none),
 //! from the class name; states, actions and coordinates.
 
-use hangui_core::{ActionKind, Bounds, Node, Role, Source, State};
+use guiro_core::{ActionKind, Bounds, Node, Role, Source, State};
 
 use crate::protocol::{Item, Rect, Window};
 

@@ -11,7 +11,7 @@ use std::ptr::NonNull;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
-use hangui_core::{Error, EventKind, Result};
+use guiro_core::{Error, EventKind, Result};
 use objc2_application_services::{AXError, AXObserver, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopDefaultMode};
 
@@ -38,7 +38,7 @@ impl Events {
         // A thread that cannot start drops `raw_tx`: `recv_timeout` then
         // reports the source as gone.
         let _ = std::thread::Builder::new()
-            .name("hangui-ax-events".to_owned())
+            .name("guiro-ax-events".to_owned())
             .spawn(move || run(&command_rx, raw_tx));
         Self { commands, raw }
     }

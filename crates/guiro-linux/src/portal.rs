@@ -4,7 +4,7 @@
 //!
 //! Consent is asked once: `SelectDevices` carries `persist_mode = 2` and the
 //! last `restore_token`, and every `Start` hands out a new single-use token
-//! that is saved at once in `$XDG_STATE_HOME/hangui/portal-token` (ADR 0160).
+//! that is saved at once in `$XDG_STATE_HOME/guiro/portal-token` (ADR 0160).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -16,7 +16,7 @@ use ashpd::desktop::remote_desktop::{
 };
 use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 use ashpd::desktop::{PersistMode, Session};
-use hangui_core::{Chord, Error, ErrorCode, Image, MouseButton, Result};
+use guiro_core::{Chord, Error, ErrorCode, Image, MouseButton, Result};
 use tokio::runtime::{Builder, Runtime};
 
 use crate::keysym;
@@ -252,7 +252,7 @@ async fn start() -> Result<Started> {
             .map_err(portal_error)?;
         if token.is_none() {
             eprintln!(
-                "hangui: asking for remote-desktop access; answer the dialog on the screen \
+                "guiro: asking for remote-desktop access; answer the dialog on the screen \
                  (asked once, the answer is remembered)"
             );
         }
@@ -408,7 +408,7 @@ fn call_error(err: ashpd::Error) -> Error {
     portal_error(err)
 }
 
-/// `$XDG_STATE_HOME/hangui/portal-token`, else `~/.local/state/hangui/…`.
+/// `$XDG_STATE_HOME/guiro/portal-token`, else `~/.local/state/guiro/…`.
 pub(crate) fn token_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .filter(|value| !value.is_empty())
@@ -416,7 +416,7 @@ pub(crate) fn token_path() -> Option<PathBuf> {
         .or_else(|| {
             std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
         })?;
-    Some(base.join("hangui").join("portal-token"))
+    Some(base.join("guiro").join("portal-token"))
 }
 
 pub(crate) fn read_token() -> Option<String> {
@@ -444,7 +444,7 @@ fn save_token(token: &str) {
     match file.and_then(|mut file| file.write_all(token.as_bytes())) {
         Ok(()) => {}
         Err(err) => eprintln!(
-            "hangui: cannot save the portal token to {}: {err}; the dialog will be shown again",
+            "guiro: cannot save the portal token to {}: {err}; the dialog will be shown again",
             path.display()
         ),
     }
@@ -503,6 +503,6 @@ mod tests {
     #[test]
     fn the_token_lives_in_the_state_directory() {
         let path = token_path().unwrap();
-        assert!(path.ends_with("hangui/portal-token"), "{}", path.display());
+        assert!(path.ends_with("guiro/portal-token"), "{}", path.display());
     }
 }

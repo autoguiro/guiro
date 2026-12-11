@@ -17,7 +17,7 @@ use atspi::events::window::ActivateEvent;
 use atspi::events::{Event as AtspiEvent, EventProperties};
 use atspi::{AccessibilityConnection, AtspiError, ObjectRefOwned, State as AtspiState};
 use futures_lite::StreamExt;
-use hangui_core::{EventKind, Result};
+use guiro_core::{EventKind, Result};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::bus::zbus_error;
@@ -217,7 +217,7 @@ impl Raw {
 
 #[cfg(test)]
 mod tests {
-    use hangui_core::Error;
+    use guiro_core::Error;
 
     use super::*;
 

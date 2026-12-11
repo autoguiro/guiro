@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 // `Result` keeps its std meaning here: the rmcp macros spell it unqualified.
-use hangui_core::{Error, error_text};
+use guiro_core::{Error, error_text};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
@@ -19,7 +19,7 @@ use crate::session::{
 };
 
 /// What the model is told once, at `initialize`.
-pub const INSTRUCTIONS: &str = "hangui maps and drives the GUI of any application. \
+pub const INSTRUCTIONS: &str = "guiro maps and drives the GUI of any application. \
 Start with `list_apps`, then `snapshot` with `app`: one line per element, \
 `[e12] role \"name\" #id [states] (actions)`. Act on a ref: `act` ref=\"e12\" action=\"invoke\". \
 Refs live until the next `snapshot`; after an action that changes the window, take a new one. \
@@ -53,7 +53,7 @@ impl Server {
 
     async fn run<F>(&self, tool: F) -> CallToolResult
     where
-        F: FnOnce(&mut Session) -> hangui_core::Result<Reply> + Send + 'static,
+        F: FnOnce(&mut Session) -> guiro_core::Result<Reply> + Send + 'static,
     {
         let session = self.session.clone();
         let done = tokio::task::spawn_blocking(move || {
@@ -163,7 +163,7 @@ impl Server {
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("hangui", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("guiro", env!("CARGO_PKG_VERSION")))
             .with_instructions(INSTRUCTIONS)
     }
 }
@@ -181,8 +181,8 @@ fn error_result(err: &Error) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(error_text(err))])
 }
 
-/// `hangui mcp`: serves `session` on stdin/stdout until the client closes it.
-pub fn serve_stdio(session: Session) -> hangui_core::Result<()> {
+/// `guiro mcp`: serves `session` on stdin/stdout until the client closes it.
+pub fn serve_stdio(session: Session) -> guiro_core::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

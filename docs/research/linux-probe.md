@@ -57,7 +57,7 @@ gjs, ptyxis. **kesl-gui нет.**
 1. `IsEnabled=true` при работающем процессе — нет.
 2. Перезапуск с открытым главным окном и
    `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` (`systemd-run --user
-   --unit=hangui-kesl-gui --setenv=QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
+   --unit=guiro-kesl-gui --setenv=QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
    kesl-gui-launcher`; переменная видна в `/proc/9320/environ`) — нет.
 
 Почему — статический разбор бандла:
@@ -108,11 +108,11 @@ gjs, ptyxis. **kesl-gui нет.**
 ## Что оставлено на стенде
 
 - `org.a11y.Status IsEnabled=true` (нужно для следующих пачек).
-- kesl-gui работает как пользовательский юнит `hangui-kesl-gui.service` с
+- kesl-gui работает как пользовательский юнит `guiro-kesl-gui.service` с
   главным окном (было: `--tray-only` из автозапуска). Вернуть как было:
-  `systemctl --user stop hangui-kesl-gui` и перелогиниться.
-- `gnome-calculator` как юнит `hangui-calc.service`.
-- `/tmp/hangui-dump.py` — проба-дампер на python3-gi (не продукт).
+  `systemctl --user stop guiro-kesl-gui` и перелогиниться.
+- `gnome-calculator` как юнит `guiro-calc.service`.
+- `/tmp/guiro-dump.py` — проба-дампер на python3-gi (не продукт).
 - Диалог «Remote Desktop» от пробы XTest — закрыть вручную.
 
 ## Что это значит для плана

@@ -1,9 +1,9 @@
-//! `hangui a11y status|enable`: `org.a11y.Status.IsEnabled` on the session
+//! `guiro a11y status|enable`: `org.a11y.Status.IsEnabled` on the session
 //! bus (platform-notes.md, «Включение доступности в тулкитах»).
 
 use atspi::AtspiError;
 use atspi::connection::{read_session_accessibility, set_session_accessibility};
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 use tokio::runtime::{Builder, Runtime};
 
 fn runtime() -> Result<Runtime> {

@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
 # Acceptance for batch 04: the semantic actions of contracts.md §4 and
-# `hangui wait`, against a real accessibility tree.
+# `guiro wait`, against a real accessibility tree.
 #
 # The defaults address gnome-calculator and GNOME Settings on the Ubuntu VM.
 # Where the VM is not available the same run works against the GTK3 gallery
 # (tests/apps/gtk3-sample.py) by overriding the selectors:
 #
-#   HANGUI=target/debug/hangui \
-#   HANGUI_E2E_APP='application[name="hangui-sample"]' \
-#   HANGUI_E2E_DISPLAY='*[name="display"]' \
+#   GUIRO=target/debug/guiro \
+#   GUIRO_E2E_APP='application[name="guiro-sample"]' \
+#   GUIRO_E2E_DISPLAY='*[name="display"]' \
 #   scripts/e2e-a11y.sh
 #
 # Steps whose element is not there are reported as skipped, not as failures,
 # so one script serves both stands; what actually ran goes into PROGRESS.md.
 set -uo pipefail
 
-HANGUI="${HANGUI:-hangui}"
-APP="${HANGUI_E2E_APP:-application[name=\"gnome-calculator\"]}"
-DISPLAY_SEL="${HANGUI_E2E_DISPLAY:-$APP >> edit}"
-SETTINGS="${HANGUI_E2E_SETTINGS:-application[name=\"gnome-control-center\"]}"
-SETTINGS_SECTION="${HANGUI_E2E_SETTINGS_SECTION:-$SETTINGS >> *[name=\"Network\"]}"
-SETTINGS_HEADING="${HANGUI_E2E_SETTINGS_HEADING:-$SETTINGS >> heading[name=\"Network\"]}"
+GUIRO="${GUIRO:-guiro}"
+APP="${GUIRO_E2E_APP:-application[name=\"gnome-calculator\"]}"
+DISPLAY_SEL="${GUIRO_E2E_DISPLAY:-$APP >> edit}"
+SETTINGS="${GUIRO_E2E_SETTINGS:-application[name=\"gnome-control-center\"]}"
+SETTINGS_SECTION="${GUIRO_E2E_SETTINGS_SECTION:-$SETTINGS >> *[name=\"Network\"]}"
+SETTINGS_HEADING="${GUIRO_E2E_SETTINGS_HEADING:-$SETTINGS >> heading[name=\"Network\"]}"
 # Optional checks, one element per action of §4.
-FOCUS_SEL="${HANGUI_E2E_FOCUS:-$APP >> button[name=\"Scan\"]}"
-TOGGLE_SEL="${HANGUI_E2E_TOGGLE:-$APP >> check_box}"
-SELECT_SEL="${HANGUI_E2E_SELECT:-$APP >> tab:nth(2)}"
-EXPAND_SEL="${HANGUI_E2E_EXPAND:-$APP >> *[name=\"Advanced\"]}"
-SCROLL_SEL="${HANGUI_E2E_SCROLL:-$APP >> *[name=\"Threat 2\"]}"
-DISABLED_SEL="${HANGUI_E2E_DISABLED:-$APP >> button[name=\"Reports\"]}"
-TIMEOUT="${HANGUI_E2E_TIMEOUT:-10000}"
+FOCUS_SEL="${GUIRO_E2E_FOCUS:-$APP >> button[name=\"Scan\"]}"
+TOGGLE_SEL="${GUIRO_E2E_TOGGLE:-$APP >> check_box}"
+SELECT_SEL="${GUIRO_E2E_SELECT:-$APP >> tab:nth(2)}"
+EXPAND_SEL="${GUIRO_E2E_EXPAND:-$APP >> *[name=\"Advanced\"]}"
+SCROLL_SEL="${GUIRO_E2E_SCROLL:-$APP >> *[name=\"Threat 2\"]}"
+DISABLED_SEL="${GUIRO_E2E_DISABLED:-$APP >> button[name=\"Reports\"]}"
+TIMEOUT="${GUIRO_E2E_TIMEOUT:-10000}"
 
 failed=0
 . "$(dirname "$0")/compositor-fds.sh"
@@ -37,8 +37,8 @@ compositor_fds_start
 step() { printf '\n== %s\n' "$*"; }
 say() { printf '   %s\n' "$*"; }
 run() {
-    say "\$ hangui $*"
-    if ! "$HANGUI" "$@"; then
+    say "\$ guiro $*"
+    if ! "$GUIRO" "$@"; then
         say "FAILED"
         failed=1
     fi
@@ -46,7 +46,7 @@ run() {
 # An action whose element is not part of this stand is skipped, not failed.
 try_action() {
     local action="$1" selector="$2"
-    if "$HANGUI" find "$selector" >/dev/null 2>&1; then
+    if "$GUIRO" find "$selector" >/dev/null 2>&1; then
         run do "$action" "$selector"
     else
         say "skipped: $action — no $selector here"
@@ -54,7 +54,7 @@ try_action() {
 }
 
 step "the application is on the accessibility bus"
-if ! "$HANGUI" wait "$APP" --timeout "$TIMEOUT"; then
+if ! "$GUIRO" wait "$APP" --timeout "$TIMEOUT"; then
     echo "$APP never appeared on the accessibility bus"
     exit 1
 fi
@@ -80,12 +80,12 @@ try_action collapse "$EXPAND_SEL"
 try_action scroll_into_view "$SCROLL_SEL"
 
 step "wait --gone answers at once for something that is not there"
-run wait "$APP >> button[name=\"hangui-no-such-button\"]" --gone --timeout 3000
+run wait "$APP >> button[name=\"guiro-no-such-button\"]" --gone --timeout 3000
 
 step "a disabled element is refused, not reported as ok (D9)"
-if "$HANGUI" find "$DISABLED_SEL" >/dev/null 2>&1; then
-    say "\$ hangui do invoke $DISABLED_SEL"
-    "$HANGUI" do invoke "$DISABLED_SEL"
+if "$GUIRO" find "$DISABLED_SEL" >/dev/null 2>&1; then
+    say "\$ guiro do invoke $DISABLED_SEL"
+    "$GUIRO" do invoke "$DISABLED_SEL"
     code=$?
     if [ "$code" -eq 9 ]; then
         say "exit 9 (disabled), as §6 requires"
@@ -98,9 +98,9 @@ else
 fi
 
 step "wait --state waits for a state the action produced"
-if "$HANGUI" find "$TOGGLE_SEL" >/dev/null 2>&1; then
+if "$GUIRO" find "$TOGGLE_SEL" >/dev/null 2>&1; then
     # A known start, whatever the previous run left behind: unchecked.
-    if "$HANGUI" inspect "$TOGGLE_SEL" --format json | grep -q '"checked"'; then
+    if "$GUIRO" inspect "$TOGGLE_SEL" --format json | grep -q '"checked"'; then
         run do toggle "$TOGGLE_SEL"
     fi
     run do toggle "$TOGGLE_SEL"
@@ -110,7 +110,7 @@ else
 fi
 
 step "GNOME Settings: open a section and wait for its heading"
-if "$HANGUI" find "$SETTINGS" >/dev/null 2>&1; then
+if "$GUIRO" find "$SETTINGS" >/dev/null 2>&1; then
     run do invoke "$SETTINGS_SECTION"
     run wait "$SETTINGS_HEADING" --timeout "$TIMEOUT"
 else

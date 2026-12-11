@@ -5,7 +5,7 @@
 //! and actions go through `DOM`/`Runtime`/`Input` inside the browser, with no
 //! OS input and no portal.
 //!
-//! `hangui launch --cdp` starts the application with
+//! `guiro launch --cdp` starts the application with
 //! `--remote-debugging-port=0` and records the port it chose
 //! ([`registry`]); [`CdpProvider`] reads every recorded application.
 

@@ -9,18 +9,18 @@ For every visible, named control of the a11y tree (buttons, tabs, menu items,
 reports:
   * label read  - a vision node whose text equals the control's name lies on it
   * IoU > 0.5   - the best-overlapping vision node covers it
-and the time `tree --source vision` took. HANGUI_OCR=os|ocrs picks the reader.
+and the time `tree --source vision` took. GUIRO_OCR=os|ocrs picks the reader.
 Exit 1 when a share is below -MinLabels / -MinIou.
 
 .EXAMPLE
 scripts\vision-compare.ps1 'application[name="Notepad"]'
-$env:HANGUI_OCR = 'ocrs'; scripts\vision-compare.ps1 'application[name="CalculatorApp"]'
+$env:GUIRO_OCR = 'ocrs'; scripts\vision-compare.ps1 'application[name="CalculatorApp"]'
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Selector,
     [double]$MinLabels = 0,
     [double]$MinIou = 0,
-    [string]$Hangui = $(if ($env:HANGUI) { $env:HANGUI } else { 'hangui' }),
+    [string]$Guiro = $(if ($env:GUIRO) { $env:GUIRO } else { 'guiro' }),
     [switch]$Quiet
 )
 $ErrorActionPreference = 'Stop'
@@ -34,8 +34,8 @@ $Arg = if ($PSVersionTable.PSVersion -lt [version]"7.3") { $Selector -replace '"
 
 function Get-Tree([string]$source) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $json = & $Hangui tree --source $source $Arg --format json
-    if ($LASTEXITCODE -ne 0) { throw "hangui tree --source $source failed ($LASTEXITCODE)" }
+    $json = & $Guiro tree --source $source $Arg --format json
+    if ($LASTEXITCODE -ne 0) { throw "guiro tree --source $source failed ($LASTEXITCODE)" }
     $watch.Stop()
     $data = ($json -join "`n") | ConvertFrom-Json
     return @{ Roots = @($data); Seconds = $watch.Elapsed.TotalSeconds }
@@ -94,7 +94,7 @@ $total = $controls.Count
 ''
 '{0} controls: labels read {1}/{0} ({2:N0}%), IoU > 0.5 {3}/{0} ({4:N0}%); tree --source vision {5:N2} s (OCR {6})' -f `
     $total, $labels, (100 * $labels / $total), $overlaps, (100 * $overlaps / $total), $seen.Seconds,
-    $(if ($env:HANGUI_OCR) { $env:HANGUI_OCR } else { 'default' })
+    $(if ($env:GUIRO_OCR) { $env:GUIRO_OCR } else { 'default' })
 if ($labels / $total -lt $MinLabels -or $overlaps / $total -lt $MinIou) {
     'FAIL: below the required share'
     exit 1
