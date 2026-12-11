@@ -1,0 +1,63 @@
+# atspi 0.30.0 from crates.io (Apache-2.0 OR MIT), patched in through
+# `[patch.crates-io]` in the workspace manifest. One change against upstream:
+# `atspi-connection` is taken with `default-features = false`, so its `p2p`
+# feature is on only when `atspi/p2p` is asked for. Upstream lists the
+# dependency without that line, which turns `p2p` on for every user, even with
+# `atspi = { default-features = false }`: `AccessibilityConnection::new()`
+# then opens a peer-to-peer connection to every accessible application at
+# start. Each of those connections leaves pidfds behind in the application
+# (libdbus 1.16 + at-spi2-atk 2.56) — the Cinnamon fd leak, docs/plan/PROGRESS.md
+# «Стенды», 2026-12-11. Drop this crate when upstream fixes the dependency.
+
+[package]
+edition = "2021"
+rust-version = "1.77.2"
+name = "atspi"
+version = "0.30.0"
+authors = [
+    "Alberto Tirla <albertotirla@gmail.com>",
+    "DataTriny <datatriny@gmail.com>",
+    "Luuk van der Duim <luukvanderduim@gmail.com>",
+    "Michael Connor Buchan <mikey@blindcomputing.org>",
+    "Tait Hoyem <tait@tait.tech>",
+]
+description = "Pure-Rust, zbus-based AT-SPI2 protocol implementation (hangui patch: p2p opt-in)."
+homepage = "https://github.com/odilia-app/atspi"
+readme = "README.md"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/odilia-app/atspi"
+publish = false
+
+[features]
+connection = ["dep:atspi-connection"]
+default = ["connection", "proxies", "p2p", "wrappers"]
+p2p = ["atspi-connection/p2p"]
+proxies = ["dep:atspi-proxies"]
+tokio = ["zbus/tokio"]
+tracing = ["atspi-connection/tracing"]
+# `atspi-connection?/wrappers`: upstream got the connection's event stream
+# from that crate's default features.
+wrappers = ["atspi-common/wrappers", "atspi-connection?/wrappers"]
+
+[lib]
+name = "atspi"
+path = "src/lib.rs"
+
+[dependencies.atspi-common]
+version = "0.14.0"
+default-features = false
+
+[dependencies.atspi-connection]
+version = "0.14.0"
+optional = true
+default-features = false
+
+[dependencies.atspi-proxies]
+version = "0.14.0"
+optional = true
+
+[dependencies.zbus]
+version = "5.5"
+features = ["async-io"]
+optional = true
+default-features = false

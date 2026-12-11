@@ -31,6 +31,8 @@ DISABLED_SEL="${HANGUI_E2E_DISABLED:-$APP >> button[name=\"Reports\"]}"
 TIMEOUT="${HANGUI_E2E_TIMEOUT:-10000}"
 
 failed=0
+. "$(dirname "$0")/compositor-fds.sh"
+compositor_fds_start
 
 step() { printf '\n== %s\n' "$*"; }
 say() { printf '   %s\n' "$*"; }
@@ -114,6 +116,9 @@ if "$HANGUI" find "$SETTINGS" >/dev/null 2>&1; then
 else
     say "skipped: $SETTINGS is not on the bus"
 fi
+
+step "the run left no fds in the compositor"
+compositor_fds_check || failed=1
 
 echo
 if [ "$failed" -ne 0 ]; then
