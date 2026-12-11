@@ -11,7 +11,7 @@
 - В lumepeer для справки: `crates/media/src/capture/macos_permissions.rs`.
 
 ## Задачи
-1. Крейт `crates/hangui-macos` (`objc2-application-services` 0.3 + тонкий
+1. Крейт `crates/guiro-macos` (`objc2-application-services` 0.3 + тонкий
    `extern "C"` для недостающего). `AXUIElementSetMessagingTimeout`.
 2. `apps()`: запущенные приложения (`NSWorkspace.runningApplications` с
    regular activation policy) → `AXUIElementCreateApplication(pid)`.
@@ -21,7 +21,7 @@
 4. Пакетное чтение `AXUIElementCopyMultipleAttributeValues`.
 5. Hit-test `AXUIElementCopyElementAtPosition`, фокус
    `AXFocusedUIElement`; события через `AXObserver` в потоке с CFRunLoop.
-6. `doctor`: `AXIsProcessTrusted`; `hangui doctor --request` вызывает
+6. `doctor`: `AXIsProcessTrusted`; `guiro doctor --request` вызывает
    системный запрос разрешения. Без разрешения любая команда →
    `permission_denied` с путём в Системных настройках.
 7. Chromium/Electron: выставление `AXManualAccessibility` /

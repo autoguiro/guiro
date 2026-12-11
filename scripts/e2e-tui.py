@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Acceptance for batch 09: drives `hangui tui` in a pty against
+"""Acceptance for batch 09: drives `guiro tui` in a pty against
 tests/apps/gtk3-sample.py on X11 and checks tasks 1-4.
 
-Usage: scripts/e2e-tui.py <hangui binary> [<repo>]    (needs DISPLAY, xdotool)
+Usage: scripts/e2e-tui.py <guiro binary> [<repo>]    (needs DISPLAY, xdotool)
 
 A tiny VT parser keeps the screen as text and collects the OSC 52 payloads,
-so the copied selector is checked with `hangui find` as the batch's "done"
+so the copied selector is checked with `guiro find` as the batch's "done"
 asks. kesl-gui on the VM is a manual check (PROGRESS, VM debt).
 """
 import base64
@@ -24,7 +24,7 @@ import time
 H = sys.argv[1]
 REPO = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROWS, COLS = 45, 200
-APP = 'application[name="hangui-sample"]'
+APP = 'application[name="guiro-sample"]'
 env = dict(os.environ)
 env.setdefault("DISPLAY", ":0")
 failures = []
@@ -159,7 +159,7 @@ try:
     print("     apps:", "; ".join(sh(H, "apps").stdout.split(chr(10))))
     tui = Tui()
     tui.pump(2.5)
-    check("starts with the applications", "hangui-sample" in tui.screen(), tui.screen())
+    check("starts with the applications", "guiro-sample" in tui.screen(), tui.screen())
 
     # Task 2: under the cursor (X11).
     scan = f'{APP} >> button[name="Scan"]'
@@ -177,7 +177,7 @@ try:
     print("     copied:", copied)
     found = sh(H, "find", copied, check=False) if copied else None
     lines = found.stdout.strip().splitlines() if found else []
-    check("hangui find <copied> finds exactly that button",
+    check("guiro find <copied> finds exactly that button",
           len(lines) == 1 and lines[0].endswith('button "Scan"'),
           f"{found.returncode if found else '-'} {lines}")
 

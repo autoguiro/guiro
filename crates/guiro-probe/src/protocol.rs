@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use hangui_core::{Error, ErrorCode, Result, Via};
+use guiro_core::{Error, ErrorCode, Result, Via};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

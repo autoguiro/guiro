@@ -7,7 +7,7 @@
 //! rectangle is its visible frame (`DWMWA_EXTENDED_FRAME_BOUNDS`), not
 //! `GetWindowRect`, which on Windows 10+ includes the invisible resize border.
 
-use hangui_core::{Bounds, Error, Image, Result};
+use guiro_core::{Bounds, Error, Image, Result};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
@@ -27,7 +27,7 @@ use windows::core::BOOL;
 
 use crate::process;
 
-/// A top-level window the vision rung can read (`hangui_vision::ScreenWindow`).
+/// A top-level window the vision rung can read (`guiro_vision::ScreenWindow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TopWindow {
     /// The `HWND`.

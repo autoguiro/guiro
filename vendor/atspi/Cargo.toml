@@ -21,7 +21,7 @@ authors = [
     "Michael Connor Buchan <mikey@blindcomputing.org>",
     "Tait Hoyem <tait@tait.tech>",
 ]
-description = "Pure-Rust, zbus-based AT-SPI2 protocol implementation (hangui patch: p2p opt-in)."
+description = "Pure-Rust, zbus-based AT-SPI2 protocol implementation (guiro patch: p2p opt-in)."
 homepage = "https://github.com/odilia-app/atspi"
 readme = "README.md"
 license = "Apache-2.0 OR MIT"

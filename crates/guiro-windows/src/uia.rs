@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
 
-use hangui_core::{Error, ErrorCode, EventKind, Handle, Node, Result, Role, Source};
+use guiro_core::{Error, ErrorCode, EventKind, Handle, Node, Result, Role, Source};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::{
@@ -202,7 +202,7 @@ impl Uia {
                 Err(Error::new(
                     ErrorCode::PermissionDenied,
                     format!(
-                        "{name} (pid {pid}) runs at {level} integrity and hangui at {ours}: \
+                        "{name} (pid {pid}) runs at {level} integrity and guiro at {ours}: \
                          Windows does not let it read that application"
                     ),
                 )

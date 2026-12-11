@@ -1,10 +1,10 @@
-//! `hangui doctor [<app>]`, the probe rung (batch 05 task 6): which Qt the
+//! `guiro doctor [<app>]`, the probe rung (batch 05 task 6): which Qt the
 //! application runs on, whether that Qt can publish an AT-SPI tree at all,
 //! and whether a probe can go in — or is in already.
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{Check, CheckStatus};
+use guiro_core::{Check, CheckStatus};
 
 use crate::builds::{find_build, probe_dirs};
 use crate::detect::{Detected, detect_qt};
@@ -133,8 +133,8 @@ fn injection_check(exe: &Path) -> Option<Check> {
             CheckStatus::Warning,
             format!("probe: cannot go in — {why}"),
             Some(
-                "read it through Accessibility (`hangui tree`) and its pixels \
-                 (`hangui tree --source vision`)"
+                "read it through Accessibility (`guiro tree`) and its pixels \
+                 (`guiro tree --source vision`)"
                     .to_owned(),
             ),
         ),
@@ -224,7 +224,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
             "probe",
             CheckStatus::Missing,
             format!("{app}: not running, not a file, not in PATH: nothing to look into"),
-            Some("pass the path to the binary: `hangui doctor /path/to/app`".to_owned()),
+            Some("pass the path to the binary: `guiro doctor /path/to/app`".to_owned()),
         )];
     };
     let shown = exe.display().to_string();
@@ -243,7 +243,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
                 "toolkit",
                 CheckStatus::Warning,
                 format!("{shown} is not an executable binary (a launcher script?)"),
-                Some("run `hangui doctor` on the binary the script starts".to_owned()),
+                Some("run `guiro doctor` on the binary the script starts".to_owned()),
             )];
         }
         Err(err) => {
@@ -289,7 +289,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
                 "atspi_bridge",
                 CheckStatus::Warning,
                 format!("AT-SPI: no bridge (Qt {version} built without atspi): no a11y tree, ever"),
-                Some(format!("use the probe: `hangui launch -- {shown}`")),
+                Some(format!("use the probe: `guiro launch -- {shown}`")),
             ),
             Some(true) => check(
                 "atspi_bridge",
@@ -343,7 +343,7 @@ pub fn checks(app: Option<&str>) -> Vec<Check> {
                 "probe",
                 CheckStatus::Ok,
                 format!(
-                    "probe: available through `hangui launch -- {shown}` (build for Qt {}.{}: {}){}",
+                    "probe: available through `guiro launch -- {shown}` (build for Qt {}.{}: {}){}",
                     build.version.0,
                     build.version.1,
                     build.path.display(),
@@ -390,9 +390,9 @@ fn overview() -> Check {
         check(
             "probe_builds",
             CheckStatus::Warning,
-            "no probe builds: `hangui launch` cannot inject a probe".to_owned(),
+            "no probe builds: `guiro launch` cannot inject a probe".to_owned(),
             Some(
-                "build one (probes/qt5/build.sh) into $HANGUI_PROBE_DIR/qt5/<major.minor>/"
+                "build one (probes/qt5/build.sh) into $GUIRO_PROBE_DIR/qt5/<major.minor>/"
                     .to_owned(),
             ),
         )

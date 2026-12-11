@@ -1,4 +1,4 @@
-//! `hangui launch` on Windows (batch 12 task 5): the process is created
+//! `guiro launch` on Windows (batch 12 task 5): the process is created
 //! suspended, the probe DLL is loaded into it by a remote thread that runs
 //! `LoadLibraryW`, and only then does the program run — so the probe's
 //! startup hook is in place before the application creates its
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use hangui_core::{Error, ErrorCode, Result};
+use guiro_core::{Error, ErrorCode, Result};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Diagnostics::Debug::WriteProcessMemory;
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -33,7 +33,7 @@ use crate::protocol::{Hello, Transport, hello_request, parse_reply};
 pub use crate::start::{Launched, ProbeChoice};
 use crate::start::{choose, log_tail};
 
-/// `CREATE_SUSPENDED`; `CREATE_NEW_PROCESS_GROUP`: Ctrl+C in hangui's
+/// `CREATE_SUSPENDED`; `CREATE_NEW_PROCESS_GROUP`: Ctrl+C in guiro's
 /// console does not reach the application.
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
@@ -110,7 +110,7 @@ pub fn launch_in(
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    let log = std::env::temp_dir().join(format!("hangui-launch-{stamp}.log"));
+    let log = std::env::temp_dir().join(format!("guiro-launch-{stamp}.log"));
     let out = std::fs::File::create(&log)
         .map_err(|err| Error::internal(format!("cannot create {}: {err}", log.display())))?;
     let err = out
@@ -401,7 +401,7 @@ mod tests {
             .creation_flags(CREATE_SUSPENDED)
             .spawn()
             .unwrap();
-        let err = inject(&child, Path::new(r"C:\nowhere\hangui_qt5_probe.dll")).unwrap_err();
+        let err = inject(&child, Path::new(r"C:\nowhere\guiro_qt5_probe.dll")).unwrap_err();
         let _ = child.kill();
         let _ = child.wait();
         assert!(err.message.contains("could not load"), "{}", err.message);

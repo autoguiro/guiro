@@ -1,8 +1,8 @@
-//! §4 chords as CDP key events: evdev positions (`hangui_core::Chord`) →
+//! §4 chords as CDP key events: evdev positions (`guiro_core::Chord`) →
 //! DOM `code`, `key` and the Windows virtual-key code Chromium wants in
 //! `Input.dispatchKeyEvent`.
 
-use hangui_core::{Chord, Error, Result};
+use guiro_core::{Chord, Error, Result};
 use serde_json::{Value, json};
 
 /// A key as `Input.dispatchKeyEvent` names it.
@@ -266,7 +266,7 @@ mod tests {
             "z",
             "0",
         ] {
-            let code = hangui_core::key_code(name).unwrap();
+            let code = guiro_core::key_code(name).unwrap();
             assert!(dom_key(code).is_some(), "{name} ({code})");
         }
     }

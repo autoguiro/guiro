@@ -1,9 +1,9 @@
 //! Whether a process runs, and closing one (batch 16: `POST /v1/close`,
-//! `hangui serve --exit-with`).
+//! `guiro serve --exit-with`).
 
 use std::time::Duration;
 
-use hangui_core::{Error, ErrorCode, Result};
+use guiro_core::{Error, ErrorCode, Result};
 use windows::Win32::Foundation::{
     CloseHandle, HANDLE, HWND, LPARAM, STILL_ACTIVE, WAIT_OBJECT_0, WPARAM,
 };

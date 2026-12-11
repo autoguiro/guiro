@@ -10,7 +10,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use hangui_core::{Bounds, Error, Image, Result};
+use guiro_core::{Bounds, Error, Image, Result};
 use ocrs::{ImageSource, OcrEngine, OcrEngineParams};
 use rten_imageproc::{RetrievalMode, RotatedRect, find_contours, min_area_rect, simplify_polygon};
 use rten_tensor::NdTensor;
@@ -78,7 +78,7 @@ impl Ocr {
     /// The picture is read at its own size: on GTK3 interface print that
     /// found more labels than doubling it (26 lines against 21, «7», «+»
     /// and «C» only at 1x) in a third of the time (batch 07, WSLg).
-    /// `HANGUI_OCR_SCALE=2..4` enlarges it first, for measurements.
+    /// `GUIRO_OCR_SCALE=2..4` enlarges it first, for measurements.
     #[must_use]
     pub fn new() -> Self {
         let factor = |name: &str, default: u32| {
@@ -90,8 +90,8 @@ impl Ocr {
         };
         Self {
             engine: Mutex::new(None),
-            scale: factor("HANGUI_OCR_SCALE", 1),
-            recognize: factor("HANGUI_OCR_RECOGNIZE_SCALE", RECOGNIZE_SCALE),
+            scale: factor("GUIRO_OCR_SCALE", 1),
+            recognize: factor("GUIRO_OCR_RECOGNIZE_SCALE", RECOGNIZE_SCALE),
         }
     }
 
@@ -107,7 +107,7 @@ impl Ocr {
         let load = |path: &std::path::Path| {
             rten::Model::load_file(path).map_err(|err| {
                 Error::internal(format!("cannot load {}: {err}", path.display())).with_fix(format!(
-                    "delete {} and run `hangui fetch ocr` again",
+                    "delete {} and run `guiro fetch ocr` again",
                     models::dir().display()
                 ))
             })
@@ -161,9 +161,9 @@ impl TextReader for Ocr {
             })
             .collect();
         let out = merge_neighbours(out);
-        if std::env::var_os("HANGUI_OCR_DEBUG").is_some() {
+        if std::env::var_os("GUIRO_OCR_DEBUG").is_some() {
             eprintln!(
-                "hangui: OCR of {}x{} (x{}) in {} ms",
+                "guiro: OCR of {}x{} (x{}) in {} ms",
                 image.width,
                 image.height,
                 self.scale,
@@ -275,7 +275,7 @@ impl Engine {
             .map_err(|err| Error::internal(format!("OCR input: {err}")))?;
         let input = self.ocr.prepare_input(source).map_err(fail)?;
         let probability = self.text_pixels(image)?;
-        let threshold = std::env::var("HANGUI_OCR_THRESHOLD")
+        let threshold = std::env::var("GUIRO_OCR_THRESHOLD")
             .ok()
             .and_then(|value| value.parse::<f32>().ok())
             .unwrap_or_else(|| self.ocr.detection_threshold());
@@ -299,16 +299,16 @@ impl Engine {
             .flat_map(split_at_gaps)
             .collect();
         let texts = self.recognize(image, &lines, recognize)?;
-        if std::env::var_os("HANGUI_OCR_DEBUG").is_some() {
+        if std::env::var_os("GUIRO_OCR_DEBUG").is_some() {
             eprintln!(
-                "hangui: OCR found {} word boxes, {} lines",
+                "guiro: OCR found {} word boxes, {} lines",
                 words.len(),
                 lines.len()
             );
             for (boxes, text) in lines.iter().zip(&texts) {
                 let rect = union(boxes, image.width, image.height);
                 eprintln!(
-                    "hangui:   {:?} at {},{} {}x{} ({} words)",
+                    "guiro:   {:?} at {},{} {}x{} ({} words)",
                     text.as_ref().map(ToString::to_string),
                     rect.x,
                     rect.y,

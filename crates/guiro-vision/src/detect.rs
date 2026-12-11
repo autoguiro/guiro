@@ -7,7 +7,7 @@
 //! window with no text (or text against its left edge) an `edit` candidate,
 //! a box with several things in it a `group`. Boxes nest by containment.
 
-use hangui_core::{Bounds, Image, Role};
+use guiro_core::{Bounds, Image, Role};
 
 /// One line of text, as OCR read it, in window coordinates.
 #[derive(Debug, Clone, PartialEq)]

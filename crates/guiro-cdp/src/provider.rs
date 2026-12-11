@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, Handle, Image,
     MouseButton, Node, Provider, Result, Role, Shot, Source, State, Via,
 };
@@ -127,7 +127,7 @@ const VIEW_JS: &str =
     "[innerWidth, innerHeight, outerWidth, outerHeight, devicePixelRatio, screenX, screenY]";
 
 impl CdpProvider {
-    /// Every application started with `hangui launch --cdp` that still runs.
+    /// Every application started with `guiro launch --cdp` that still runs.
     #[must_use]
     pub fn connect() -> Self {
         Self {
@@ -676,7 +676,7 @@ impl CdpProvider {
         match problem {
             Some(problem) => Err(
                 Error::internal(format!("`{}` ran, but {problem}", action.kind))
-                    .with_fix("the page handled the click differently: try `hangui click` on it"),
+                    .with_fix("the page handled the click differently: try `guiro click` on it"),
             ),
             None => Ok(()),
         }

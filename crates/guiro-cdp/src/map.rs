@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use hangui_core::{ActionKind, Bounds, Node, Role, Source, State};
+use guiro_core::{ActionKind, Bounds, Node, Role, Source, State};
 use serde_json::Value;
 
 /// Chromium's AX role (as CDP names it) → §2. Case-sensitive: CDP mixes ARIA

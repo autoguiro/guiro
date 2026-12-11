@@ -1,11 +1,11 @@
-//! The platform side of the servers (`hangui mcp`, batch 08; `hangui serve`,
+//! The platform side of the servers (`guiro mcp`, batch 08; `guiro serve`,
 //! batch 16): which provider they read, how `launch`, `close` and `doctor`
 //! run here.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use hangui_core::{
+use guiro_core::{
     Check, Error, FixtureProvider, Host, LaunchRequest, Launched, Provider, Result, Source,
 };
 

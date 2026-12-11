@@ -1,9 +1,9 @@
 //! Copying through the terminal (OSC 52, batch 09 task 3): the terminal puts
 //! the text on the system clipboard itself, so it works over SSH and needs no
-//! X11 or Wayland clipboard code in hangui.
+//! X11 or Wayland clipboard code in guiro.
 
 /// `ESC ] 52 ; c ; <base64> BEL`. Inside tmux or screen the sequence must be
-/// wrapped in their passthrough, which hangui does not do (the multiplexer
+/// wrapped in their passthrough, which guiro does not do (the multiplexer
 /// can be told to forward OSC 52 instead).
 pub fn sequence(text: &str) -> String {
     format!("\x1b]52;c;{}\x07", base64(text.as_bytes()))

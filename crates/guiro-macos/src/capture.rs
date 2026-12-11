@@ -16,7 +16,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use block2::RcBlock;
-use hangui_core::{Bounds, Error, ErrorCode, Image, Result};
+use guiro_core::{Bounds, Error, ErrorCode, Image, Result};
 use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2_core_foundation::{
@@ -149,7 +149,7 @@ struct Handoff<T>(T);
 // SAFETY: see the type's documentation.
 unsafe impl<T> Send for Handoff<T> {}
 
-/// An `SCStreamError` as hangui reports it: a refusal of the user or of TCC
+/// An `SCStreamError` as guiro reports it: a refusal of the user or of TCC
 /// is `permission_denied`.
 fn sc_error(what: &str, error: &NSError) -> Error {
     let code = error.code();

@@ -1,8 +1,8 @@
 //! The vision rung in the CLI (batch 07): the platform's windows, pixels and
-//! input for `hangui_vision`, `hangui fetch ocr`, and what `doctor` says
+//! input for `guiro_vision`, `guiro fetch ocr`, and what `doctor` says
 //! about reading a window from its pixels.
 
-use hangui_core::{Check, CheckStatus, Result};
+use guiro_core::{Check, CheckStatus, Result};
 use serde_json::json;
 
 use crate::cli::Format;
@@ -13,11 +13,11 @@ use crate::cli::Format;
 struct LinuxScreen;
 
 #[cfg(target_os = "linux")]
-impl hangui_vision::Screen for LinuxScreen {
-    fn windows(&self) -> Result<Vec<hangui_vision::ScreenWindow>> {
-        Ok(hangui_linux::top_windows()?
+impl guiro_vision::Screen for LinuxScreen {
+    fn windows(&self) -> Result<Vec<guiro_vision::ScreenWindow>> {
+        Ok(guiro_linux::top_windows()?
             .into_iter()
-            .map(|window| hangui_vision::ScreenWindow {
+            .map(|window| guiro_vision::ScreenWindow {
                 id: u64::from(window.id),
                 pid: window.pid,
                 app: window.app,
@@ -27,30 +27,30 @@ impl hangui_vision::Screen for LinuxScreen {
             .collect())
     }
 
-    fn capture(&self, window: u64) -> Result<hangui_core::Image> {
+    fn capture(&self, window: u64) -> Result<guiro_core::Image> {
         let id = u32::try_from(window)
-            .map_err(|_| hangui_core::Error::stale(format!("{window:#x} is not an X11 window")))?;
-        hangui_linux::capture_window(id)
+            .map_err(|_| guiro_core::Error::stale(format!("{window:#x} is not an X11 window")))?;
+        guiro_linux::capture_window(id)
     }
 
     fn input(
         &self,
-        action: &hangui_core::Action,
+        action: &guiro_core::Action,
         at: Option<(i32, i32)>,
         focus_at: Option<(i32, i32)>,
     ) -> Result<()> {
-        hangui_linux::send_input(action, at, focus_at)
+        guiro_linux::send_input(action, at, focus_at)
     }
 
     fn input_name(&self) -> String {
-        hangui_linux::input_backend().to_owned()
+        guiro_linux::input_backend().to_owned()
     }
 }
 
 /// The vision provider of this platform, OCR loaded at its first reading.
 #[cfg(target_os = "linux")]
-pub fn provider() -> hangui_vision::VisionProvider {
-    hangui_vision::VisionProvider::new(Box::new(LinuxScreen), Box::new(hangui_vision::Ocr::new()))
+pub fn provider() -> guiro_vision::VisionProvider {
+    guiro_vision::VisionProvider::new(Box::new(LinuxScreen), Box::new(guiro_vision::Ocr::new()))
 }
 
 /// Top-level windows (`EnumWindows`), `PrintWindow` and `SendInput`
@@ -59,11 +59,11 @@ pub fn provider() -> hangui_vision::VisionProvider {
 struct WindowsScreen;
 
 #[cfg(target_os = "windows")]
-impl hangui_vision::Screen for WindowsScreen {
-    fn windows(&self) -> Result<Vec<hangui_vision::ScreenWindow>> {
-        Ok(hangui_windows::top_windows()
+impl guiro_vision::Screen for WindowsScreen {
+    fn windows(&self) -> Result<Vec<guiro_vision::ScreenWindow>> {
+        Ok(guiro_windows::top_windows()
             .into_iter()
-            .map(|window| hangui_vision::ScreenWindow {
+            .map(|window| guiro_vision::ScreenWindow {
                 id: window.id,
                 pid: window.pid,
                 app: window.app,
@@ -73,21 +73,21 @@ impl hangui_vision::Screen for WindowsScreen {
             .collect())
     }
 
-    fn capture(&self, window: u64) -> Result<hangui_core::Image> {
-        hangui_windows::capture_window(window)
+    fn capture(&self, window: u64) -> Result<guiro_core::Image> {
+        guiro_windows::capture_window(window)
     }
 
     fn input(
         &self,
-        action: &hangui_core::Action,
+        action: &guiro_core::Action,
         at: Option<(i32, i32)>,
         focus_at: Option<(i32, i32)>,
     ) -> Result<()> {
-        hangui_windows::send_input(action, at, focus_at)
+        guiro_windows::send_input(action, at, focus_at)
     }
 
     fn input_name(&self) -> String {
-        hangui_windows::input_backend().to_owned()
+        guiro_windows::input_backend().to_owned()
     }
 }
 
@@ -100,11 +100,11 @@ struct WindowsOcr;
 const OS_OCR_CONFIDENCE: f32 = 0.9;
 
 #[cfg(target_os = "windows")]
-impl hangui_vision::TextReader for WindowsOcr {
-    fn read(&self, image: &hangui_core::Image) -> Result<Vec<hangui_vision::TextLine>> {
-        Ok(hangui_windows::ocr::read(image)?
+impl guiro_vision::TextReader for WindowsOcr {
+    fn read(&self, image: &guiro_core::Image) -> Result<Vec<guiro_vision::TextLine>> {
+        Ok(guiro_windows::ocr::read(image)?
             .into_iter()
-            .map(|line| hangui_vision::TextLine {
+            .map(|line| guiro_vision::TextLine {
                 text: line.text,
                 rect: line.rect,
                 confidence: OS_OCR_CONFIDENCE,
@@ -114,9 +114,9 @@ impl hangui_vision::TextReader for WindowsOcr {
 
     fn read_regions(
         &self,
-        image: &hangui_core::Image,
-        regions: &[hangui_core::Bounds],
-    ) -> Result<Vec<Option<hangui_vision::TextLine>>> {
+        image: &guiro_core::Image,
+        regions: &[guiro_core::Bounds],
+    ) -> Result<Vec<Option<guiro_vision::TextLine>>> {
         regions
             .iter()
             .map(|&region| {
@@ -124,17 +124,15 @@ impl hangui_vision::TextReader for WindowsOcr {
                 let Ok(part) = image.crop(region) else {
                     return Ok(None);
                 };
-                let part = hangui_vision::upscale(&part, 2);
-                let lines = hangui_windows::ocr::read(&part)?;
+                let part = guiro_vision::upscale(&part, 2);
+                let lines = guiro_windows::ocr::read(&part)?;
                 let text: Vec<String> = lines.into_iter().map(|line| line.text).collect();
                 let text = text.join(" ");
-                Ok(
-                    (!text.trim().is_empty()).then_some(hangui_vision::TextLine {
-                        text,
-                        rect: region,
-                        confidence: hangui_vision::REGION_CONFIDENCE,
-                    }),
-                )
+                Ok((!text.trim().is_empty()).then_some(guiro_vision::TextLine {
+                    text,
+                    rect: region,
+                    confidence: guiro_vision::REGION_CONFIDENCE,
+                }))
             })
             .collect()
     }
@@ -143,24 +141,24 @@ impl hangui_vision::TextReader for WindowsOcr {
 /// Which OCR reads pixels on Windows. Batch 12 task 4 measured both on the
 /// same windows (PROGRESS.md): the OS's is 2-4 times faster and reads words
 /// as well, but skips one-sign labels (calculator keys, `M+`, `%`), so it is
-/// worse and `ocrs` stays the default. `HANGUI_OCR=os` picks the OS's (no
-/// models to download), `HANGUI_OCR=ocrs` the default explicitly.
+/// worse and `ocrs` stays the default. `GUIRO_OCR=os` picks the OS's (no
+/// models to download), `GUIRO_OCR=ocrs` the default explicitly.
 #[cfg(target_os = "windows")]
-fn reader() -> Box<dyn hangui_vision::TextReader> {
-    match std::env::var("HANGUI_OCR").as_deref() {
+fn reader() -> Box<dyn guiro_vision::TextReader> {
+    match std::env::var("GUIRO_OCR").as_deref() {
         Ok("os") => Box::new(WindowsOcr),
-        _ => Box::new(hangui_vision::Ocr::new()),
+        _ => Box::new(guiro_vision::Ocr::new()),
     }
 }
 
 #[cfg(target_os = "windows")]
 fn os_ocr_chosen() -> bool {
-    std::env::var("HANGUI_OCR").as_deref() == Ok("os")
+    std::env::var("GUIRO_OCR").as_deref() == Ok("os")
 }
 
 #[cfg(target_os = "windows")]
-pub fn provider() -> hangui_vision::VisionProvider {
-    hangui_vision::VisionProvider::new(Box::new(WindowsScreen), reader())
+pub fn provider() -> guiro_vision::VisionProvider {
+    guiro_vision::VisionProvider::new(Box::new(WindowsScreen), reader())
 }
 
 /// The window server's windows, ScreenCaptureKit pictures and `CGEvent`
@@ -169,11 +167,11 @@ pub fn provider() -> hangui_vision::VisionProvider {
 struct MacScreen;
 
 #[cfg(target_os = "macos")]
-impl hangui_vision::Screen for MacScreen {
-    fn windows(&self) -> Result<Vec<hangui_vision::ScreenWindow>> {
-        Ok(hangui_macos::top_windows()
+impl guiro_vision::Screen for MacScreen {
+    fn windows(&self) -> Result<Vec<guiro_vision::ScreenWindow>> {
+        Ok(guiro_macos::top_windows()
             .into_iter()
-            .map(|window| hangui_vision::ScreenWindow {
+            .map(|window| guiro_vision::ScreenWindow {
                 id: window.id,
                 pid: window.pid,
                 app: window.app,
@@ -183,21 +181,21 @@ impl hangui_vision::Screen for MacScreen {
             .collect())
     }
 
-    fn capture(&self, window: u64) -> Result<hangui_core::Image> {
-        hangui_macos::capture_window(window)
+    fn capture(&self, window: u64) -> Result<guiro_core::Image> {
+        guiro_macos::capture_window(window)
     }
 
     fn input(
         &self,
-        action: &hangui_core::Action,
+        action: &guiro_core::Action,
         at: Option<(i32, i32)>,
         focus_at: Option<(i32, i32)>,
     ) -> Result<()> {
-        hangui_macos::send_input(action, at, focus_at)
+        guiro_macos::send_input(action, at, focus_at)
     }
 
     fn input_name(&self) -> String {
-        hangui_macos::input_backend().to_owned()
+        guiro_macos::input_backend().to_owned()
     }
 }
 
@@ -207,11 +205,11 @@ impl hangui_vision::Screen for MacScreen {
 struct MacOcr;
 
 #[cfg(target_os = "macos")]
-impl hangui_vision::TextReader for MacOcr {
-    fn read(&self, image: &hangui_core::Image) -> Result<Vec<hangui_vision::TextLine>> {
-        Ok(hangui_macos::ocr::read(image)?
+impl guiro_vision::TextReader for MacOcr {
+    fn read(&self, image: &guiro_core::Image) -> Result<Vec<guiro_vision::TextLine>> {
+        Ok(guiro_macos::ocr::read(image)?
             .into_iter()
-            .map(|line| hangui_vision::TextLine {
+            .map(|line| guiro_vision::TextLine {
                 text: line.text,
                 rect: line.rect,
                 confidence: line.confidence,
@@ -221,9 +219,9 @@ impl hangui_vision::TextReader for MacOcr {
 
     fn read_regions(
         &self,
-        image: &hangui_core::Image,
-        regions: &[hangui_core::Bounds],
-    ) -> Result<Vec<Option<hangui_vision::TextLine>>> {
+        image: &guiro_core::Image,
+        regions: &[guiro_core::Bounds],
+    ) -> Result<Vec<Option<guiro_vision::TextLine>>> {
         regions
             .iter()
             .map(|&region| {
@@ -231,17 +229,15 @@ impl hangui_vision::TextReader for MacOcr {
                     return Ok(None);
                 };
                 // Small labels (one sign on a key) read better a size up.
-                let part = hangui_vision::upscale(&part, 2);
-                let lines = hangui_macos::ocr::read(&part)?;
+                let part = guiro_vision::upscale(&part, 2);
+                let lines = guiro_macos::ocr::read(&part)?;
                 let text: Vec<String> = lines.into_iter().map(|line| line.text).collect();
                 let text = text.join(" ");
-                Ok(
-                    (!text.trim().is_empty()).then_some(hangui_vision::TextLine {
-                        text,
-                        rect: region,
-                        confidence: hangui_vision::REGION_CONFIDENCE,
-                    }),
-                )
+                Ok((!text.trim().is_empty()).then_some(guiro_vision::TextLine {
+                    text,
+                    rect: region,
+                    confidence: guiro_vision::REGION_CONFIDENCE,
+                }))
             })
             .collect()
     }
@@ -249,27 +245,27 @@ impl hangui_vision::TextReader for MacOcr {
 
 /// Which OCR reads pixels on macOS. Batch 14 task 4 measured both on the
 /// same windows (PROGRESS.md): Vision reads at least as well as `ocrs` and
-/// ships with the OS, so it is the default; `HANGUI_OCR=ocrs` picks `ocrs`
+/// ships with the OS, so it is the default; `GUIRO_OCR=ocrs` picks `ocrs`
 /// (models downloaded at first use).
 #[cfg(target_os = "macos")]
 fn os_ocr_chosen() -> bool {
-    std::env::var("HANGUI_OCR").as_deref() != Ok("ocrs")
+    std::env::var("GUIRO_OCR").as_deref() != Ok("ocrs")
 }
 
 #[cfg(target_os = "macos")]
-pub fn provider() -> hangui_vision::VisionProvider {
-    let reader: Box<dyn hangui_vision::TextReader> = if os_ocr_chosen() {
+pub fn provider() -> guiro_vision::VisionProvider {
+    let reader: Box<dyn guiro_vision::TextReader> = if os_ocr_chosen() {
         Box::new(MacOcr)
     } else {
-        Box::new(hangui_vision::Ocr::new())
+        Box::new(guiro_vision::Ocr::new())
     };
-    hangui_vision::VisionProvider::new(Box::new(MacScreen), reader)
+    guiro_vision::VisionProvider::new(Box::new(MacScreen), reader)
 }
 
-/// §5 `hangui fetch ocr`: the models into the cache now (CI, machines that
+/// §5 `guiro fetch ocr`: the models into the cache now (CI, machines that
 /// will have no network later).
 pub fn fetch(format: Format) -> Result<()> {
-    let paths = hangui_vision::models::ensure()?;
+    let paths = guiro_vision::models::ensure()?;
     match format {
         Format::Text => {
             for path in &paths {
@@ -278,8 +274,8 @@ pub fn fetch(format: Format) -> Result<()> {
         }
         Format::Json => println!(
             "{}",
-            hangui_core::json(&json!({
-                "dir": hangui_vision::models::dir(),
+            guiro_core::json(&json!({
+                "dir": guiro_vision::models::dir(),
                 "files": paths,
             }))?
         ),
@@ -303,7 +299,7 @@ pub fn checks(app: Option<&str>, others: &[Check]) -> Vec<Check> {
 /// Windows the OCR of the OS, which needs none (batch 12).
 fn ocr_check() -> Check {
     #[cfg(target_os = "windows")]
-    if os_ocr_chosen() && hangui_windows::ocr::available() {
+    if os_ocr_chosen() && guiro_windows::ocr::available() {
         return Check {
             name: "ocr_models".to_owned(),
             status: CheckStatus::Ok,
@@ -320,13 +316,13 @@ fn ocr_check() -> Check {
             fix: None,
         };
     }
-    hangui_vision::doctor()
+    guiro_vision::doctor()
 }
 
 #[cfg(target_os = "linux")]
 fn window_check(app: &str, others: &[Check]) -> Check {
     let wanted = app.to_lowercase();
-    let all = hangui_linux::top_windows().unwrap_or_default();
+    let all = guiro_linux::top_windows().unwrap_or_default();
     // The name can be on any window of the process: GTK titles its 1x1
     // client leader with the program name and the main window otherwise.
     let pids: Vec<u32> = all
@@ -340,7 +336,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
         })
         .map(|window| window.pid)
         .collect();
-    let windows: Vec<hangui_linux::TopWindow> = all
+    let windows: Vec<guiro_linux::TopWindow> = all
         .into_iter()
         .filter(|window| pids.contains(&window.pid))
         .filter(|window| window.rect.w > 10 && window.rect.h > 10)
@@ -375,7 +371,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
             name: "vision".to_owned(),
             status: CheckStatus::Ok,
             detail: Some(format!(
-                "vision: also readable from pixels (`hangui tree --source vision '{selector}'`)"
+                "vision: also readable from pixels (`guiro tree --source vision '{selector}'`)"
             )),
             fix: None,
         }
@@ -389,7 +385,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
                 first.pid
             )),
             fix: Some(format!(
-                "hangui tree --source vision '{selector}'; act with `hangui do invoke` on its \
+                "guiro tree --source vision '{selector}'; act with `guiro do invoke` on its \
                  nodes (clicks at their centre)"
             )),
         }
@@ -400,8 +396,8 @@ fn window_check(app: &str, others: &[Check]) -> Check {
 /// read, and whether its pixels are the only map (no UIA tree).
 #[cfg(target_os = "windows")]
 fn window_check(app: &str, others: &[Check]) -> Check {
-    let wanted = hangui_windows::app_query(app);
-    let windows: Vec<hangui_windows::TopWindow> = hangui_windows::top_windows()
+    let wanted = guiro_windows::app_query(app);
+    let windows: Vec<guiro_windows::TopWindow> = guiro_windows::top_windows()
         .into_iter()
         .filter(|window| {
             window.app.to_lowercase().contains(&wanted)
@@ -427,7 +423,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
         .iter()
         .any(|check| check.name == format!("app:{app}") && check.status == CheckStatus::Ok);
     let selector = format!("application[pid=\"{}\"]", first.pid);
-    let ocr = if os_ocr_chosen() && hangui_windows::ocr::available() {
+    let ocr = if os_ocr_chosen() && guiro_windows::ocr::available() {
         "Windows OCR"
     } else {
         "ocrs"
@@ -438,7 +434,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
         detail: Some(if tree {
             format!(
                 "vision: also readable from pixels with {ocr} \
-                 (`hangui tree --source vision '{selector}'`)"
+                 (`guiro tree --source vision '{selector}'`)"
             )
         } else {
             format!(
@@ -449,7 +445,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
         }),
         fix: (!tree).then(|| {
             format!(
-                "hangui tree --source vision '{selector}'; act with `hangui do invoke` on its \
+                "guiro tree --source vision '{selector}'; act with `guiro do invoke` on its \
                  nodes (clicks at their centre)"
             )
         }),
@@ -462,7 +458,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
 #[cfg(target_os = "macos")]
 fn window_check(app: &str, others: &[Check]) -> Check {
     let wanted = app.to_lowercase();
-    let windows: Vec<hangui_macos::TopWindow> = hangui_macos::top_windows()
+    let windows: Vec<guiro_macos::TopWindow> = guiro_macos::top_windows()
         .into_iter()
         .filter(|window| {
             window.app.to_lowercase().contains(&wanted)
@@ -483,7 +479,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
             ),
         };
     };
-    if !hangui_macos::screen_recording() {
+    if !guiro_macos::screen_recording() {
         return Check {
             name: "vision".to_owned(),
             status: CheckStatus::Missing,
@@ -506,7 +502,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
         detail: Some(if tree {
             format!(
                 "vision: also readable from pixels with {ocr} \
-                 (`hangui tree --source vision '{selector}'`)"
+                 (`guiro tree --source vision '{selector}'`)"
             )
         } else {
             format!(
@@ -517,7 +513,7 @@ fn window_check(app: &str, others: &[Check]) -> Check {
         }),
         fix: (!tree).then(|| {
             format!(
-                "hangui tree --source vision '{selector}'; act with `hangui do invoke` on its \
+                "guiro tree --source vision '{selector}'; act with `guiro do invoke` on its \
                  nodes (clicks at their centre)"
             )
         }),

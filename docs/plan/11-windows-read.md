@@ -9,11 +9,11 @@
 ## Прочитать
 - [platform-notes.md](platform-notes.md) — Windows.
 - [contracts.md](contracts.md) §1, §2, §3, §6, §8.
-- `crates/hangui-core/src/` — трейт `Provider`; `crates/hangui-linux/src/`
+- `crates/guiro-core/src/` — трейт `Provider`; `crates/guiro-linux/src/`
   — только как образец структуры.
 
 ## Задачи
-1. Крейт `crates/hangui-windows` (`windows` 0.62, фичи UIA/COM). COM MTA в
+1. Крейт `crates/guiro-windows` (`windows` 0.62, фичи UIA/COM). COM MTA в
    выделенном потоке, `CUIAutomation8`, Per-Monitor-V2 DPI.
 2. `apps()`: окна верхнего уровня по процессам (имя exe + заголовок + pid).
 3. Обход `TreeWalker` (ControlView; RawView при `--all`) с `CacheRequest`
@@ -29,7 +29,7 @@
 - Действия, ввод, захват — пачка 12. MSAA-обход как основной путь.
 
 ## Готово, когда
-- `hangui tree` для Блокнота, Проводника, Параметров (UWP/WinUI) и одного
+- `guiro tree` для Блокнота, Проводника, Параметров (UWP/WinUI) и одного
   Qt- или Electron-приложения; `watch --hover` показывает кнопки Проводника.
 - Диспетчер задач без прав админа даёт `permission_denied`, с правами —
   дерево. Выводы в PROGRESS.

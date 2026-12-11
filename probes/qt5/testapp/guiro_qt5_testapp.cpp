@@ -2,17 +2,17 @@
 // with --quick, a Qt Quick window next to it, built against the same Qt as the
 // probe. The probe's acceptance runs against it where kesl-gui is not at hand.
 //
-//   hangui_qt5_testapp [--quick] [--cycle-focus MS]
+//   guiro_qt5_testapp [--quick] [--cycle-focus MS]
 //
-// Widgets window "hangui Qt5 widgets":
+// Widgets window "guiro Qt5 widgets":
 //   QLineEdit #nameEdit, QPushButton "Greet" #greetButton (sets the label to
 //   "Hello, <name>"), QLabel #greeting, QCheckBox "Remember" #remember,
 //   QSpinBox #count, QPushButton "Reports" #reportsButton (disabled),
 //   QPushButton "Quit" #quitButton.
-// Quick window "hangui Qt5 quick": a custom button "View" (a QML `signal
+// Quick window "guiro Qt5 quick": a custom button "View" (a QML `signal
 // clicked()`, no accessible press), a status text and a TextInput.
 // --cycle-focus moves the keyboard focus to the next widget every MS
-// milliseconds, so `hangui watch --focus` can be checked without a person.
+// milliseconds, so `guiro watch --focus` can be checked without a person.
 
 #include <QtCore/QTimer>
 #include <QtCore/QUrl>
@@ -61,7 +61,7 @@ Item {
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("hangui-qt5-testapp"));
+    QApplication::setApplicationName(QStringLiteral("guiro-qt5-testapp"));
 
     bool quick = false;
     int cycleMs = 0;
@@ -75,7 +75,7 @@ int main(int argc, char **argv)
 
     QWidget window;
     window.setObjectName(QStringLiteral("mainWindow"));
-    window.setWindowTitle(QStringLiteral("hangui Qt5 widgets"));
+    window.setWindowTitle(QStringLiteral("guiro Qt5 widgets"));
     auto *layout = new QVBoxLayout(&window);
     auto *name = new QLineEdit;
     name->setObjectName(QStringLiteral("nameEdit"));
@@ -117,7 +117,7 @@ int main(int argc, char **argv)
             return 1;
         }
         root->setParentItem(quickWindow.contentItem());
-        quickWindow.setTitle(QStringLiteral("hangui Qt5 quick"));
+        quickWindow.setTitle(QStringLiteral("guiro Qt5 quick"));
         quickWindow.resize(320, 200);
         quickWindow.setPosition(460, 80);
         quickWindow.show();

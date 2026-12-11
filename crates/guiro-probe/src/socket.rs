@@ -1,4 +1,4 @@
-//! Probe sockets of §9 on Unix: `$XDG_RUNTIME_DIR/hangui/<toolkit>-<pid>.sock`
+//! Probe sockets of §9 on Unix: `$XDG_RUNTIME_DIR/guiro/<toolkit>-<pid>.sock`
 //! (else `$TMPDIR`, as the probe's `QDir::tempPath()`).
 
 use std::io::{BufRead, BufReader, Write};
@@ -6,14 +6,14 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 
 use crate::protocol::Transport;
 use crate::provider::Connector;
 
 /// A large application's tree takes a while to serialize; an application
 /// that is stuck (a modal loop in another thread, a debugger) should not
-/// hang hangui for good.
+/// hang guiro for good.
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The directory the probes listen in.
@@ -22,7 +22,7 @@ pub fn socket_dir() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .or_else(|| std::env::var_os("TMPDIR"))
         .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
-        .join("hangui")
+        .join("guiro")
 }
 
 /// `qt5-1234.sock` → (`qt5`, 1234).

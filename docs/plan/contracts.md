@@ -1,9 +1,9 @@
-# Контракты hangui
+# Контракты guiro
 
 Единый источник имён, которые используют несколько пачек. Меняет только та
 пачка, что вводит элемент; изменение — отдельной строкой в PROGRESS.md.
 
-## 1. Узел (`hangui_core::Node`)
+## 1. Узел (`guiro_core::Node`)
 
 JSON-вид (поле опускается, если ОС его не дала; `null` не пишется):
 
@@ -51,7 +51,7 @@ JSON-вид (поле опускается, если ОС его не дала; 
 `default`. Это множество: в JSON состояния идут в порядке этого списка, а не
 в порядке источника, — вывод не зависит от ОС.
 
-## 2. Роли (`hangui_core::Role`, snake_case)
+## 2. Роли (`guiro_core::Role`, snake_case)
 
 `application`, `window`, `dialog`, `pane`, `group`, `button`,
 `toggle_button`, `check_box`, `radio_button`, `combo_box`, `edit`, `text`,
@@ -111,36 +111,36 @@ window[name~="kaspersky"] >> tab_list > tab:nth(2)
 координатам). Порядок попыток — этот же; `--no-fallback` разрешает только
 `semantic`. Перед действием узел перечитывается: нет `enabled` → `disabled`.
 
-## 5. CLI (`hangui`)
+## 5. CLI (`guiro`)
 
 ```
-hangui doctor [<app>] [--request]           окружение; для app — доступные ступени;
+guiro doctor [<app>] [--request]           окружение; для app — доступные ступени;
                                             --request — системные запросы Accessibility и
                                             Screen Recording (macOS)
-hangui launch [--probe auto|qt5|qt6|none] [--cdp] [--timeout MS] -- <cmd> [args]
+guiro launch [--probe auto|qt5|qt6|none] [--cdp] [--timeout MS] -- <cmd> [args]
                                             запуск приложения с зондом/CDP;
                                             `--cdp` (Linux): Chromium/Electron с
                                             `--remote-debugging-port=0`, порт из лога
                                             или `DevToolsActivePort`; на Windows/macOS — `unsupported`
                                             ждёт `hello` (10000 мс), json: {pid,app,sources,log}
-hangui apps                                 [--format text|json]
-hangui tree [<selector>] [--depth N] [--all] [--source S] [--format text|json]
-hangui screenshot (<selector> | --app A | --screen) -o <file.png>
-hangui find <selector>                      [--format text|json]
-hangui inspect (<selector> | --at X,Y | --focused) [--format text|json]
-hangui watch [--focus] [--hover]            поток событий до Ctrl+C
-hangui do <action> <selector> [--value V] [--no-fallback] [--dry-run]
-hangui click (<selector> | --at X,Y) [--button B] [--count N]
-hangui type <text> [--into <selector>]
-hangui key <chord>
-hangui wait <selector> [--gone] [--state S] [--timeout MS]
-hangui serve [--port N] [--host A] [--token T] [--keep-apps] [--exit-with PID]
+guiro apps                                 [--format text|json]
+guiro tree [<selector>] [--depth N] [--all] [--source S] [--format text|json]
+guiro screenshot (<selector> | --app A | --screen) -o <file.png>
+guiro find <selector>                      [--format text|json]
+guiro inspect (<selector> | --at X,Y | --focused) [--format text|json]
+guiro watch [--focus] [--hover]            поток событий до Ctrl+C
+guiro do <action> <selector> [--value V] [--no-fallback] [--dry-run]
+guiro click (<selector> | --at X,Y) [--button B] [--count N]
+guiro type <text> [--into <selector>]
+guiro key <chord>
+guiro wait <selector> [--gone] [--state S] [--timeout MS]
+guiro serve [--port N] [--host A] [--token T] [--keep-apps] [--exit-with PID]
                                             локальный HTTP API (§10)
-hangui a11y (status | enable)               только Linux
-hangui mcp                                  MCP-сервер по stdio
-hangui tui                                  интерактивный инспектор
-hangui version [--format text|json]         {"name":"hangui","version":"…","protocol":1,"os":"linux","arch":"x86_64"}
-hangui fetch ocr [--format text|json]       скачать модели OCR в кэш заранее (architecture.md «Поставка»),
+guiro a11y (status | enable)               только Linux
+guiro mcp                                  MCP-сервер по stdio
+guiro tui                                  интерактивный инспектор
+guiro version [--format text|json]         {"name":"guiro","version":"…","protocol":1,"os":"linux","arch":"x86_64"}
+guiro fetch ocr [--format text|json]       скачать модели OCR в кэш заранее (architecture.md «Поставка»),
                                             json: {dir,files}
 ```
 
@@ -163,22 +163,22 @@ window "Kaspersky Endpoint Security" [focused]
 Узел `vision` (кроме приложения) кончается местом в окне, ` @x,y wxh`
 (`window_bounds`): по нему модель сверяет строку с PNG окна.
 
-Модели OCR (пачка 07) не входят в бинарь: `<cache>/hangui/models/`
+Модели OCR (пачка 07) не входят в бинарь: `<cache>/guiro/models/`
 (`<cache>` как в §11.6 п. 3) — `text-detection.onnx`, `text-recognition.onnx`;
-адрес — `<base>/models/<файл>`, `<base>` — `HANGUI_DOWNLOAD_URL`, иначе
+адрес — `<base>/models/<файл>`, `<base>` — `GUIRO_DOWNLOAD_URL`, иначе
 хранилище моделей `ocrs`. sha256 и размер вшиты в бинарь; запись во
-временный файл и атомарное переименование; `HANGUI_DOWNLOAD=0`,
-`HANGUI_DOWNLOAD_TIMEOUT_MS` и строки `hangui:` в stderr — как в §11.6.
-Скачиваются при первом чтении `vision` или `hangui fetch ocr`. Сеть, HTTP или
-сумма — `internal`, `HANGUI_DOWNLOAD=0` — `unsupported`; `fix` — адреса файлов и
+временный файл и атомарное переименование; `GUIRO_DOWNLOAD=0`,
+`GUIRO_DOWNLOAD_TIMEOUT_MS` и строки `guiro:` в stderr — как в §11.6.
+Скачиваются при первом чтении `vision` или `guiro fetch ocr`. Сеть, HTTP или
+сумма — `internal`, `GUIRO_DOWNLOAD=0` — `unsupported`; `fix` — адреса файлов и
 каталог, куда положить их вручную.
 
-Windows (пачка 12): по умолчанию тоже `ocrs`; `HANGUI_OCR=os` читает
+Windows (пачка 12): по умолчанию тоже `ocrs`; `GUIRO_OCR=os` читает
 `Windows.Media.Ocr` (языки профиля пользователя, без моделей) — быстрее, но
 теряет подписи из одного знака (platform-notes.md, Windows).
 
 macOS (пачка 14): по умолчанию OCR ОС — Vision (`VNRecognizeTextRequest`,
-accurate, en-US и ru-RU), моделей не качает; `HANGUI_OCR=ocrs` — модели как
+accurate, en-US и ru-RU), моделей не качает; `GUIRO_OCR=ocrs` — модели как
 выше. Снимок окна — ScreenCaptureKit, нужно разрешение Screen Recording
 (`doctor`, строка `screen_recording`); без него `screenshot` и
 `--source vision` — `permission_denied` с шагами в `fix`.
@@ -189,7 +189,7 @@ Linux (2026-12-11): `doctor` пишет строку `compositor_fds` — отк
 против её мягкого лимита: `ok` до 80 %, дальше `warning` с `fix`
 (перезапуск оболочки или перелогин). Оболочки нет — строки нет. Приложение с
 мостом at-spi2-atk держит 3 pidfd на каждого клиента AT-SPI, открывшего к нему
-p2p-соединение; hangui p2p не открывает (`vendor/atspi`).
+p2p-соединение; guiro p2p не открывает (`vendor/atspi`).
 
 ## 6. Ошибки и коды выхода
 
@@ -205,7 +205,7 @@ p2p-соединение; hangui p2p не открывает (`vendor/atspi`).
 | `timeout` | 7 | `wait` или действие не дождались |
 | `stale` | 8 | ссылка/элемент больше не существует |
 | `disabled` | 9 | элемент выключен (`enabled` нет), действие не выполнялось |
-| `port_in_use` | 10 | `hangui serve`: порт занят (§10.1) |
+| `port_in_use` | 10 | `guiro serve`: порт занят (§10.1) |
 | `forbidden` | — | только HTTP: нет токена, `Origin`, чужой `Host` (§10.2) |
 
 JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..." }`.
@@ -213,7 +213,7 @@ JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..
 совпадениям в формате §5 (`window "X" > tab_list > tab "Network"`), `timeout` —
 `cause`, последняя ошибка до истечения срока (§10.4).
 
-## 7. MCP-инструменты (`hangui mcp`)
+## 7. MCP-инструменты (`guiro mcp`)
 
 | Инструмент | Аргументы | Возвращает |
 |---|---|---|
@@ -235,11 +235,11 @@ JSON ошибки: `{ "error": "permission_denied", "message": "...", "fix": "..
 Строка `snapshot` — формат §5 с префиксом `[eN] `; `find`, `inspect`,
 `wait_for` и действия добавляют ссылки в ту же таблицу. Без `depth` снимок
 обходит дерево по уровням и останавливается на `SNAPSHOT_BUDGET` узлах
-(`hangui_mcp`, пачка 08): у недочитанного узла ` … N children`, в конце
+(`guiro_mcp`, пачка 08): у недочитанного узла ` … N children`, в конце
 подсказка. Ошибка инструмента — `isError: true` и текст §6 (`error_text`) с
-`fix`. Реализация — `crates/hangui-mcp`; платформа (провайдер, `launch`,
-`doctor`) приходит через трейт `hangui_core::Host` (пачка 16 вынесла его в ядро,
-`hangui_mcp::Host` — реэкспорт; см. §10). `snapshot` с `source` берёт провайдер
+`fix`. Реализация — `crates/guiro-mcp`; платформа (провайдер, `launch`,
+`doctor`) приходит через трейт `guiro_core::Host` (пачка 16 вынесла его в ядро,
+`guiro_mcp::Host` — реэкспорт; см. §10). `snapshot` с `source` берёт провайдер
 `Host::open_for(source)` (пачка 07; по умолчанию — `open`); ссылка помнит этот
 источник, и `act`/`inspect`/`type_text`/`screenshot`/`selector_for` по ней идут
 в тот же провайдер (долг 12: у провайдера `open` нет соединения с зондом).
@@ -302,10 +302,10 @@ vision: ключ `v<pid>/w<окно>/<роль>@x,y,w,h`, прямоугольн
 `Handle` вместе с `Node`, иначе в приложение нельзя спуститься.
 
 Каждый `Node`, который возвращает провайдер, — без `children` и с заполненным
-`child_count` (§1); дерево собирает `hangui_core::read_tree(provider, handle,
+`child_count` (§1); дерево собирает `guiro_core::read_tree(provider, handle,
 node, &TreeOptions { depth, all, source })` по одному вызову `children` на
-уровень. Поиск по селектору (§3) — `hangui_core::find` / `find_one`; они тоже
-читают только нужные уровни. `hangui_core::FixtureProvider` (§5 `--fixture`) —
+уровень. Поиск по селектору (§3) — `guiro_core::find` / `find_one`; они тоже
+читают только нужные уровни. `guiro_core::FixtureProvider` (§5 `--fixture`) —
 эталонная реализация поверх JSON-дерева: на ней тестируются ядро и CLI до
 появления платформенных крейтов. Её `screenshot` (пачка 16) — серый PNG
 размером `bounds` элемента или первого окна приложения (так SDK проверяют
@@ -316,19 +316,19 @@ node, &TreeOptions { depth, all, source })` по одному вызову `chil
 `Event.node` показывает состояние **после** изменения. `plan` (пачка 04)
 возвращает текст вызова, который сделает `perform`, — его печатает
 `do --dry-run`; по умолчанию это имя действия. Ожидание (`wait`, `wait_for`, §10.4) —
-`hangui_core::wait_for(provider, &selector, &WaitOptions { gone, state, timeout })`
+`guiro_core::wait_for(provider, &selector, &WaitOptions { gone, state, timeout })`
 (пачка 08): события плюс опрос раз в 250 мс; ждёт только `not_found`/`stale`. `input` (пачка 06) — ввод без элемента
 (`click --at`, `type` без `--into`, `key`); ввод в элемент идёт через `perform` (узел перечитывается).
-`screenshot` возвращает RGBA (`hangui_core::Image`), CLI пишет PNG. Имена клавиш аккорда —
-`hangui_core::Chord` (позиции US-раскладки → evdev). `pointer` и `at_point`
+`screenshot` возвращает RGBA (`guiro_core::Image`), CLI пишет PNG. Имена клавиш аккорда —
+`guiro_core::Chord` (позиции US-раскладки → evdev). `pointer` и `at_point`
 работают в одних координатах (§1): там, где экранных координат нет (Wayland),
 оба отвечают `unsupported`. `parent` нужен генератору селекторов —
-`hangui_core::selector_for(provider, handle, node) -> Result<String>`: самый
+`guiro_core::selector_for(provider, handle, node) -> Result<String>`: самый
 короткий уникальный из `application[…] >> *[id=…]`, `application[…] >>
 role[name=…]` и пути `application[…] > *:nth(N) > …`; селектор ограничен
 приложением, как в §11.3. `selector_candidates` (пачка 16) отдаёт все
 уникальные из них в том же порядке — первый совпадает с `selector_for`. Несколько провайдеров (a11y, зонд, CDP, vision)
-объединяет `hangui_core::MergedProvider::new(providers, prefer: Option<Source>)`
+объединяет `guiro_core::MergedProvider::new(providers, prefer: Option<Source>)`
 (пачка 05): ключи оборачиваются как `"<номер провайдера>|<ключ>"`; на один
 pid — одно приложение: первый провайдер (a11y), у чьего узла есть дети
 (`child_count > 0`), иначе первый; `prefer` (`tree --source`) выбирает
@@ -341,13 +341,13 @@ CDP — `cdp:<pid>`, `cdp:<pid>:<target>`, `cdp:<pid>:<target>:b<backendNodeId>`
 (зонд раньше a11y) и берут первый непустой ответ. `input` и `screenshot`
 (кроме `Shot::Element`, который идёт источнику элемента) — первому
 провайдеру, ответившему не `unsupported`; на Linux без шины AT-SPI место
-a11y занимает рабочий стол пачки 06 (`hangui_linux::connect`).
+a11y занимает рабочий стол пачки 06 (`guiro_linux::connect`).
 
-## 9. Протокол зондов (`probes/*` ↔ `hangui-probe`)
+## 9. Протокол зондов (`probes/*` ↔ `guiro-probe`)
 
-Сокет: Linux/macOS — `$XDG_RUNTIME_DIR/hangui/<toolkit>-<pid>.sock`
+Сокет: Linux/macOS — `$XDG_RUNTIME_DIR/guiro/<toolkit>-<pid>.sock`
 (иначе `$TMPDIR`), права только владельца; Windows — named pipe
-`\\.\pipe\hangui-<toolkit>-<pid>`. Одна JSON-строка на запрос и на ответ.
+`\\.\pipe\guiro-<toolkit>-<pid>`. Одна JSON-строка на запрос и на ответ.
 
 | Запрос | Ответ |
 |---|---|
@@ -356,7 +356,7 @@ a11y занимает рабочий стол пачки 06 (`hangui_linux::conn
 | `{"cmd":"act","id":…,"action":"invoke"\|"focus"\|"set_value"\|"toggle","value"?:…,"no_fallback"?:true}` | `{"ok":true,"via":"semantic"\|"in_process"}` или ошибка §6 |
 | `{"cmd":"key","id"?:…,"chord":"ctrl+a"}`, `{"cmd":"type","id"?:…,"text":"…"}` | как `act` |
 
-Qt 5: сокет `qt5-<pid>.sock`, на Windows — pipe `\\.\pipe\hangui-qt5-<pid>` (зонд грузит `hangui launch`: процесс создаётся приостановленным, `LoadLibraryW` удалённым потоком; файл зонда — `hangui_qt5_probe.dll`, на Linux `libhangui_qt5_probe.so`, на macOS `libhangui_qt5_probe.dylib` (`DYLD_INSERT_LIBRARIES`; программам с hardened runtime без entitlement `allow-dyld-environment-variables` и системным под SIP dyld его не даёт: `launch --probe qt5` — `unsupported`, `auto` запускает без зонда, `doctor <app>` пишет строку `injection`), в `$HANGUI_PROBE_DIR/qt5/<major.minor>/`); ответ уходит до действия (действие —
+Qt 5: сокет `qt5-<pid>.sock`, на Windows — pipe `\\.\pipe\guiro-qt5-<pid>` (зонд грузит `guiro launch`: процесс создаётся приостановленным, `LoadLibraryW` удалённым потоком; файл зонда — `guiro_qt5_probe.dll`, на Linux `libguiro_qt5_probe.so`, на macOS `libguiro_qt5_probe.dylib` (`DYLD_INSERT_LIBRARIES`; программам с hardened runtime без entitlement `allow-dyld-environment-variables` и системным под SIP dyld его не даёт: `launch --probe qt5` — `unsupported`, `auto` запускает без зонда, `doctor <app>` пишет строку `injection`), в `$GUIRO_PROBE_DIR/qt5/<major.minor>/`); ответ уходит до действия (действие —
 `QTimer::singleShot(0)`), поэтому клиент ждёт ~150 мс перед проверкой.
 `focused` есть только у узла с фокусом в активном окне приложения.
 `z` — `QQuickItem::z`, только если не 0: Qt Quick рисует соседей и проверяет попадание по `z`, затем по порядку.
@@ -366,7 +366,7 @@ Hit-test (`inspect --at`, `watch --hover`) идёт по соседям в об�
 `no_fallback` запрещает синтетический `QMouseEvent` (`via: in_process`).
 `id` живёт, пока жив объект; мёртвый → `stale`.
 
-## 10. HTTP API (`hangui serve`, пачка 16)
+## 10. HTTP API (`guiro serve`, пачка 16)
 
 Тела — те же JSON, что у CLI `--format json` (§1, §4, §6). Адресация —
 только селекторы §3 (D7, D15); ссылок `eN` в HTTP нет.
@@ -374,12 +374,12 @@ Hit-test (`inspect --at`, `watch --hover`) идёт по соседям в об�
 ### 10.1 Запуск
 
 ```
-hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
+guiro serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
              [--keep-apps] [--exit-with PID]
 ```
 
 - `--port`: по умолчанию **7357** (D15); `0` — свободный порт от ОС.
-  Порт занят → exit 10 `port_in_use`; в `fix` — pid чужого `hangui serve`,
+  Порт занят → exit 10 `port_in_use`; в `fix` — pid чужого `guiro serve`,
   если есть его файл состояния, иначе «другая программа» / «ОС не даёт
   порт» (на Windows — диапазон исключённых портов, `netsh int ipv4 show
   excludedportrange protocol=tcp`), и совет `--port 0`.
@@ -387,14 +387,14 @@ hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
   раз в 500 мс; SDK передаёт свой pid — упавший прогон тестов не оставляет сервер).
 - Готовность — одна JSON-строка в stdout, больше в stdout ничего не пишется:
   `{"event":"listening","url":"http://127.0.0.1:7357","port":7357,"pid":…,"state_file":"…"}`.
-  В stderr — по строке на запрос (`hangui: POST /v1/act 200 12 ms`); читать
+  В stderr — по строке на запрос (`guiro: POST /v1/act 200 12 ms`); читать
   его обязательно (в файл или поток), иначе полный pipe остановит сервер.
 - Ошибка запуска — exit-код §6 и **последней строкой stderr** — ошибка §6
   одной строкой JSON (у `serve` всегда JSON, флага `--format` нет).
 - Файл состояния `serve-<port>.json` (`{url,port,pid,token,version,protocol}`,
   права только владельца — каталог 0700, файл 0600): Linux/macOS —
-  `$XDG_RUNTIME_DIR/hangui/` (иначе `$TMPDIR/hangui-<uid>/`), Windows —
-  `%LOCALAPPDATA%\hangui\run\`. Удаляется при остановке.
+  `$XDG_RUNTIME_DIR/guiro/` (иначе `$TMPDIR/guiro-<uid>/`), Windows —
+  `%LOCALAPPDATA%\guiro\run\`. Удаляется при остановке.
 - Остановка: `POST /v1/shutdown` (ответ уходит, затем выход с кодом 0),
   Ctrl+C/SIGTERM, смерть `--exit-with`. Приложения, запущенные через
   `launch`, закрываются (§10.3 `close`, 5000 мс), если нет `--keep-apps`.
@@ -417,7 +417,7 @@ hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
 
 | Запрос | Тело | Ответ |
 |---|---|---|
-| `GET /v1/health` | — | `{"name":"hangui","version":"…","protocol":1,"pid":…,"fixture":false}` |
+| `GET /v1/health` | — | `{"name":"guiro","version":"…","protocol":1,"pid":…,"fixture":false}` |
 | `GET /v1/doctor?app=…` | — | `{"checks":[…]}`; на `--fixture` — проверка `fixture` |
 | `GET /v1/apps` | — | `{"apps":[Node]}`, у каждого — `sources` (пока `[source]`; несколько — когда слияние их покажет) |
 | `POST /v1/launch` | `command`, `args?`, `env?` (объект, добавляется к окружению), `cwd?`, `probe?` (`auto`\|`qt5`\|`qt6`\|`none`), `cdp?`, `timeout_ms?`=10000 | `{"pid":…,"app":Node,"sources":[…],"log":"…"}` — после появления приложения с этим pid в дереве |
@@ -462,7 +462,7 @@ hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
   без `selector` — ввод в фокус; ответ без элемента —
   `{"ok":true,"action":…,"via":"input"}` без `target`. `chord` проверяется
   до обращения к провайдеру (`usage`).
-- `wait` — это `hangui_core::wait_for` (§8), общий с CLI и MCP: события плюс
+- `wait` — это `guiro_core::wait_for` (§8), общий с CLI и MCP: события плюс
   опрос раз в 250 мс; `ambiguous` и прочие ошибки, кроме
   `not_found`/`stale`, заканчивают ожидание сразу своим кодом.
 
@@ -476,13 +476,13 @@ hangui serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
 `permission_denied`, …) возвращается сразу. `timeout_ms: 0` — одна попытка,
 ошибка сразу своим кодом. По истечении — `timeout`, в котором `cause` —
 последняя причина (`not_found`, `ambiguous` с `candidates`, `disabled`).
-Реализация — `hangui_core::auto_wait` (общий слой операций, пачка 16);
+Реализация — `guiro_core::auto_wait` (общий слой операций, пачка 16);
 `wait` — §10.3 выше.
 
-## 11. Общий контракт SDK (репозитории `hangui-<язык>`, пачки 17–20)
+## 11. Общий контракт SDK (репозитории `guiro-<язык>`, пачки 17–20)
 
 SDK живут в отдельных репозиториях (README D20) и ссылаются на этот раздел
-по тегу версии hangui (`…/blob/v<версия>/docs/plan/contracts.md`).
+по тегу версии guiro (`…/blob/v<версия>/docs/plan/contracts.md`).
 
 Имена ниже — нейтральные; каждый SDK пишет их в стиле языка
 (`wait_gone` / `WaitGone` / `waitGone` / `WaitGoneAsync`).
@@ -491,23 +491,23 @@ SDK живут в отдельных репозиториях (README D20) и с
 
 | Что | Явный аргумент | Окружение | Дальше |
 |---|---|---|---|
-| адрес | `url` или `port` | `HANGUI_URL`, затем `HANGUI_PORT` | `http://127.0.0.1:7357` |
-| токен | `token` | `HANGUI_TOKEN` | файл состояния порта (только loopback) |
-| бинарь | `binary` | `HANGUI_BIN` | `PATH`, кэш, скачивание — §11.6 |
-| таймаут действий | `timeout` | `HANGUI_TIMEOUT_MS` | 5000 мс |
+| адрес | `url` или `port` | `GUIRO_URL`, затем `GUIRO_PORT` | `http://127.0.0.1:7357` |
+| токен | `token` | `GUIRO_TOKEN` | файл состояния порта (только loopback) |
+| бинарь | `binary` | `GUIRO_BIN` | `PATH`, кэш, скачивание — §11.6 |
+| таймаут действий | `timeout` | `GUIRO_TIMEOUT_MS` | 5000 мс |
 
 ### 11.2 Жизненный цикл
 
 - `is_running(url?)` — `GET /v1/health` ≤1 с; `true`, только если ответил
-  hangui. Не бросает.
+  guiro. Не бросает.
 - `connect(opts?)` — подключиться к работающему; нет → `not_running` с
-  `fix` («запустите `hangui serve` или используйте `start()`»); `protocol`
+  `fix` («запустите `guiro serve` или используйте `start()`»); `protocol`
   другой → `protocol_mismatch` (какую версию поставить).
-- `start(opts?)` — если на порту уже hangui → подключиться (сервер чужой,
-  не останавливать); порт занят не hangui → `port_in_use`; иначе найти или
+- `start(opts?)` — если на порту уже guiro → подключиться (сервер чужой,
+  не останавливать); порт занят не guiro → `port_in_use`; иначе найти или
   скачать бинарь (§11.6) и запустить
-  `hangui serve --port P --exit-with <свой pid> [--fixture F]`, ждать
-  строку готовности ≤10 с (`HANGUI_START_TIMEOUT_MS`), stderr — в лог SDK.
+  `guiro serve --port P --exit-with <свой pid> [--fixture F]`, ждать
+  строку готовности ≤10 с (`GUIRO_START_TIMEOUT_MS`), stderr — в лог SDK.
   `port: 0` — всегда свой сервер на свободном порту (параллельные воркеры).
 - `close()` — закрыть приложения, запущенные этим клиентом; сервер — только
   если его запустил этот клиент (`shutdown`, затем kill через 5 с).
@@ -548,21 +548,21 @@ SDK живут в отдельных репозиториях (README D20) и с
   приложение на тест (закрывается в teardown), при падении — снимок окна и
   текстовое дерево (§5) в артефакты теста.
 - Каждый SDK проходит набор совместимости против
-  `hangui serve --port 0 --fixture sample-app.json`. Набор — артефакт
-  релиза hangui `hangui-conformance-<версия>.tar.gz`: `cases.json` (запрос →
+  `guiro serve --port 0 --fixture sample-app.json`. Набор — артефакт
+  релиза guiro `guiro-conformance-<версия>.tar.gz`: `cases.json` (запрос →
   ожидаемый ответ/ошибка) и `fixtures/sample-app.json`; в репозитории
-  hangui — каталог `conformance/`; формат и правила раннера —
+  guiro — каталог `conformance/`; формат и правила раннера —
   `conformance/README.md`, эталонный раннер — `conformance/run.py`
   (только стандартная библиотека Python). CI SDK скачивает набор и бинарь той
-  версии hangui, под которую выпускается SDK (файл версии в корне
-  репозитория SDK), исходники hangui ему не нужны.
-- Версия SDK = версия hangui: SDK выходит после релиза hangui той же
+  версии guiro, под которую выпускается SDK (файл версии в корне
+  репозитория SDK), исходники guiro ему не нужны.
+- Версия SDK = версия guiro: SDK выходит после релиза guiro той же
   версии; `protocol` растёт только при несовместимом изменении §10.
 - Каждый SDK проверяет §11.6 против локального HTTP-сервера с поддельным
-  релизом (`HANGUI_DOWNLOAD_URL=http://127.0.0.1:…`, пустой `PATH`,
-  временный `HANGUI_CACHE_DIR`): скачал, распаковал, запустил, сообщения в
+  релизом (`GUIRO_DOWNLOAD_URL=http://127.0.0.1:…`, пустой `PATH`,
+  временный `GUIRO_CACHE_DIR`): скачал, распаковал, запустил, сообщения в
   stderr; второй вызов — из кэша без сети; неверная сумма →
-  `download_failed`, в кэше ничего; `HANGUI_DOWNLOAD=0` →
+  `download_failed`, в кэше ничего; `GUIRO_DOWNLOAD=0` →
   `binary_not_found`; два процесса одновременно → одно скачивание. Таблицу
   сумм тест подменяет средствами языка, не переменной окружения.
 
@@ -570,39 +570,39 @@ SDK живут в отдельных репозиториях (README D20) и с
 
 Выполняется, когда SDK нужен свой сервер (`start()`, `launch(...)` верхнего
 уровня, фикстуры раннеров, `ensure_binary()`). При подключении к уже
-работающему hangui бинарь не ищется.
+работающему guiro бинарь не ищется.
 
-1. **Явно:** `binary` или `HANGUI_BIN` — путь как есть; файла нет →
+1. **Явно:** `binary` или `GUIRO_BIN` — путь как есть; файла нет →
    `binary_not_found` (явную настройку не подменять скачиванием).
-2. **`PATH`:** `hangui` (`hangui.exe`) — берётся, если
-   `hangui version --format json` даёт тот же `protocol`, что у SDK; иначе
+2. **`PATH`:** `guiro` (`guiro.exe`) — берётся, если
+   `guiro version --format json` даёт тот же `protocol`, что у SDK; иначе
    сообщение (п. 5) и дальше к п. 3.
-3. **Кэш:** `<cache>/hangui/<версия SDK>/hangui[.exe]`; `<cache>` —
-   `HANGUI_CACHE_DIR`, иначе `$XDG_CACHE_HOME` (`~/.cache`) /
+3. **Кэш:** `<cache>/guiro/<версия SDK>/guiro[.exe]`; `<cache>` —
+   `GUIRO_CACHE_DIR`, иначе `$XDG_CACHE_HOME` (`~/.cache`) /
    `%LOCALAPPDATA%` / `~/Library/Caches`.
-4. **Скачивание:** `<base>/v<версия>/hangui-<версия>-<os>-<arch>.gz`;
-   `<base>` — `HANGUI_DOWNLOAD_URL`, иначе релизы GitHub проекта; `os` ∈
+4. **Скачивание:** `<base>/v<версия>/guiro-<версия>-<os>-<arch>.gz`;
+   `<base>` — `GUIRO_DOWNLOAD_URL`, иначе релизы GitHub проекта; `os` ∈
    `linux`/`windows`/`macos`, `arch` ∈ `x86_64`/`arm64`. Один gzip-файл
    (не tar/zip — их нет в стандартной библиотеке Node и netstandard2.0).
    sha256 распакованного бинаря сверяется с таблицей, **вшитой в пакет SDK**
    при релизе (не со скачанным файлом сумм). Запись — во временный файл в
    том же каталоге, `chmod +x`, атомарное переименование; параллельные
    процессы ждут блокировку `<версия>/.lock` и берут готовый файл. Таймаут —
-   `HANGUI_DOWNLOAD_TIMEOUT_MS` (по умолчанию 120 000); прокси — из
+   `GUIRO_DOWNLOAD_TIMEOUT_MS` (по умолчанию 120 000); прокси — из
    `HTTPS_PROXY`/`NO_PROXY`.
 5. **Сообщения — всегда в stderr** (не через логгер, который раннер может
-   заглушить), с префиксом `hangui:`, на английском, по строке на шаг:
+   заглушить), с префиксом `guiro:`, на английском, по строке на шаг:
    ```
-   hangui: binary not found (HANGUI_BIN, PATH, cache) — downloading 0.4.0 for linux-x86_64
-   hangui: https://github.com/<owner>/hangui/releases/download/v0.4.0/hangui-0.4.0-linux-x86_64.gz
-   hangui:   -> /home/u/.cache/hangui/0.4.0/hangui
-   hangui: 6.2 MB, sha256 ok, ready in 3.1 s
+   guiro: binary not found (GUIRO_BIN, PATH, cache) — downloading 0.4.0 for linux-x86_64
+   guiro: https://github.com/<owner>/guiro/releases/download/v0.4.0/guiro-0.4.0-linux-x86_64.gz
+   guiro:   -> /home/u/.cache/guiro/0.4.0/guiro
+   guiro: 6.2 MB, sha256 ok, ready in 3.1 s
    ```
-   Найден в `PATH`/кэше — одна строка `hangui: using /…/hangui (0.4.0)`
+   Найден в `PATH`/кэше — одна строка `guiro: using /…/guiro (0.4.0)`
    при первом запуске сервера в процессе; `PATH` с другим `protocol` —
    строка, какая версия найдена и какая скачивается.
-6. **Ошибки:** `HANGUI_DOWNLOAD=0` (или `false`) и бинаря нет →
-   `binary_not_found`, `fix` — адрес файла и `HANGUI_BIN`; сеть, HTTP-статус
+6. **Ошибки:** `GUIRO_DOWNLOAD=0` (или `false`) и бинаря нет →
+   `binary_not_found`, `fix` — адрес файла и `GUIRO_BIN`; сеть, HTTP-статус
    или сумма → `download_failed` с `cause`, недокачанный файл удаляется,
    битый бинарь в кэш не попадает; нет сборки для этой ОС/архитектуры →
    `binary_not_found` со списком доступных.

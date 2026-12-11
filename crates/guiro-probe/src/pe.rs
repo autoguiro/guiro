@@ -1,4 +1,4 @@
-//! The few facts of a Windows executable (PE) that `hangui launch` needs
+//! The few facts of a Windows executable (PE) that `guiro launch` needs
 //! (batch 12 task 5): the DLLs it imports — `Qt5Core.dll` says which probe —
 //! and the machine it was built for: the probe goes in with `LoadLibraryW`
 //! through a remote thread, which works only between processes of one
@@ -6,7 +6,7 @@
 //!
 //! Plain parsing of bytes, tested on every OS.
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 
 // `IMAGE_FILE_MACHINE_*`; only the Windows launcher compares them.
 #[cfg_attr(not(windows), allow(dead_code))]

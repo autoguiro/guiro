@@ -1,20 +1,20 @@
 ﻿<#
 .SYNOPSIS
-The Windows twin of scripts/e2e-mcp.py (batch 12: `hangui mcp` works on
-Windows with no change in hangui-mcp, decision D2).
+The Windows twin of scripts/e2e-mcp.py (batch 12: `guiro mcp` works on
+Windows with no change in guiro-mcp, decision D2).
 
 .DESCRIPTION
-An MCP client in PowerShell only: it starts `hangui mcp`, calls `list_apps`,
+An MCP client in PowerShell only: it starts `guiro mcp`, calls `list_apps`,
 `snapshot`, `act` on the refs of the keys and `inspect` on the display, the
 way a model does, and prints every call and answer. The defaults address the
 Windows 11 Calculator (English UI): 17 x 23 = 391, the display is the heading
 "Display is 391". Starts the Calculator when it is not running.
 
 .EXAMPLE
-$env:HANGUI = "$PWD\target\debug\hangui.exe"; scripts\e2e-mcp.ps1
+$env:GUIRO = "$PWD\target\debug\guiro.exe"; scripts\e2e-mcp.ps1
 #>
 param(
-    [string]$Hangui = $(if ($env:HANGUI) { $env:HANGUI } else { 'hangui' }),
+    [string]$Guiro = $(if ($env:GUIRO) { $env:GUIRO } else { 'guiro' }),
     [string]$App = 'CalculatorApp',
     [string[]]$Keys = @('One', 'Seven', 'Multiply by', 'Two', 'Three', 'Equals'),
     [string]$Expect = '391',
@@ -28,7 +28,7 @@ if ($App -eq 'CalculatorApp' -and -not (Get-Process CalculatorApp -ErrorAction S
 }
 
 $info = New-Object Diagnostics.ProcessStartInfo
-$info.FileName = (Get-Command $Hangui).Source
+$info.FileName = (Get-Command $Guiro).Source
 $info.Arguments = 'mcp'
 $info.UseShellExecute = $false
 $info.RedirectStandardInput = $true
@@ -49,7 +49,7 @@ function Send-Rpc([string]$method, $params, [switch]$Notify) {
     if ($Notify) { return }
     while ($true) {
         $line = $proc.StandardOutput.ReadLine()
-        if ($null -eq $line) { throw 'hangui mcp closed its stdout' }
+        if ($null -eq $line) { throw 'guiro mcp closed its stdout' }
         $reply = $line | ConvertFrom-Json
         if ($reply.id -eq $script:nextId) { return $reply }
     }

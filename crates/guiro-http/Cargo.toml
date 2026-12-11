@@ -1,6 +1,6 @@
 [package]
-name = "hangui-http"
-description = "Local HTTP API of hangui (`hangui serve`): the API that the test SDKs talk to"
+name = "guiro-http"
+description = "Local HTTP API of guiro (`guiro serve`): the API that the test SDKs talk to"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-hangui-core = { workspace = true }
+guiro-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 axum = { workspace = true }

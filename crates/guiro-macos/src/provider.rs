@@ -6,7 +6,7 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ActionOutcome, Bounds, Check, Chord, Error, ErrorCode, Event, EventKind,
     Handle, Image, MouseButton, Node, Provider, Result, Role, Shot, Source, State, Via, label,
 };
@@ -249,7 +249,7 @@ fn center(node: &Node) -> Result<(i32, i32)> {
             "{} has no place on the screen, so it cannot be clicked",
             label(node.role, node.name.as_deref())
         ))
-        .with_fix("scroll it into view first (`hangui do scroll_into_view`)")
+        .with_fix("scroll it into view first (`guiro do scroll_into_view`)")
     })?;
     Ok((bounds.x + bounds.w / 2, bounds.y + bounds.h / 2))
 }
@@ -276,7 +276,7 @@ impl AxProvider {
             };
             let unmet = match action.kind {
                 ActionKind::Expand | ActionKind::Collapse if !checks_expansion => None,
-                _ => hangui_core::unmet_effect(action, before, &after),
+                _ => guiro_core::unmet_effect(action, before, &after),
             };
             match unmet {
                 None => return Ok(after),
@@ -351,7 +351,7 @@ impl AxProvider {
             let deadline = Instant::now() + SETTLE;
             loop {
                 let after = self.node(handle)?;
-                if hangui_core::same_value(after.value.as_deref().unwrap_or_default(), value) {
+                if guiro_core::same_value(after.value.as_deref().unwrap_or_default(), value) {
                     break;
                 }
                 if Instant::now() >= deadline {
@@ -581,7 +581,7 @@ impl Provider for AxProvider {
                     .ok_or_else(|| {
                         Error::not_found(format!("no application or window named {name:?}"))
                             .with_fix(
-                                "`hangui apps` lists the applications; a minimised or hidden \
+                                "`guiro apps` lists the applications; a minimised or hidden \
                                  window shows nothing to capture",
                             )
                     })?;

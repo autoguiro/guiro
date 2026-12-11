@@ -2,7 +2,7 @@
 
 Цель — **любое** окно на экране превращается в карту (дерево элементов с
 текстами, ролями, состояниями, координатами) и управляется. Ни один способ
-не покрывает все приложения, поэтому hangui держит **лестницу источников** и
+не покрывает все приложения, поэтому guiro держит **лестницу источников** и
 для каждого приложения берёт самый богатый доступный. Каждый узел карты
 говорит, откуда он (`source`), и каждое действие — каким путём выполнено
 (`via`).
@@ -58,70 +58,70 @@ kesl-gui 12.5 (свой Qt 5.9.5, QML, без моста AT-SPI) с зондом
 
 - **Код зонда — на языке тулкита** (C++ для Qt), минимальный: обход дерева,
   свойства, действия, сокет. Вся логика (селекторы, нормализация ролей,
-  рендер, MCP) — в Rust, в `hangui-probe` клиенте.
+  рендер, MCP) — в Rust, в `guiro-probe` клиенте.
 - **Протокол** — JSON-строки по локальному сокету
-  (`$XDG_RUNTIME_DIR/hangui/<toolkit>-<pid>.sock`, на Windows — named pipe):
+  (`$XDG_RUNTIME_DIR/guiro/<toolkit>-<pid>.sock`, на Windows — named pipe):
   `hello`, `tree`, `act`, `key`, `type`. Описан в contracts.md §9. Событий
   зонд не шлёт: `watch --focus` опрашивает `tree` (поле `focused`).
 - **Версии.** Зонд собирается под **точную минорную версию** тулкита цели:
   заголовки Qt 5.15 против Qt 5.9 ломают inline-код (`QJsonObject` в 5.15
   переведён на CBOR — ответ приходил пустым). Сборка линкуется с
   библиотеками цели, чтобы отсутствующая функция ловилась при сборке.
-  hangui определяет версию тулкита цели (`strings`/символы QtCore) и берёт
+  guiro определяет версию тулкита цели (`strings`/символы QtCore) и берёт
   подходящую сборку из набора (CI-матрица Qt 5.6–5.15, 6.2–6.x). Чтобы
   сузить матрицу, зонд избегает классов с изменившейся раскладкой (JSON
   пишется вручную в `QString`).
 - **Выбор сборки (проверено в пачке 05).** Сборка против Qt 5.9 без `QJson*`
   работает в приложении на Qt 5.15 (дерево и все действия). Обратное
   невозможно: сборка 5.15 требует версионированных символов `Qt_5.15`, и
-  приложение на 5.9 не стартует. Правило `hangui-probe`: та же старшая
+  приложение на 5.9 не стартует. Правило `guiro-probe`: та же старшая
   версия, самая новая сборка с минорной ≤ минорной цели. Раскладка набора:
-  `<каталог зондов>/qt5/<major.minor>/libhangui_qt5_probe.so`; каталоги —
-  `HANGUI_PROBE_DIR`, `<каталог бинаря>/probes`, `<кэш>/hangui/probes`.
+  `<каталог зондов>/qt5/<major.minor>/libguiro_qt5_probe.so`; каталоги —
+  `GUIRO_PROBE_DIR`, `<каталог бинаря>/probes`, `<кэш>/guiro/probes`.
 - **Внедрение:**
-  - Linux: `hangui launch -- <cmd>` с `LD_PRELOAD` (проверено). Подключение
+  - Linux: `guiro launch -- <cmd>` с `LD_PRELOAD` (проверено). Подключение
     к уже запущенному процессу (`attach`) требует ptrace — на Ubuntu
     `ptrace_scope=1` разрешает только родителю, поэтому основной путь — запуск.
   - Windows: запуск процесса приостановленным + загрузка DLL до старта
     (тот же процесс-пользователь); повышенный процесс — только из
-    повышенного hangui.
+    повышенного guiro.
   - macOS: `DYLD_INSERT_LIBRARIES` работает только для приложений без
     hardened runtime; для подписанных — ступени 1 и 3.
 - **Границы:** зонд внедряется только в процессы того же пользователя,
-  которые пользователь запускает через hangui. Никаких обходов защиты ОС,
+  которые пользователь запускает через guiro. Никаких обходов защиты ОС,
   повышения прав или внедрения в чужие сеансы.
 
 ## Модули
 
 ```
-crates/hangui-core      модель Node (+source, confidence), селекторы, рендер, трейт Provider, слияние источников
-crates/hangui-linux     AT-SPI, ввод (XTest/портал), захват (XGetImage/ScreenCast)
-crates/hangui-windows   UIA, SendInput, захват, внедрение DLL
-crates/hangui-macos     AX, CGEvent, ScreenCaptureKit
-crates/hangui-probe     клиент протокола зондов, выбор сборки, launch/attach
-crates/hangui-cdp       провайдер Chromium/Electron через CDP
-crates/hangui-vision    OCR (`ocrs`) и выделение элементов по пикселям
-crates/hangui-mcp       MCP-сервер
-crates/hangui-http      локальный HTTP API (`hangui serve`) для тестов и SDK
-apps/hangui             CLI + TUI
+crates/guiro-core      модель Node (+source, confidence), селекторы, рендер, трейт Provider, слияние источников
+crates/guiro-linux     AT-SPI, ввод (XTest/портал), захват (XGetImage/ScreenCast)
+crates/guiro-windows   UIA, SendInput, захват, внедрение DLL
+crates/guiro-macos     AX, CGEvent, ScreenCaptureKit
+crates/guiro-probe     клиент протокола зондов, выбор сборки, launch/attach
+crates/guiro-cdp       провайдер Chromium/Electron через CDP
+crates/guiro-vision    OCR (`ocrs`) и выделение элементов по пикселям
+crates/guiro-mcp       MCP-сервер
+crates/guiro-http      локальный HTTP API (`guiro serve`) для тестов и SDK
+apps/guiro             CLI + TUI
 conformance/            набор совместимости SDK: cases.json + фикстура; уходит в релиз
 probes/qt5, probes/qt6  зонды (C++), собираются CI-матрицей
 ```
 
-SDK (Python, Go, TS/JS, C#) — в отдельных репозиториях `hangui-<язык>`
-(D20). Они видят hangui только снаружи: релизный бинарь, HTTP API §10,
-`checksums.json` и `hangui-conformance-<версия>.tar.gz` из релиза.
+SDK (Python, Go, TS/JS, C#) — в отдельных репозиториях `guiro-<язык>`
+(D20). Они видят guiro только снаружи: релизный бинарь, HTTP API §10,
+`checksums.json` и `guiro-conformance-<версия>.tar.gz` из релиза.
 
 ## Поставка: один бинарь без зависимостей (D18)
 
-Итог сборки — один файл `hangui` (`hangui.exe`) на ОС/архитектуру, который
+Итог сборки — один файл `guiro` (`guiro.exe`) на ОС/архитектуру, который
 умеет всё и ставится копированием. Сложность уходит в сборку: CI может
 качать тулчейны, кросс-компиляторы, заголовки и библиотеки Qt всех версий
 матрицы, SDK ОС — на машине пользователя ничего из этого не нужно.
 
 | ОС | Цель сборки | Что разрешено во время выполнения | Проверка |
 |---|---|---|---|
-| Linux x86_64/arm64 | `*-unknown-linux-gnu` против glibc 2.17 (`cargo zigbuild --target …-gnu.2.17`) | только glibc (libc, libm, ld-linux) — она есть в любом дистрибутиве с рабочим столом; D-Bus (`zbus`) и X11 (`x11rb`, `RustConnection`) — на чистом Rust; libpipewire — `dlopen` только для ScreenCast | `ldd hangui` — только glibc; запуск на чистой Ubuntu 18.04+, Debian, Fedora |
+| Linux x86_64/arm64 | `*-unknown-linux-gnu` против glibc 2.17 (`cargo zigbuild --target …-gnu.2.17`) | только glibc (libc, libm, ld-linux) — она есть в любом дистрибутиве с рабочим столом; D-Bus (`zbus`) и X11 (`x11rb`, `RustConnection`) — на чистом Rust; libpipewire — `dlopen` только для ScreenCast | `ldd guiro` — только glibc; запуск на чистой Ubuntu 18.04+, Debian, Fedora |
 | Windows x86_64/arm64 | `*-pc-windows-msvc`, `+crt-static` | только DLL самой Windows (user32, UIAutomationCore, d3d11, …) | `dumpbin /dependents` — только системные DLL; запуск на чистой Windows 10/11 |
 | macOS arm64/x86_64 | `*-apple-darwin` | только системные фреймворки и libSystem | `otool -L` — только `/System/Library` и `/usr/lib` |
 
@@ -131,23 +131,23 @@ SDK (Python, Go, TS/JS, C#) — в отдельных репозиториях `
   (паника обработчика не должна ронять сервер, иначе — `unwind`).
 - **Зонды** для этой ОС вшиты в бинарь сжатыми (`include_bytes!`, deflate
   `miniz_oxide`) и при первом `launch` распаковываются в
-  `<cache>/hangui/<версия>/probes/` с проверкой sha256; отдельной установки
+  `<cache>/guiro/<версия>/probes/` с проверкой sha256; отдельной установки
   нет. Если набор зондов одной ОС > 2 МБ в сжатом виде — стоп-и-спроси
   (вариант: скачивание, как модели OCR).
 - **Модели OCR** (`ocrs`, ~10 МБ) в бинарь не входят: при первом
-  обращении к `vision` скачиваются в `<cache>/hangui/models/` с проверкой
+  обращении к `vision` скачиваются в `<cache>/guiro/models/` с проверкой
   sha256, вшитой в бинарь, и сообщением в stderr (что, откуда, куда,
-  размер). `hangui fetch ocr` — заранее (CI, машины без сети: файл можно
+  размер). `guiro fetch ocr` — заранее (CI, машины без сети: файл можно
   положить вручную). Пачки 12 и 14 сравнивают `ocrs` с OCR ОС
   (`Windows.Media.Ocr`, Vision): не хуже — берётся OCR ОС, ноль байт и без
   скачивания.
 - **Скачивание** (модели) — `ureq` + `rustls` без OpenSSL; корневые
-  сертификаты — из хранилища ОС; зеркало — `HANGUI_DOWNLOAD_URL`, запрет —
-  `HANGUI_DOWNLOAD=0` (те же переменные, что у SDK, contracts.md §11.6).
-- **`<cache>`:** `HANGUI_CACHE_DIR`, иначе `$XDG_CACHE_HOME` (`~/.cache`) /
+  сертификаты — из хранилища ОС; зеркало — `GUIRO_DOWNLOAD_URL`, запрет —
+  `GUIRO_DOWNLOAD=0` (те же переменные, что у SDK, contracts.md §11.6).
+- **`<cache>`:** `GUIRO_CACHE_DIR`, иначе `$XDG_CACHE_HOME` (`~/.cache`) /
   `%LOCALAPPDATA%` / `~/Library/Caches`.
 - **Релиз** (пачка 15) публикует каждый бинарь ещё и одиночным `.gz`
-  (`hangui-<версия>-<os>-<arch>.gz`) — его скачивают SDK (§11.6): gzip
+  (`guiro-<версия>-<os>-<arch>.gz`) — его скачивают SDK (§11.6): gzip
   распаковывает стандартная библиотека всех четырёх языков, tar и zip — нет.
 
 ## Что остаётся неизвестным (проверяют пачки)

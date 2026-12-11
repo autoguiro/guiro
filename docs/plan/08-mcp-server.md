@@ -10,11 +10,11 @@
 - [README.md](README.md) — D7, D11.
 - [architecture.md](architecture.md) — «Лестница источников».
 - [contracts.md](contracts.md) §1, §4, §6, §7.
-- `crates/hangui-core/src/` — трейт `Provider`, слияние, рендер.
+- `crates/guiro-core/src/` — трейт `Provider`, слияние, рендер.
 
 ## Задачи
-1. Крейт `crates/hangui-mcp` (`rmcp` 3.8, stdio, tokio); подкоманда
-   `hangui mcp`. Вызовы провайдера — через `spawn_blocking` (D6).
+1. Крейт `crates/guiro-mcp` (`rmcp` 3.8, stdio, tokio); подкоманда
+   `guiro mcp`. Вызовы провайдера — через `spawn_blocking` (D6).
 2. Инструменты §7. `snapshot` — текстовое дерево §5 с префиксом `[eN]`;
    для `vision`-окна — плюс PNG (image content). Таблица ссылок на сессию;
    новый `snapshot` её обнуляет. Инструмент `screenshot` — когда готова 06;
@@ -30,7 +30,7 @@
 - HTTP/SSE-транспорт, авторизация, многопользовательность.
 
 ## Готово, когда
-- Claude Code с `hangui mcp` (конфиг в `docs/mcp.md`) выполняет без
+- Claude Code с `guiro mcp` (конфиг в `docs/mcp.md`) выполняет без
   подсказок: (а) «посчитай 17*23 в калькуляторе и скажи результат» (a11y);
   (б) «запусти kesl-gui и скажи, что написано в статусе Protection Center»
   (зонд). Лог вызовов — в PROGRESS.

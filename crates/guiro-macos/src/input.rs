@@ -14,7 +14,7 @@
 
 use std::time::Duration;
 
-use hangui_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
+use guiro_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
 use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{
     CGEvent, CGEventField, CGEventFlags, CGEventTapLocation, CGEventType, CGMouseButton,
@@ -67,7 +67,7 @@ pub(crate) fn send(
     }
 }
 
-/// Whether macOS will deliver what hangui posts.
+/// Whether macOS will deliver what guiro posts.
 pub(crate) fn check() -> Result<()> {
     if !CGPreflightPostEventAccess() {
         return Err(Error::new(

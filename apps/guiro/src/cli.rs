@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use hangui_core::{MouseButton, Source};
+use guiro_core::{MouseButton, Source};
 
 #[derive(Parser)]
 #[command(
-    name = "hangui",
+    name = "guiro",
     version,
     about = "Topological map and control for any GUI application"
 )]
@@ -182,7 +182,7 @@ pub enum Command {
         timeout: u64,
     },
 
-    /// Download what hangui fetches at first use, ahead of time (§5)
+    /// Download what guiro fetches at first use, ahead of time (§5)
     Fetch {
         /// `ocr`: the models of the vision rung (batch 07)
         #[arg(value_enum)]

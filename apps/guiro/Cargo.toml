@@ -1,5 +1,5 @@
 [package]
-name = "hangui"
+name = "guiro"
 description = "Topological map and control for any GUI application"
 version.workspace = true
 edition.workspace = true
@@ -8,15 +8,15 @@ license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "hangui"
+name = "guiro"
 path = "src/main.rs"
 
 [dependencies]
-hangui-core = { workspace = true }
-hangui-http = { workspace = true }
-hangui-mcp = { workspace = true }
-hangui-probe = { workspace = true }
-hangui-vision = { workspace = true }
+guiro-core = { workspace = true }
+guiro-http = { workspace = true }
+guiro-mcp = { workspace = true }
+guiro-probe = { workspace = true }
+guiro-vision = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -26,11 +26,11 @@ ratatui = { workspace = true }
 libc = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-hangui-cdp = { workspace = true }
-hangui-linux = { workspace = true }
+guiro-cdp = { workspace = true }
+guiro-linux = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-hangui-windows = { workspace = true }
+guiro-windows = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-hangui-macos = { workspace = true }
+guiro-macos = { workspace = true }

@@ -1,6 +1,6 @@
 //! §3 grammar: what parses, and how precisely a rejection is reported.
 
-use hangui_core::{Attr, Combinator, Error, ErrorCode, Op, ParseError, Pseudo, Role, Selector};
+use guiro_core::{Attr, Combinator, Error, ErrorCode, Op, ParseError, Pseudo, Role, Selector};
 
 fn parse(input: &str) -> Selector {
     Selector::parse(input).unwrap_or_else(|err| panic!("{input:?} should parse: {err}"))

@@ -1,6 +1,6 @@
 //! Which probe build goes into which application (batch 05 task 3).
 //!
-//! Builds live in `<dir>/<toolkit>/<major.minor>/libhangui_<toolkit>_probe.so`.
+//! Builds live in `<dir>/<toolkit>/<major.minor>/libguiro_<toolkit>_probe.so`.
 //! Qt exports its symbols with a version per minor release (`Qt_5.15`), so a
 //! build made against Qt 5.15 does not load into a Qt 5.9 application at all
 //! — the dynamic loader stops the application before `main` (checked in
@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProbeBuild {
@@ -21,13 +21,13 @@ pub struct ProbeBuild {
     pub path: PathBuf,
 }
 
-/// Where builds are looked for, in order: `$HANGUI_PROBE_DIR`, `probes/`
-/// next to the hangui binary, `<cache>/hangui/probes` (architecture.md
+/// Where builds are looked for, in order: `$GUIRO_PROBE_DIR`, `probes/`
+/// next to the guiro binary, `<cache>/guiro/probes` (architecture.md
 /// «Поставка»: the release unpacks its embedded probes there, batch 15).
 #[must_use]
 pub fn probe_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Some(dir) = std::env::var_os("HANGUI_PROBE_DIR") {
+    if let Some(dir) = std::env::var_os("GUIRO_PROBE_DIR") {
         dirs.push(PathBuf::from(dir));
     }
     if let Some(dir) = std::env::current_exe()
@@ -36,7 +36,7 @@ pub fn probe_dirs() -> Vec<PathBuf> {
     {
         dirs.push(dir.join("probes"));
     }
-    let cache = std::env::var_os("HANGUI_CACHE_DIR")
+    let cache = std::env::var_os("GUIRO_CACHE_DIR")
         .map(PathBuf::from)
         .or_else(|| {
             cfg!(windows)
@@ -54,7 +54,7 @@ pub fn probe_dirs() -> Vec<PathBuf> {
         .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from))
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")));
     if let Some(cache) = cache {
-        dirs.push(cache.join("hangui").join("probes"));
+        dirs.push(cache.join("guiro").join("probes"));
     }
     dirs
 }
@@ -63,11 +63,11 @@ pub fn probe_dirs() -> Vec<PathBuf> {
 #[must_use]
 pub fn build_file(toolkit: &str) -> String {
     if cfg!(windows) {
-        format!("hangui_{toolkit}_probe.dll")
+        format!("guiro_{toolkit}_probe.dll")
     } else if cfg!(target_os = "macos") {
-        format!("libhangui_{toolkit}_probe.dylib")
+        format!("libguiro_{toolkit}_probe.dylib")
     } else {
-        format!("libhangui_{toolkit}_probe.so")
+        format!("libguiro_{toolkit}_probe.so")
     }
 }
 
@@ -138,7 +138,7 @@ pub fn find_build(toolkit: &str, target: (u32, u32)) -> Result<ProbeBuild> {
     ))
     .with_fix(format!(
         "build one against that Qt (Linux: probes/qt5/fetch-qt.sh, then probes/qt5/build.sh; \
-         Windows: probes/qt5/build.ps1) and put it in $HANGUI_PROBE_DIR/{toolkit}/{}.{}/{}; \
+         Windows: probes/qt5/build.ps1) and put it in $GUIRO_PROBE_DIR/{toolkit}/{}.{}/{}; \
          looked in: {}",
         target.0,
         target.1,
@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn builds_are_found_by_directory_layout() {
-        let dir = std::env::temp_dir().join(format!("hangui-builds-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("guiro-builds-{}", std::process::id()));
         let lib = dir.join("qt5").join("5.9");
         std::fs::create_dir_all(&lib).unwrap();
         std::fs::write(lib.join(build_file("qt5")), b"").unwrap();

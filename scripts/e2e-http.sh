@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Batch 16 acceptance over curl: `hangui serve` on the real desktop launches an
+# Batch 16 acceptance over curl: `guiro serve` on the real desktop launches an
 # application, finds and acts on an element, waits for the result, closes it.
 #
-#   scripts/e2e-http.sh [HANGUI]          # default: target/debug/hangui
+#   scripts/e2e-http.sh [GUIRO]          # default: target/debug/guiro
 #
 # The application and what to press come from the environment, with defaults
 # per OS (Ubuntu VM: kesl-gui with the probe, «View» → «Protection Center»):
-#   HANGUI_E2E_CMD      JSON array: program and arguments
-#   HANGUI_E2E_PROBE    auto | qt5 | none
-#   HANGUI_E2E_PRESS    selector (inside the application) to invoke
-#   HANGUI_E2E_EXPECT   selector (inside the application) to wait for after it
-#   HANGUI_E2E_ENV      JSON object added to the environment (DISPLAY, …)
+#   GUIRO_E2E_CMD      JSON array: program and arguments
+#   GUIRO_E2E_PROBE    auto | qt5 | none
+#   GUIRO_E2E_PRESS    selector (inside the application) to invoke
+#   GUIRO_E2E_EXPECT   selector (inside the application) to wait for after it
+#   GUIRO_E2E_ENV      JSON object added to the environment (DISPLAY, …)
 # Every request and answer is printed: the log is the acceptance record.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-bin="${1:-$root/target/debug/hangui}"
+bin="${1:-$root/target/debug/guiro}"
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
     [ -f "$bin" ] || bin="$bin.exe"
@@ -31,11 +31,11 @@ case "$(uname -s)" in
     default_expect='*[name~="Protection Center"]'
     ;;
 esac
-cmd="${HANGUI_E2E_CMD:-$default_cmd}"
-probe="${HANGUI_E2E_PROBE:-$default_probe}"
-press="${HANGUI_E2E_PRESS:-$default_press}"
-expect="${HANGUI_E2E_EXPECT:-$default_expect}"
-env_json="${HANGUI_E2E_ENV:-{\}}"
+cmd="${GUIRO_E2E_CMD:-$default_cmd}"
+probe="${GUIRO_E2E_PROBE:-$default_probe}"
+press="${GUIRO_E2E_PRESS:-$default_press}"
+expect="${GUIRO_E2E_EXPECT:-$default_expect}"
+env_json="${GUIRO_E2E_ENV:-{\}}"
 
 py=python3
 command -v python3 >/dev/null 2>&1 && python3 -c '' 2>/dev/null || py=python

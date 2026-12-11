@@ -1,4 +1,4 @@
-//! `hangui launch` on Linux (batch 05 task 3) and macOS (batch 14): start the
+//! `guiro launch` on Linux (batch 05 task 3) and macOS (batch 14): start the
 //! application with the probe in `LD_PRELOAD` (macOS: `DYLD_INSERT_LIBRARIES`),
 //! without a shell in between (a shell would load the probe too), and wait
 //! until the probe says `hello`.
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use hangui_core::{Error, ErrorCode, Result};
+use guiro_core::{Error, ErrorCode, Result};
 
 use crate::protocol::{Hello, Transport, hello_request, parse_reply};
 use crate::socket::{UnixTransport, socket_dir, sockets};
@@ -159,7 +159,7 @@ pub fn launch_in(
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err)
-        // Its own process group: Ctrl+C in hangui's terminal does not reach it.
+        // Its own process group: Ctrl+C in guiro's terminal does not reach it.
         .process_group(0);
     cmd.envs(env.iter().map(|(key, value)| (key, value)));
     if let Some(dir) = cwd {

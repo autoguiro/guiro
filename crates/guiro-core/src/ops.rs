@@ -14,7 +14,7 @@ use crate::render::label;
 use crate::selector::{Match, Selector, exactly_one, find, find_in, selector_candidates};
 
 /// What a server needs from the binary it runs in: the platform provider,
-/// `launch`, `close` and `doctor` stay in `apps/hangui`, where the `cfg`s are.
+/// `launch`, `close` and `doctor` stay in `apps/guiro`, where the `cfg`s are.
 pub trait Host: Send + 'static {
     /// The provider. Opened at the first request that needs a tree, so a
     /// server answers even where there is none.

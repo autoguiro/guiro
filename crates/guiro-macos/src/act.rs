@@ -12,7 +12,7 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use hangui_core::{Action, ActionKind, Error, ErrorCode, Node, Result, Role, State, label};
+use guiro_core::{Action, ActionKind, Error, ErrorCode, Node, Result, Role, State, label};
 use objc2_application_services::AXError;
 use objc2_core_foundation::{CFNumber, CFString};
 
@@ -114,7 +114,7 @@ fn choose(elem: &Elem, attrs: &Attrs, node: &Node, action: &Action) -> Result<Ca
     let what = label(node.role, node.name.as_deref());
     let missing = |what_for: &str| -> Error {
         Error::unsupported(format!("{what} has no {what_for}")).with_fix(
-            "`hangui inspect` lists the actions the element supports; `hangui click` sends \
+            "`guiro inspect` lists the actions the element supports; `guiro click` sends \
              a mouse click instead",
         )
     };
@@ -188,7 +188,7 @@ fn choose(elem: &Elem, attrs: &Attrs, node: &Node, action: &Action) -> Result<Ca
         kind => {
             return Err(
                 Error::unsupported(format!("`{kind}` is OS input, not a semantic action"))
-                    .with_fix("OS input is `hangui click`, `hangui type` and `hangui key`"),
+                    .with_fix("OS input is `guiro click`, `guiro type` and `guiro key`"),
             );
         }
     })
@@ -227,7 +227,7 @@ fn expansion(target: &Ax, attrs: &Attrs, node: &Node, action: &Action, what: &st
         "{what} cannot be {}",
         if wanted { "expanded" } else { "collapsed" }
     ))
-    .with_fix("`hangui inspect` lists the actions the element supports"))
+    .with_fix("`guiro inspect` lists the actions the element supports"))
 }
 
 /// The table or outline whose `AXSelectedRows` can select this row.
@@ -247,7 +247,7 @@ pub(crate) fn execute(elem: &Elem, call: &Call) -> Result<()> {
     let elem = elem.clone();
     let call = call.clone();
     std::thread::Builder::new()
-        .name("hangui-ax-act".to_owned())
+        .name("guiro-ax-act".to_owned())
         .spawn(move || {
             let _ = done.send(call.run(&elem));
         })

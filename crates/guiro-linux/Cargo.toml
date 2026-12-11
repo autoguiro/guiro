@@ -1,6 +1,6 @@
 [package]
-name = "hangui-linux"
-description = "Linux provider for hangui: AT-SPI tree, actions and events"
+name = "guiro-linux"
+description = "Linux provider for guiro: AT-SPI tree, actions and events"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-hangui-core = { workspace = true }
+guiro-core = { workspace = true }
 
 # D3: `atspi` + `zbus` over the accessibility bus; D6: the async backend keeps
 # its own current-thread tokio runtime and `block_on`s inside the sync `Provider`.

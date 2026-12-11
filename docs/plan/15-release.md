@@ -3,7 +3,7 @@
 Зависит от: 08, 10 (`docs/linux-matrix.md`), 12, 14, 16 (набор совместимости) | Стенд: GitHub Actions
 
 ## Цель
-Любой человек скачивает один маленький файл, запускает `hangui doctor` и
+Любой человек скачивает один маленький файл, запускает `guiro doctor` и
 начинает — ничего не доустанавливая (D18). SDK скачивают тот же файл сами
 (D19).
 
@@ -18,14 +18,14 @@
 2. Релиз по тегу: бинарники linux x86_64/arm64 (`cargo zigbuild`, glibc
    2.17), windows x86_64/arm64 (`+crt-static`), macos arm64/x86_64 — по
    architecture.md «Поставка», с CI-матрицей зондов внутри. Артефакты:
-   архивы для людей, одиночные `hangui-<версия>-<os>-<arch>.gz` для SDK,
+   архивы для людей, одиночные `guiro-<версия>-<os>-<arch>.gz` для SDK,
    `SHA256SUMS`, и `checksums.json` (sha256 распакованных бинарей) —
    его вшивают в пакеты SDK при их сборке в своих репозиториях (§11.6,
-   D20), и `hangui-conformance-<версия>.tar.gz` из `conformance/` (§11.5).
+   D20), и `guiro-conformance-<версия>.tar.gz` из `conformance/` (§11.5).
    Проверка из п. 12 пачки 16 — в CI.
 3. Проверка «без зависимостей» в CI на каждый бинарь: `ldd` — только glibc,
    `dumpbin /dependents` — только DLL Windows, `otool -L` — только
-   системные; запуск `hangui version` и `hangui --fixture … tree` в чистых
+   системные; запуск `guiro version` и `guiro --fixture … tree` в чистых
    контейнерах/раннерах без Rust и без пакетов (Ubuntu 18.04, Debian,
    Fedora; Windows Server Core; macOS).
 4. Бюджет размера: CI печатает размер каждого бинаря и падает, если он

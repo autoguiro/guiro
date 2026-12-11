@@ -9,15 +9,15 @@
 > там. Пункты «Готово» с kesl-gui — в «Долг приёмки на VM» (PROGRESS); до их закрытия пачка 🟡.
 
 ## Цель
-`hangui launch -- kesl-gui` и дальше обычные `tree`/`find`/`do` дают карту и
+`guiro launch -- kesl-gui` и дальше обычные `tree`/`find`/`do` дают карту и
 управление kesl-gui, как для приложения с AT-SPI. PoC уже доказал путь —
 теперь это часть продукта.
 
 ## Прочитать
 - [architecture.md](architecture.md) — «Зонды».
 - [contracts.md](contracts.md) §1, §4, §5, §6, §8, §9.
-- `docs/research/qt-probe-poc.md`, `probes/qt5/hangui_qt5_probe.cpp`, `probes/qt5/build.sh`.
-- `crates/hangui-core/src/` — трейт `Provider`.
+- `docs/research/qt-probe-poc.md`, `probes/qt5/guiro_qt5_probe.cpp`, `probes/qt5/build.sh`.
+- `crates/guiro-core/src/` — трейт `Provider`.
 
 ## Задачи
 1. Зонд `probes/qt5`: привести к протоколу §9 (`hello`, `tree`, `act`,
@@ -31,9 +31,9 @@
    проверить на любом Qt Widgets-приложении, собранном против того же Qt
    5.9 (маленький тестовый бинарь в `probes/qt5/testapp/`, собранный тем же
    `build.sh`-окружением, с библиотеками kesl на VM).
-3. Крейт `crates/hangui-probe`: определение тулкита и версии цели (по
+3. Крейт `crates/guiro-probe`: определение тулкита и версии цели (по
    бинарю и его `DT_NEEDED`/`RPATH`: путь к `libQt5Core.so.5` и строка
-   версии в нём), выбор сборки зонда, `hangui launch` (Linux:
+   версии в нём), выбор сборки зонда, `guiro launch` (Linux:
    `LD_PRELOAD`, запуск без shell-обёртки, ожидание `hello`), клиент
    протокола, `ProbeProvider: Provider` (роли `QAccessible::Role` → §2,
    `class`, `source: "probe"`, `bounds` = геометрия окна + `rect`).
@@ -42,11 +42,11 @@
    набор версий на первом шаге: 5.9.5 (kesl) и 5.15 (системный Qt5 на
    Ubuntu). Проверить гипотезу «одна сборка на 5.x без `QJson`»: собрать
    против 5.9, запустить в приложении на 5.15 — результат в PROGRESS.
-5. Слияние в `hangui-core`: `apps` показывает приложения и с a11y, и с
+5. Слияние в `guiro-core`: `apps` показывает приложения и с a11y, и с
    зондом; если у приложения есть оба — по умолчанию зонд, когда дерево
    a11y пустое.
 6. `doctor kesl-gui`: «AT-SPI: нет моста (Qt 5.9.5 без atspi); зонд:
-   доступен через `hangui launch`».
+   доступен через `guiro launch`».
 7. Hit-test и фокус для зонда (перенесено из 03: у kesl-gui нет AT-SPI, его
    кнопки видны только через зонд): `inspect --at X,Y` и `watch --hover` —
    самый глубокий узел, чьи `bounds` содержат точку; `inspect --focused` и
@@ -60,10 +60,10 @@
   это стоп-и-спроси.
 
 ## Готово, когда
-- На VM: `hangui launch -- /opt/kaspersky/kesl/libexec/kesl-gui`, затем
-  `hangui tree 'application[name="kesl-gui"]'` печатает карту из PoC в
-  формате §5; `hangui do invoke '*[name="View"]'` переводит на «Protection
-  Center» (проверено новым `tree`); `hangui do invoke '*[name="Reports"]'`
+- На VM: `guiro launch -- /opt/kaspersky/kesl/libexec/kesl-gui`, затем
+  `guiro tree 'application[name="kesl-gui"]'` печатает карту из PoC в
+  формате §5; `guiro do invoke '*[name="View"]'` переводит на «Protection
+  Center» (проверено новым `tree`); `guiro do invoke '*[name="Reports"]'`
   при выключенной кнопке → exit 9 `disabled`.
 - Тестовое Widgets-приложение: `tree`, `invoke`, `type` в `QLineEdit`;
   `inspect --at` по центру `bounds` кнопки возвращает её, `watch --focus` на

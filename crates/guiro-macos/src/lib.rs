@@ -1,4 +1,4 @@
-//! macOS provider of hangui: the Accessibility API (AX) for the tree,
+//! macOS provider of guiro: the Accessibility API (AX) for the tree,
 //! hit-test, focus and events (batch 13); semantic actions over AX, input
 //! through `CGEvent`, window capture through ScreenCaptureKit and the OCR of
 //! the OS (Vision) for the vision rung (batch 14).
@@ -41,7 +41,7 @@ pub use doctor::{checks as doctor, request as request_accessibility};
 #[cfg(target_os = "macos")]
 pub use provider::AxProvider;
 
-/// OS input for the vision rung (§8 `input`; `hangui_vision::Screen`): a click
+/// OS input for the vision rung (§8 `input`; `guiro_vision::Screen`): a click
 /// at `at`, keys and text into the application under `focus_at`.
 ///
 /// # Errors
@@ -49,10 +49,10 @@ pub use provider::AxProvider;
 /// screen, `usage` for a bad chord.
 #[cfg(target_os = "macos")]
 pub fn send_input(
-    action: &hangui_core::Action,
+    action: &guiro_core::Action,
     at: Option<(i32, i32)>,
     focus_at: Option<(i32, i32)>,
-) -> hangui_core::Result<()> {
+) -> guiro_core::Result<()> {
     input::send(action, at, focus_at)
 }
 

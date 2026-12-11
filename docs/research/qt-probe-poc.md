@@ -5,12 +5,12 @@ kesl-gui 12.5 со своим Qt 5.9.5 без моста AT-SPI). Код: `probe
 
 ## Как устроен
 
-- `hangui_qt5_probe.cpp` → `libhangui_qt5_probe.so`. Конструктор библиотеки
+- `guiro_qt5_probe.cpp` → `libguiro_qt5_probe.so`. Конструктор библиотеки
   ставит обработчик в `qtHookData[5]` (`QHooks::Startup`, тот же механизм,
   что у GammaRay). QtCore вызывает его из конструктора `QCoreApplication`;
   зонд откладывает запуск до цикла событий и:
   - вызывает `QAccessible::setActive(true)`;
-  - слушает `$XDG_RUNTIME_DIR/hangui/qt-<pid>.sock` (`QLocalServer`, только
+  - слушает `$XDG_RUNTIME_DIR/guiro/qt-<pid>.sock` (`QLocalServer`, только
     владелец);
   - на `{"cmd":"tree"}` отдаёт окна (`QGuiApplication::topLevelWindows`),
     у `QQuickWindow` — дерево `QQuickItem` (класс, `objectName`, видимость,
@@ -23,11 +23,11 @@ kesl-gui 12.5 со своим Qt 5.9.5 без моста AT-SPI). Код: `probe
   `qtdeclarative5-dev_5.9.5-0ubuntu1.1`), линковка с библиотеками самого
   kesl (`-Wl,--no-undefined`), `-static-libstdc++`, rpath на
   `/opt/kaspersky/kesl/lib64/gui`.
-- Запуск: `systemd-run --user --setenv=LD_PRELOAD=…/libhangui_qt5_probe.so
+- Запуск: `systemd-run --user --setenv=LD_PRELOAD=…/libguiro_qt5_probe.so
   --setenv=FONTCONFIG_FILE=/opt/kaspersky/kesl/resource/fonts.conf
   /opt/kaspersky/kesl/libexec/kesl-gui` (не через shell-launcher, чтобы
-  preload не грузился в `/bin/sh`). Журнал: `hangui-probe: listening on
-  /run/user/1000/hangui/qt-13676.sock (Qt 5.9.5)`.
+  preload не грузился в `/bin/sh`). Журнал: `guiro-probe: listening on
+  /run/user/1000/guiro/qt-13676.sock (Qt 5.9.5)`.
 
 ## Что получилось
 

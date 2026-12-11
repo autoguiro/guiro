@@ -1,5 +1,5 @@
 {
-  "name": "hangui-electron-sample",
+  "name": "guiro-electron-sample",
   "version": "0.1.0",
   "description": "A small Electron window for the CDP rung (batch 10)",
   "main": "main.js",

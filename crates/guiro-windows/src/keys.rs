@@ -1,4 +1,4 @@
-//! Key positions (§4: evdev codes, `hangui_core::Chord`) → what `SendInput`
+//! Key positions (§4: evdev codes, `guiro_core::Chord`) → what `SendInput`
 //! is given (batch 12 task 2).
 //!
 //! A key is sent by its scan code (`KEYEVENTF_SCANCODE`), so it means a
@@ -107,7 +107,7 @@ pub(crate) fn typed(text: &str) -> Vec<Typed> {
 
 #[cfg(test)]
 mod tests {
-    use hangui_core::Chord;
+    use guiro_core::Chord;
 
     use super::*;
 

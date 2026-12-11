@@ -1,7 +1,7 @@
 //! Just enough of ELF64 (little-endian) to read an executable's dynamic
 //! section: `DT_NEEDED`, `DT_RPATH` and `DT_RUNPATH` (batch 05 task 3).
 
-use hangui_core::{Error, Result};
+use guiro_core::{Error, Result};
 
 const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;

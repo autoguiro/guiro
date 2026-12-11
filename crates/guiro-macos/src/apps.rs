@@ -2,7 +2,7 @@
 //! Dock icon and menus), as batch 13 asks.
 //!
 //! `NSWorkspace.runningApplications` is not used: it is updated through the
-//! main thread's run loop, which `hangui serve`/`mcp` never run, so in a
+//! main thread's run loop, which `guiro serve`/`mcp` never run, so in a
 //! long-lived process the list froze at its first read (measured on macOS 26:
 //! Calculator started under `serve` never appeared). Instead every call lists
 //! the pids (`proc_listallpids`) and asks `NSRunningApplication` for each.

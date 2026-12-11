@@ -3,14 +3,14 @@
 # command there in it: build and test macOS code from Windows or Linux.
 #
 #   scripts/mac-sync.sh [host] [command...]
-#   scripts/mac-sync.sh beta@betals-mac cargo test -p hangui-macos
+#   scripts/mac-sync.sh beta@betals-mac cargo test -p guiro-macos
 #
 # Files deleted here are deleted there too (the copy is replaced, `target/`
 # kept). The Mac needs Rust in ~/.cargo/bin.
 set -euo pipefail
-host=${1:-${HANGUI_MAC:-beta@betals-mac}}
+host=${1:-${GUIRO_MAC:-beta@betals-mac}}
 shift || true
-dir=${HANGUI_MAC_DIR:-hangui}
+dir=${GUIRO_MAC_DIR:-guiro}
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 tar czf - --exclude=./target --exclude=./.git . |

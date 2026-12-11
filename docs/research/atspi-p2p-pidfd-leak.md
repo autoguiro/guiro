@@ -18,23 +18,23 @@ libdbus 1.16.2 (`libdbus-1.so.3.38.3`), GLib 2.84.4.
 |---|---|
 | `true`, `xdpyinfo`, `xmessage` (X через Xwayland) | 0 |
 | GTK3-приложение под Wayland (`tests/apps/gtk3-sample.py`), запуск и kill | 0 |
-| `hangui --version` | 0 |
-| `hangui apps`, `hangui doctor` (до исправления) | **3** |
+| `guiro --version` | 0 |
+| `guiro apps`, `guiro doctor` (до исправления) | **3** |
 | клиент libatspi (`gi.repository.Atspi`, обход приложений) | **3** |
-| `hangui apps`/`tree`/`doctor`/`inspect --at` ×50, `watch --hover` ×20, `launch` ×10 (после исправления) | **0** |
+| `guiro apps`/`tree`/`doctor`/`inspect --at` ×50, `watch --hover` ×20, `launch` ×10 (после исправления) | **0** |
 
 - `strace -f -k -p <cinnamon> -e trace=pidfd_open,getsockopt` на одном
-  `hangui apps`: `getsockopt(SO_PEERPIDFD)` из libdbus, вызванный из цикла
+  `guiro apps`: `getsockopt(SO_PEERPIDFD)` из libdbus, вызванный из цикла
   libatspi в главном цикле Cinnamon, — это приём входящего p2p-соединения
   на сокет моста `/run/user/1000/at-spi2-XXXXXX/socket`.
 
 ## Причина
 
-1. **hangui:** `atspi` 0.30 подключает `atspi-connection` с фичами по умолчанию,
-   и `p2p` включён, хотя в манифесте hangui он выключен.
+1. **guiro:** `atspi` 0.30 подключает `atspi-connection` с фичами по умолчанию,
+   и `p2p` включён, хотя в манифесте guiro он выключен.
    `AccessibilityConnection::new()` при старте (`Peers::initialize_peers`)
    открывает p2p-соединение с каждым приложением, у которого есть
-   `GetApplicationBusAddress`, — по одному на процесс hangui.
+   `GetApplicationBusAddress`, — по одному на процесс guiro.
    **Исправлено:** `vendor/atspi` (тот же 0.30.0, `atspi-connection` с
    `default-features = false`) через `[patch.crates-io]`.
 2. **Чужая ошибка:** приложение с мостом at-spi2-atk (Cinnamon, любое
@@ -51,7 +51,7 @@ libdbus 1.16.2 (`libdbus-1.so.3.38.3`), GLib 2.84.4.
 Известных issue в at-spi2-core, linuxmint/cinnamon и linuxmint/muffin поиск не
 нашёл (2026-12-11).
 
-## Воспроизведение без hangui
+## Воспроизведение без guiro
 
 `docs/research/atspi-p2p-pidfd-repro.sh [N]` — запускает GTK3-приложение, берёт
 его p2p-адрес (`GetApplicationBusAddress`) и подключает к нему N коротких
@@ -62,12 +62,12 @@ libdbus 1.16.2 (`libdbus-1.so.3.38.3`), GLib 2.84.4.
 dead pids behind the pidfds: 30
 ```
 
-## Защита в hangui
+## Защита в guiro
 
-- hangui не открывает p2p-соединений (п. 1).
+- guiro не открывает p2p-соединений (п. 1).
 - `doctor`: строка `compositor_fds` (contracts.md §5), `warning` от 80 % лимита.
 - `scripts/e2e-a11y.sh`, `scripts/e2e-probe.sh`: не стартуют от 80 % лимита и
-  падают, если прогон оставил в композиторе больше `HANGUI_E2E_FD_GROWTH` (5) fd
+  падают, если прогон оставил в композиторе больше `GUIRO_E2E_FD_GROWTH` (5) fd
   (`scripts/compositor-fds.sh`).
 
 ## Черновик отчёта (не отправлен)

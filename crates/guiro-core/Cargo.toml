@@ -1,6 +1,6 @@
 [package]
-name = "hangui-core"
-description = "OS-independent core of hangui: node model, selectors, rendering, Provider trait"
+name = "guiro-core"
+description = "OS-independent core of guiro: node model, selectors, rendering, Provider trait"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

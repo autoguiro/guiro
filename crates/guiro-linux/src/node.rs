@@ -1,4 +1,4 @@
-//! Reading one element: AT-SPI object → `hangui_core::Node` (§1).
+//! Reading one element: AT-SPI object → `guiro_core::Node` (§1).
 
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ use atspi::proxy::text::TextProxy;
 use atspi::proxy::value::ValueProxy;
 use atspi::zbus;
 use atspi::{CoordType, Interface, ObjectRefOwned};
-use hangui_core::{Bounds, Error, Node, Result, Role, Source};
+use guiro_core::{Bounds, Error, Node, Result, Role, Source};
 
 use crate::bus::{Bus, Session, zbus_error};
 use crate::map;
@@ -52,14 +52,14 @@ impl Obj {
     }
 
     #[must_use]
-    pub(crate) fn handle(&self) -> hangui_core::Handle {
-        hangui_core::Handle::with_data(Self::key(&self.object), Arc::new(self.clone()))
+    pub(crate) fn handle(&self) -> guiro_core::Handle {
+        guiro_core::Handle::with_data(Self::key(&self.object), Arc::new(self.clone()))
     }
 }
 
 /// Recovers the AT-SPI object from a handle. A handle that never came from
 /// this provider (or an element that is gone) is `stale` (§6).
-pub(crate) fn obj_of(handle: &hangui_core::Handle) -> Result<Obj> {
+pub(crate) fn obj_of(handle: &guiro_core::Handle) -> Result<Obj> {
     handle
         .data::<Obj>()
         .cloned()
@@ -235,7 +235,7 @@ async fn read_value(
 
 /// Reads an application node: the §1 node plus the `AppInfo` its whole
 /// subtree inherits.
-pub(crate) async fn read_app(bus: &Bus, obj: Obj) -> Result<(hangui_core::Handle, Node)> {
+pub(crate) async fn read_app(bus: &Bus, obj: Obj) -> Result<(guiro_core::Handle, Node)> {
     let conn = bus.connection().connection();
     let app = {
         let accessible = obj
@@ -422,9 +422,9 @@ mod tests {
 
     #[test]
     fn a_handle_without_data_is_stale() {
-        let bare = hangui_core::Handle::opaque(":1.9 /gone");
+        let bare = guiro_core::Handle::opaque(":1.9 /gone");
         let err = obj_of(&bare).unwrap_err();
-        assert_eq!(err.code, hangui_core::ErrorCode::Stale);
+        assert_eq!(err.code, guiro_core::ErrorCode::Stale);
     }
 
     /// §1: a Wayland client has no screen coordinates, so `bounds` stays

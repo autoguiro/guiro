@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-Builds the Qt 5 probe for Windows (batch 12): hangui_qt5_probe.dll.
+Builds the Qt 5 probe for Windows (batch 12): guiro_qt5_probe.dll.
 
 .DESCRIPTION
 Needs MSVC (Visual Studio or Build Tools with the C++ workload) and a Qt 5 SDK
 for MSVC of the target's minor version: $Qt5Dir holds include\ and lib\
 (e.g. C:\Qt\5.15.2\msvc2019_64). The DLL links the target's Qt import
 libraries, so build it against the same minor release the application ships
-(hangui picks a build by that: $HANGUI_PROBE_DIR\qt5\<major.minor>\).
+(guiro picks a build by that: $GUIRO_PROBE_DIR\qt5\<major.minor>\).
 
 The application loads the probe with its own Qt DLLs and the MSVC runtime
 (/MD): build with the toolset its Qt was built with (msvc2017/2019: v14x,
@@ -17,11 +17,11 @@ NOT YET RUN on a stand (PROGRESS.md, batch 12 debt): the owner's machine has
 no Qt 5 SDK for MSVC and no Qt 5 application.
 
 .EXAMPLE
-probes\qt5\build.ps1 -Qt5Dir C:\Qt\5.15.2\msvc2019_64 -Out $env:LOCALAPPDATA\hangui\probes\qt5\5.15\hangui_qt5_probe.dll
+probes\qt5\build.ps1 -Qt5Dir C:\Qt\5.15.2\msvc2019_64 -Out $env:LOCALAPPDATA\guiro\probes\qt5\5.15\guiro_qt5_probe.dll
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Qt5Dir,
-    [string]$Out = 'hangui_qt5_probe.dll'
+    [string]$Out = 'guiro_qt5_probe.dll'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -30,12 +30,12 @@ $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.
 if (-not $vs) { throw 'MSVC (C++ build tools) not found' }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
 
-$src = Join-Path $PSScriptRoot 'hangui_qt5_probe.cpp'
+$src = Join-Path $PSScriptRoot 'guiro_qt5_probe.cpp'
 $inc = Join-Path $Qt5Dir 'include'
 $lib = Join-Path $Qt5Dir 'lib'
 $outDir = Split-Path -Parent ([IO.Path]::GetFullPath($Out))
 New-Item -ItemType Directory -Force $outDir | Out-Null
-$obj = Join-Path ([IO.Path]::GetTempPath()) "hangui_qt5_probe-$PID.obj"
+$obj = Join-Path ([IO.Path]::GetTempPath()) "guiro_qt5_probe-$PID.obj"
 
 $includes = @('', 'QtCore', 'QtGui', 'QtWidgets', 'QtNetwork', 'QtQuick', 'QtQml') |
     ForEach-Object { "/I`"$((Join-Path $inc $_).TrimEnd('\'))`"" }

@@ -6,11 +6,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, FixtureProvider,
     Handle, Image, Node, Provider, Result, Shot, Source,
 };
-use hangui_mcp::{
+use guiro_mcp::{
     ActArgs, ClickAtArgs, DoctorArgs, FindArgs, Host, LaunchArgs, LaunchRequest, Launched,
     PressKeyArgs, RefArgs, ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs,
     WaitForArgs,

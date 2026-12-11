@@ -3,7 +3,7 @@
 //! kesl-gui window). Which window belongs to which application is decided
 //! by `_NET_WM_PID`.
 
-use hangui_core::{Bounds, Error, Image, Result};
+use guiro_core::{Bounds, Error, Image, Result};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, Window};
 use x11rb::rust_connection::RustConnection;

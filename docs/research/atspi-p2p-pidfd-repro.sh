@@ -1,7 +1,7 @@
 #!/bin/bash
 # Minimal reproduction: an application with the at-spi2-atk bridge keeps
 # pidfds of every client that opened a peer-to-peer AT-SPI connection to it,
-# after the client has exited. No hangui involved; only gdbus and busctl.
+# after the client has exited. No guiro involved; only gdbus and busctl.
 #
 #   docs/research/atspi-p2p-pidfd-repro.sh [N] [-- app command...]
 #

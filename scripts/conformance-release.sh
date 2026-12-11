@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Batch 16 task 12: the conformance suite against hangui built as for a
-# release, run from a folder with no hangui sources in it — the way the CI
+# Batch 16 task 12: the conformance suite against guiro built as for a
+# release, run from a folder with no guiro sources in it — the way the CI
 # of an SDK repository runs it (contracts.md §11.5). Batch 15 wires it into CI.
 #
 #   scripts/conformance-release.sh
 #
 # Leaves the local build the SDK batches 17-20 use before the first release:
-#   dist/hangui-<version>-<os>-<arch>[.exe]     → HANGUI_BIN
-#   dist/hangui-conformance-<version>.tar.gz
+#   dist/guiro-<version>-<os>-<arch>[.exe]     → GUIRO_BIN
+#   dist/guiro-conformance-<version>.tar.gz
 # Linux (WSL included) and Windows (Git Bash); needs cargo, tar, python3.
 set -euo pipefail
 
@@ -27,11 +27,11 @@ case "$(uname -m)" in
   *) arch="$(uname -m)" ;;
 esac
 
-echo "== cargo build --release -p hangui"
-cargo build --release --locked -p hangui
+echo "== cargo build --release -p guiro"
+cargo build --release --locked -p guiro
 mkdir -p dist
-binary="dist/hangui-$version-$os-$arch$exe"
-cp "${CARGO_TARGET_DIR:-target}/release/hangui$exe" "$binary"
+binary="dist/guiro-$version-$os-$arch$exe"
+cp "${CARGO_TARGET_DIR:-target}/release/guiro$exe" "$binary"
 archive="$(scripts/conformance-pack.sh "$root/dist")"
 echo "   $binary  $(wc -c < "$binary" | tr -d ' ') bytes"
 echo "   $archive"
@@ -40,14 +40,14 @@ echo "   $archive"
 # the unpacked release archive, nothing else.
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-cp "$binary" "$work/hangui$exe"
+cp "$binary" "$work/guiro$exe"
 tar -C "$work" -xzf "$archive"
-suite="$work/hangui-conformance-$version"
+suite="$work/guiro-conformance-$version"
 
 python=python3
 command -v python3 >/dev/null 2>&1 && python3 -c '' 2>/dev/null || python=python
 
 echo "== conformance from $work (no sources)"
 cd "$suite"
-"$python" run.py --bin "$work/hangui$exe"
-echo "== PASS: HANGUI_BIN=$root/$binary"
+"$python" run.py --bin "$work/guiro$exe"
+echo "== PASS: GUIRO_BIN=$root/$binary"

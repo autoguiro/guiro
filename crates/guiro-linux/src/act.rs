@@ -8,7 +8,7 @@ use atspi::proxy::editable_text::EditableTextProxy;
 use atspi::proxy::selection::SelectionProxy;
 use atspi::proxy::value::ValueProxy;
 use atspi::{Interface, ScrollType};
-use hangui_core::{Action, ActionKind, ActionOutcome, Error, Node, Result, State, Via, label};
+use guiro_core::{Action, ActionKind, ActionOutcome, Error, Node, Result, State, Via, label};
 
 use crate::bus::{Bus, zbus_error};
 use crate::map;
@@ -50,7 +50,7 @@ pub(crate) async fn perform(bus: &Bus, obj: &Obj, action: &Action) -> Result<Act
         kind => {
             return Err(
                 Error::unsupported(format!("`{kind}` is OS input, not a semantic action"))
-                    .with_fix("OS input is `hangui click`, `hangui type` and `hangui key`"),
+                    .with_fix("OS input is `guiro click`, `guiro type` and `guiro key`"),
             );
         }
     }
@@ -118,7 +118,7 @@ fn no_action(obj: &Obj, names: &[String]) -> Error {
     };
     let _ = obj;
     Error::unsupported("the element has no action that does this").with_fix(format!(
-        "native actions of the element: {available}; `hangui inspect` shows what it supports"
+        "native actions of the element: {available}; `guiro inspect` shows what it supports"
     ))
 }
 
@@ -135,7 +135,7 @@ async fn focus(conn: &atspi::zbus::Connection, obj: &Obj) -> Result<()> {
         Err(err) => Err(
             Error::unsupported(format!("GrabFocus is not available: {err}")).with_fix(
                 "GTK4 returns an error for Component.GrabFocus (batch 00): activate the element \
-                 with `hangui do invoke` instead",
+                 with `guiro do invoke` instead",
             ),
         ),
     }
@@ -242,7 +242,7 @@ fn verify(action: &Action, before: &Node, after: &Node) -> Result<()> {
                 ))
                 .with_fix(
                     "the element reports the same state as before; it may not be a checkable \
-                     element — `hangui inspect` shows its states and actions",
+                     element — `guiro inspect` shows its states and actions",
                 ));
             }
         }

@@ -14,9 +14,9 @@ JSON-фикстуре — платформенным пачкам остаётс
 
 ## Задачи
 1. Workspace: `Cargo.toml` (resolver 3, edition 2024), `rust-toolchain.toml`
-   (stable), крейты `crates/hangui-core`, `apps/hangui`. Пустые
-   `hangui-linux/windows/macos` не создавать — их создаёт своя пачка.
-2. `hangui-core`: `Node`, `Role`, `State`, `Bounds`, `Action`,
+   (stable), крейты `crates/guiro-core`, `apps/guiro`. Пустые
+   `guiro-linux/windows/macos` не создавать — их создаёт своя пачка.
+2. `guiro-core`: `Node`, `Role`, `State`, `Bounds`, `Action`,
    `ActionOutcome`, `Error` (коды §6) с `serde`; трейт `Provider` (§8) —
    зафиксировать сигнатуры и обновить §8.
 3. Селекторы: парсер (§3) с понятными ошибками (позиция + ожидание) и
@@ -35,7 +35,7 @@ JSON-фикстуре — платформенным пачкам остаётс
 8. Поля `source`/`confidence` и ошибка `disabled` (§1, §6) — с первого дня:
    `do invoke` по выключенному узлу фикстуры → exit 9.
 9. Размер (D18): `[profile.release]` из architecture.md «Поставка»;
-   зависимости с `default-features = false`; `hangui version` (§5, поле
+   зависимости с `default-features = false`; `guiro version` (§5, поле
    `protocol` = 1). Размер release-бинаря на Windows и в WSL (Linux) — в
    PROGRESS как точка отсчёта бюджета.
 
@@ -47,9 +47,9 @@ JSON-фикстуре — платформенным пачкам остаётс
 - `cargo test --workspace` покрывает: парсер (валидные/невалидные селекторы
   из §3), матчер на фикстуре (`>` vs `>>`, `:nth`, `~=`), `ambiguous`,
   `not_found`, рендер text и json (snapshot-тест строкой).
-- `hangui --fixture tests/fixtures/sample-app.json tree` печатает дерево в
+- `guiro --fixture tests/fixtures/sample-app.json tree` печатает дерево в
   формате §5; `do toggle '<selector>'` меняет `checked`; коды выхода — по §6.
-- `hangui version --format json` печатает `version`, `protocol`, `os`, `arch`.
+- `guiro version --format json` печатает `version`, `protocol`, `os`, `arch`.
 - fmt/clippy/test чисты.
 
 ## Стоп-и-спроси

@@ -12,7 +12,7 @@
 - [contracts.md](contracts.md) §1, §5.
 
 ## Задачи
-1. Крейт `crates/hangui-cdp` (`chromiumoxide` 0.9): `hangui launch --cdp`
+1. Крейт `crates/guiro-cdp` (`chromiumoxide` 0.9): `guiro launch --cdp`
    добавляет `--remote-debugging-port=0` (порт из `DevToolsActivePort`),
    `CdpProvider`: `Accessibility.getFullAXTree` → узлы `source: "cdp"`,
    действия через `DOM`/`Input`. Проверить на VS Code и одном

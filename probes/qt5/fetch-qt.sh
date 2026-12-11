@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fetches one Qt 5 version without root: .deb files from distribution archives,
-# unpacked with `dpkg -x` into $HANGUI_DEPS/qt-<version>/root (default ~/hangui-deps).
+# unpacked with `dpkg -x` into $GUIRO_DEPS/qt-<version>/root (default ~/guiro-deps).
 #
 #   fetch-qt.sh 5.9.5   Ubuntu 18.04 (bionic) archive: the Qt of kesl-gui
 #   fetch-qt.sh 5.15    this Debian/Ubuntu's own Qt 5 (`apt-get download`, no root)
@@ -11,7 +11,7 @@
 # Libraries the unpacked Qt needs and this system lacks are listed at the end.
 set -euo pipefail
 VERSION="${1:?usage: fetch-qt.sh 5.9.5|5.15}"
-DEPS="${HANGUI_DEPS:-$HOME/hangui-deps}/qt-$VERSION"
+DEPS="${GUIRO_DEPS:-$HOME/guiro-deps}/qt-$VERSION"
 mkdir -p "$DEPS/debs" "$DEPS/root"
 cd "$DEPS/debs"
 

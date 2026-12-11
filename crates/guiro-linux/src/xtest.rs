@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use hangui_core::{Chord, Error, KEY_LEFTSHIFT, MouseButton, Result};
+use guiro_core::{Chord, Error, KEY_LEFTSHIFT, MouseButton, Result};
 use x11rb::connection::{Connection, RequestConnection as _};
 use x11rb::protocol::xproto::{
     Atom, AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, Window,
@@ -316,9 +316,9 @@ pub(crate) fn plan(keymap: &[(u8, Vec<u32>)], text: &str) -> Result<Vec<Place>> 
     ))
     .with_fix(if elsewhere {
         "the characters are on another layout of this keymap: switch to it and run again, \
-         or use `hangui do set_value` on the element"
+         or use `guiro do set_value` on the element"
     } else {
-        "add a layout that has them (`setxkbmap us,ru`), or use `hangui do set_value` on the \
+        "add a layout that has them (`setxkbmap us,ru`), or use `guiro do set_value` on the \
          element"
     }))
 }
@@ -370,7 +370,7 @@ mod tests {
     #[test]
     fn missing_characters_are_listed_once_and_nothing_is_typed() {
         let err = plan(&us_ru(), "hмм€").unwrap_err();
-        assert_eq!(err.code, hangui_core::ErrorCode::Unsupported);
+        assert_eq!(err.code, guiro_core::ErrorCode::Unsupported);
         assert!(err.message.contains("'м', '€'"), "{}", err.message);
         let err = plan(&us_ru(), "р").unwrap_err();
         assert!(err.fix.unwrap().contains("another layout"));

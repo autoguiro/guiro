@@ -1,10 +1,10 @@
-//! `hangui doctor [<app>]`, the CDP rung: which applications have a DevTools
+//! `guiro doctor [<app>]`, the CDP rung: which applications have a DevTools
 //! port, and whether `<app>` is Chromium/Electron — then its web content has
 //! a tree only over CDP (or over AT-SPI with `--force-renderer-accessibility`).
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{Check, CheckStatus};
+use guiro_core::{Check, CheckStatus};
 
 use crate::registry;
 
@@ -97,7 +97,7 @@ pub fn doctor(app: Option<&str>) -> Vec<Check> {
     let endpoints = registry::endpoints();
     let Some(app) = app else {
         let detail = if endpoints.is_empty() {
-            "cdp: no application started with `hangui launch --cdp`".to_owned()
+            "cdp: no application started with `guiro launch --cdp`".to_owned()
         } else {
             format!(
                 "cdp: {}",
@@ -149,7 +149,7 @@ pub fn doctor(app: Option<&str>) -> Vec<Check> {
             exe.display()
         ),
         Some(format!(
-            "hangui launch --cdp -- {} (close a running instance first, or add \
+            "guiro launch --cdp -- {} (close a running instance first, or add \
              --user-data-dir=<dir>: a second instance hands over to the first and exits)",
             exe.display()
         )),
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn chromium_is_known_by_the_files_next_to_it() {
-        let dir = std::env::temp_dir().join(format!("hangui-cdp-doc-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("guiro-cdp-doc-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("code");
         std::fs::write(&exe, "").unwrap();

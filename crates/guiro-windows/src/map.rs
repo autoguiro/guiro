@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use hangui_core::{ActionKind, Bounds, Node, Role, Source, State};
+use guiro_core::{ActionKind, Bounds, Node, Role, Source, State};
 
 /// `UIA_*ControlTypeId` (UIAutomationClient.h): 50000 + index into
 /// [`CONTROL_TYPES`].
@@ -80,7 +80,7 @@ const EXPANDED: i32 = 1;
 const PARTIALLY_EXPANDED: i32 = 2;
 const LEAF_NODE: i32 = 3;
 
-/// Everything hangui reads from one element, as the cache request returned
+/// Everything guiro reads from one element, as the cache request returned
 /// it (`uia.rs` fills it; unsupported properties stay at their default).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Props {

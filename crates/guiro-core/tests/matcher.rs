@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, FixtureProvider, Handle,
     Node, Provider, Role, Selector, Source, find, find_in, find_one,
 };
@@ -313,12 +313,12 @@ impl WithUnreadable {
 }
 
 impl Provider for WithUnreadable {
-    fn apps(&self) -> hangui_core::Result<Vec<(Handle, Node)>> {
+    fn apps(&self) -> guiro_core::Result<Vec<(Handle, Node)>> {
         let mut apps = vec![self.unreadable()];
         apps.extend(self.inner.apps()?);
         Ok(apps)
     }
-    fn children(&self, of: &Handle) -> hangui_core::Result<Vec<(Handle, Node)>> {
+    fn children(&self, of: &Handle) -> guiro_core::Result<Vec<(Handle, Node)>> {
         if of.key() == "app:7" {
             return Err(Error::new(
                 self.code,
@@ -327,28 +327,28 @@ impl Provider for WithUnreadable {
         }
         self.inner.children(of)
     }
-    fn node(&self, handle: &Handle) -> hangui_core::Result<Node> {
+    fn node(&self, handle: &Handle) -> guiro_core::Result<Node> {
         self.inner.node(handle)
     }
-    fn at_point(&self, x: i32, y: i32) -> hangui_core::Result<Option<(Handle, Node)>> {
+    fn at_point(&self, x: i32, y: i32) -> guiro_core::Result<Option<(Handle, Node)>> {
         self.inner.at_point(x, y)
     }
-    fn focused(&self) -> hangui_core::Result<Option<(Handle, Node)>> {
+    fn focused(&self) -> guiro_core::Result<Option<(Handle, Node)>> {
         self.inner.focused()
     }
-    fn parent(&self, handle: &Handle) -> hangui_core::Result<Option<Handle>> {
+    fn parent(&self, handle: &Handle) -> guiro_core::Result<Option<Handle>> {
         self.inner.parent(handle)
     }
-    fn perform(&self, handle: &Handle, action: &Action) -> hangui_core::Result<ActionOutcome> {
+    fn perform(&self, handle: &Handle, action: &Action) -> guiro_core::Result<ActionOutcome> {
         self.inner.perform(handle, action)
     }
-    fn subscribe(&self, kinds: &[EventKind]) -> hangui_core::Result<()> {
+    fn subscribe(&self, kinds: &[EventKind]) -> guiro_core::Result<()> {
         self.inner.subscribe(kinds)
     }
-    fn next_event(&self, timeout: Duration) -> hangui_core::Result<Option<Event>> {
+    fn next_event(&self, timeout: Duration) -> guiro_core::Result<Option<Event>> {
         self.inner.next_event(timeout)
     }
-    fn pointer(&self) -> hangui_core::Result<(i32, i32)> {
+    fn pointer(&self) -> guiro_core::Result<(i32, i32)> {
         self.inner.pointer()
     }
     fn doctor(&self) -> Vec<Check> {

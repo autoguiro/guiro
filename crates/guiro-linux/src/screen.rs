@@ -1,7 +1,7 @@
 //! Windows, pixels and input for the `vision` rung (batch 07): what batch 06
 //! built for `screenshot` and `click --at`, offered without a tree.
 
-use hangui_core::{Action, Bounds, Image, Result};
+use guiro_core::{Action, Bounds, Image, Result};
 
 use crate::capture::{self, X11Capture};
 

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{
+use guiro_core::{
     ActionKind, Bounds, Error, ErrorCode, FixtureProvider, Node, Provider, Role, Selector, Source,
     State, TreeOptions, error_text, find_one, json, node_details, node_line, read_tree, tree_text,
 };
@@ -279,7 +279,7 @@ fn an_error_text_lists_candidates_and_the_fix() {
     .with_fix("narrow the selector");
     assert_eq!(
         error_text(&err),
-        r#"hangui: ambiguous: 2 nodes match "button[name~="scan"]"
+        r#"guiro: ambiguous: 2 nodes match "button[name~="scan"]"
   1. window > button "Scan"
   2. window > button "Scan now"
   fix: narrow the selector"#

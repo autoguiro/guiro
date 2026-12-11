@@ -18,7 +18,7 @@ pub use detect::{
 pub use ocr::{Ocr, REGION_CONFIDENCE, TextReader, merge_neighbours, upscale};
 pub use provider::{Screen, ScreenWindow, VisionProvider};
 
-use hangui_core::{Check, CheckStatus};
+use guiro_core::{Check, CheckStatus};
 
 /// `doctor`: are the OCR models in the cache, or will the first `vision`
 /// download them.
@@ -43,7 +43,7 @@ pub fn doctor() -> Check {
                 size as f64 / 1_000_000.0
             )),
             fix: Some(
-                "`hangui fetch ocr` now; without network put the files there by hand".to_owned(),
+                "`guiro fetch ocr` now; without network put the files there by hand".to_owned(),
             ),
         }
     }

@@ -68,14 +68,14 @@ def main():
     args = parser.parse_args()
     if args.backend:
         os.environ["GDK_BACKEND"] = args.backend
-    if args.no_a11y and not os.environ.get("HANGUI_SAMPLE_NO_A11Y"):
+    if args.no_a11y and not os.environ.get("GUIRO_SAMPLE_NO_A11Y"):
         # GTK reads NO_AT_BRIDGE while its library loads, so it has to be in
         # the environment of a fresh process: re-exec once with it set.
         os.environ["NO_AT_BRIDGE"] = "1"
-        os.environ["HANGUI_SAMPLE_NO_A11Y"] = "1"
+        os.environ["GUIRO_SAMPLE_NO_A11Y"] = "1"
         os.execv(sys.executable, [sys.executable, *sys.argv])
-    GLib.set_prgname("hangui-sample")
-    GLib.set_application_name("hangui-sample")
+    GLib.set_prgname("guiro-sample")
+    GLib.set_application_name("guiro-sample")
     if not args.no_a11y:
         enable_atspi()
     sample = Sample(args.rows)
@@ -96,7 +96,7 @@ class Sample:
         self.rows = rows
         self.focus_cycle = []
         self.focus_index = 0
-        self.window = Gtk.Window(title="hangui sample")
+        self.window = Gtk.Window(title="guiro sample")
         self.window.set_name("sample_window")
         self.window.set_default_size(680, 560)
         self.window.connect("destroy", Gtk.main_quit)

@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use hangui_core::{
+use guiro_core::{
     Action, ActionKind, ErrorCode, FixtureProvider, MouseButton, Provider, Role, Selector, State,
     Via, find_one,
 };
@@ -19,7 +19,7 @@ fn sample() -> FixtureProvider {
     FixtureProvider::from_file(&fixture("sample-app.json")).unwrap()
 }
 
-fn handle(provider: &FixtureProvider, selector: &str) -> hangui_core::Handle {
+fn handle(provider: &FixtureProvider, selector: &str) -> guiro_core::Handle {
     let parsed = Selector::parse(selector).unwrap();
     find_one(provider, &parsed).unwrap().handle
 }
@@ -155,12 +155,12 @@ fn input_actions_are_reported_as_input() {
 fn a_handle_that_is_not_in_the_file_is_stale() {
     let provider = sample();
     let err = provider
-        .node(&hangui_core::Handle::opaque("f0/99"))
+        .node(&guiro_core::Handle::opaque("f0/99"))
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Stale);
     assert_eq!(err.exit_code(), 8);
     let err = provider
-        .children(&hangui_core::Handle::opaque("nonsense"))
+        .children(&guiro_core::Handle::opaque("nonsense"))
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Stale);
 }
@@ -184,10 +184,10 @@ fn a_fixture_can_be_built_from_a_string() {
     )
     .unwrap();
     let apps = provider.apps().unwrap();
-    assert_eq!(apps[0].1.source, hangui_core::Source::Probe);
+    assert_eq!(apps[0].1.source, guiro_core::Source::Probe);
     let windows = provider.children(&apps[0].0).unwrap();
     assert_eq!(windows[0].1.name.as_deref(), Some("W"));
-    assert_eq!(windows[0].1.source, hangui_core::Source::Probe);
+    assert_eq!(windows[0].1.source, guiro_core::Source::Probe);
 }
 
 #[test]
