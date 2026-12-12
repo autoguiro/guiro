@@ -134,14 +134,14 @@ guiro launch [--probe auto|qt5|qt6|none] [--cdp] [--timeout MS] -- <cmd> [args]
 guiro apps                                 [--format text|json]
 guiro tree [<selector>] [--depth N] [--all] [--source S] [--format text|json]
 guiro screenshot (<selector> | --app A | --screen) -o <file.png>
-guiro find <selector>                      [--format text|json]
-guiro inspect (<selector> | --at X,Y | --focused) [--format text|json]
+guiro find <selector> [--source S]         [--format text|json]
+guiro inspect (<selector> | --at X,Y | --focused) [--source S] [--format text|json]
 guiro watch [--focus] [--hover]            поток событий до Ctrl+C
-guiro do <action> <selector> [--value V] [--no-fallback] [--dry-run]
-guiro click (<selector> | --at X,Y) [--button B] [--count N]
+guiro do <action> <selector> [--value V] [--no-fallback] [--dry-run] [--source S]
+guiro click (<selector> | --at X,Y) [--button B] [--count N] [--source S]
 guiro type <text> [--into <selector>]
 guiro key <chord>
-guiro wait <selector> [--gone] [--state S] [--timeout MS]
+guiro wait <selector> [--gone] [--state S] [--timeout MS] [--source S]
 guiro serve [--port N] [--host A] [--token T] [--keep-apps] [--exit-with PID]
                                             локальный HTTP API (§10)
 guiro a11y (status | enable)               только Linux
@@ -153,6 +153,13 @@ guiro fetch ocr [--format text|json]       скачать модели OCR в к
 ```
 
 `--fixture <file.json>` (скрытый) — подставляет провайдер-фикстуру вместо ОС.
+`--source S` (`a11y`, `probe`, `cdp`, `vision`): приложение, которое знают
+несколько источников, показывает дерево этого источника, а селектор совпадает
+только с его узлами (`Selector::only_from` — фильтр `[source="S"]` на последнем
+шаге). Без `--source` у приложения с непустым деревом доступности остаётся оно
+(§8): на Windows UIA перечисляет приложения по окнам, поэтому у Qt-приложения
+дерево UIA есть всегда, и узлы только зонда (самодельные элементы QML)
+адресуют `--source probe`: `guiro do invoke --source probe '… >> *[name="View"]'`.
 По умолчанию `tree` скрывает `offscreen`/невидимые узлы; `--all` показывает.
 
 Текстовый формат дерева (для человека и LLM, одна строка на узел):
@@ -436,12 +443,12 @@ guiro serve [--port N] [--host 127.0.0.1] [--token T] [--fixture F]
 | `POST /v1/launch` | `command`, `args?`, `env?` (объект, добавляется к окружению), `cwd?`, `probe?` (`auto`\|`qt5`\|`qt6`\|`none`), `cdp?`, `timeout_ms?`=10000 | `{"pid":…,"app":Node,"sources":[…],"log":"…"}` — после появления приложения с этим pid в дереве |
 | `POST /v1/close` | `pid`, `timeout_ms?`=5000 | `{"ok":true,"killed":false}` |
 | `POST /v1/tree` | `selector?`, `depth?`, `all?`, `source?`, `format?` (`json`\|`text`) | Node с `children` (несколько корней — массив) \| `{"text":"…"}` |
-| `POST /v1/find` | `selector`, `timeout_ms?`=0 | `{"nodes":[Node]}` |
-| `POST /v1/inspect` | `selector` \| `at:{x,y}` \| `focused:true`, `timeout_ms?`=5000 | Node |
-| `POST /v1/act` | `action` (§4), `selector?`, `at?`, `value?`, `text?`, `chord?`, `button?`, `count?`, `no_fallback?`, `timeout_ms?`=5000 | результат §4 |
-| `POST /v1/wait` | `selector`, `gone?`, `state?`, `timeout_ms?`=5000 | Node \| `{"gone":true}` |
+| `POST /v1/find` | `selector`, `source?`, `timeout_ms?`=0 | `{"nodes":[Node]}` |
+| `POST /v1/inspect` | `selector` \| `at:{x,y}` \| `focused:true`, `source?`, `timeout_ms?`=5000 | Node |
+| `POST /v1/act` | `action` (§4), `selector?`, `at?`, `value?`, `text?`, `chord?`, `button?`, `count?`, `no_fallback?`, `source?`, `timeout_ms?`=5000 | результат §4 |
+| `POST /v1/wait` | `selector`, `gone?`, `state?`, `source?`, `timeout_ms?`=5000 | Node \| `{"gone":true}` |
 | `POST /v1/screenshot` | `selector?` \| `app?` \| `screen?:true`, `timeout_ms?`=5000 | `image/png` |
-| `POST /v1/selector` | `at:{x,y}` \| `focused:true` \| `selector`, `timeout_ms?`=0 | `{"selector":"…","unique":true,"alternatives":[…]}` |
+| `POST /v1/selector` | `at:{x,y}` \| `focused:true` \| `selector`, `source?`, `timeout_ms?`=0 | `{"selector":"…","unique":true,"alternatives":[…]}` |
 | `POST /v1/fixture/reset` | — | `{"ok":true}`; без `--fixture` → `unsupported` |
 | `POST /v1/shutdown` | — | `{"ok":true}`, затем выход |
 

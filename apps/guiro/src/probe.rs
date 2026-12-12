@@ -8,11 +8,18 @@ use serde_json::json;
 use crate::cli::Command;
 use crate::cli::{Format, ProbeArg};
 
-/// The source `tree --source S` asks for: an application that has several
-/// shows that one (task 5).
+/// The source `--source S` asks for: an application that has several
+/// shows that one (task 5). `find`, `inspect`, `do`, `wait` and `click` take
+/// it too, so an element only a probe sees is addressable on Windows, where
+/// UIA lists every application with a tree (owner's answer, contracts §8).
 pub fn prefer(command: &Command) -> Option<Source> {
     match command {
-        Command::Tree { source, .. } => (*source).map(Into::into),
+        Command::Tree { source, .. }
+        | Command::Find { source, .. }
+        | Command::Inspect { source, .. }
+        | Command::Do { source, .. }
+        | Command::Wait { source, .. }
+        | Command::Click { source, .. } => (*source).map(Into::into),
         _ => None,
     }
 }

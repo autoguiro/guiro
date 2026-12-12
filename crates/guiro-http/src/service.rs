@@ -31,6 +31,9 @@ pub struct Service {
     host: Box<dyn Host>,
     fixture: Option<PathBuf>,
     provider: Option<Arc<dyn Provider>>,
+    /// The provider of the last request that named a `source`, kept for the
+    /// next one that names the same.
+    sourced: Option<(guiro_core::Source, Arc<dyn Provider>)>,
     launched: Vec<u32>,
 }
 
@@ -41,6 +44,7 @@ impl Service {
             host,
             fixture,
             provider: None,
+            sourced: None,
             launched: Vec::new(),
         }
     }
@@ -67,6 +71,7 @@ impl Service {
             }
         }
         self.provider = None;
+        self.sourced = None;
     }
 
     fn provider(&mut self) -> Result<Arc<dyn Provider>> {
@@ -78,6 +83,27 @@ impl Service {
             None => Arc::from(self.host.open()?),
         };
         self.provider = Some(provider.clone());
+        Ok(provider)
+    }
+
+    /// The provider for a request's `source?`: an application that several
+    /// sources know shows that source's tree (`probe` on Windows, where UIA
+    /// lists every application with a tree; contracts §8). A fixture has one
+    /// source and answers as it is.
+    fn provider_of(&mut self, source: Option<&str>) -> Result<Arc<dyn Provider>> {
+        let Some(source) = source.map(parse_source).transpose()? else {
+            return self.provider();
+        };
+        if self.fixture.is_some() {
+            return self.provider();
+        }
+        if let Some((cached, provider)) = &self.sourced
+            && *cached == source
+        {
+            return Ok(provider.clone());
+        }
+        let provider: Arc<dyn Provider> = Arc::from(self.host.open_for(source)?);
+        self.sourced = Some((source, provider.clone()));
         Ok(provider)
     }
 
@@ -271,7 +297,7 @@ impl Service {
     // -- tree / find / inspect ----------------------------------------------------
 
     fn tree(&mut self, request: TreeBody) -> Result<Reply> {
-        let provider = self.provider()?;
+        let provider = self.provider_of(request.source.as_deref())?;
         let source = request.source.as_deref().map(parse_source).transpose()?;
         let options = TreeOptions {
             depth: request.depth,
@@ -313,8 +339,11 @@ impl Service {
     }
 
     fn find(&mut self, request: FindBody) -> Result<Reply> {
-        let provider = self.provider()?;
-        let selector = Selector::parse(&request.selector)?;
+        let provider = self.provider_of(request.source.as_deref())?;
+        let selector = only_from(
+            Selector::parse(&request.selector)?,
+            request.source.as_deref(),
+        )?;
         let matches = auto_wait(
             &format!("a match of `{}`", selector.input),
             Duration::from_millis(request.timeout_ms.unwrap_or(0)),
@@ -325,14 +354,14 @@ impl Service {
     }
 
     fn inspect(&mut self, request: TargetBody) -> Result<Reply> {
-        let provider = self.provider()?;
+        let provider = self.provider_of(request.source.as_deref())?;
         let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(5000));
         let (_, node) = target(&*provider, &request, timeout)?;
         Ok(Reply::Json(json!(node)))
     }
 
     fn selector(&mut self, request: TargetBody) -> Result<Reply> {
-        let provider = self.provider()?;
+        let provider = self.provider_of(request.source.as_deref())?;
         let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(0));
         let (handle, node) = target(&*provider, &request, timeout)?;
         Ok(Reply::Json(json!(selector_report(
@@ -357,7 +386,7 @@ impl Service {
         if let Some(chord) = &action.chord {
             Chord::parse(chord)?;
         }
-        let provider = self.provider()?;
+        let provider = self.provider_of(request.source.as_deref())?;
         let input_only = |at: Option<(i32, i32)>| -> Result<Reply> {
             provider.input(&action, at)?;
             Ok(Reply::Json(json!({
@@ -368,7 +397,7 @@ impl Service {
         };
         match (request.selector.as_deref(), request.at) {
             (Some(text), None) => {
-                let selector = Selector::parse(text)?;
+                let selector = only_from(Selector::parse(text)?, request.source.as_deref())?;
                 let name = action.kind.to_string();
                 let (handle, _) = auto_wait(
                     &format!("one visible, enabled match of `{}`", selector.input),
@@ -401,8 +430,11 @@ impl Service {
     }
 
     fn wait(&mut self, request: WaitBody) -> Result<Reply> {
-        let provider = self.provider()?;
-        let selector = Selector::parse(&request.selector)?;
+        let provider = self.provider_of(request.source.as_deref())?;
+        let selector = only_from(
+            Selector::parse(&request.selector)?,
+            request.source.as_deref(),
+        )?;
         let options = WaitOptions {
             gone: request.gone,
             state: request.state.as_deref().map(parse_state).transpose()?,
@@ -454,6 +486,14 @@ impl Service {
     }
 }
 
+/// `selector` matching only `source`'s nodes when the request names one.
+fn only_from(selector: Selector, source: Option<&str>) -> Result<Selector> {
+    Ok(match source.map(parse_source).transpose()? {
+        Some(source) => selector.only_from(source),
+        None => selector,
+    })
+}
+
 /// §10.3 `apps`: each application with the sources its map comes from.
 fn with_sources(node: &Node) -> Result<Value> {
     let mut value = serde_json::to_value(node)?;
@@ -472,7 +512,7 @@ fn target(
 ) -> Result<(Handle, Node)> {
     match (&request.selector, request.at, request.focused) {
         (Some(text), None, false) => {
-            let selector = Selector::parse(text)?;
+            let selector = only_from(Selector::parse(text)?, request.source.as_deref())?;
             auto_wait(
                 &format!("one match of `{}`", selector.input),
                 timeout,
@@ -551,6 +591,8 @@ struct TreeBody {
 struct FindBody {
     selector: String,
     #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
     timeout_ms: Option<u64>,
 }
 
@@ -562,6 +604,8 @@ struct TargetBody {
     at: Option<Point>,
     #[serde(default)]
     focused: bool,
+    #[serde(default)]
+    source: Option<String>,
     #[serde(default)]
     timeout_ms: Option<u64>,
 }
@@ -586,12 +630,16 @@ struct ActBody {
     #[serde(default)]
     no_fallback: bool,
     #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
     timeout_ms: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
 struct WaitBody {
     selector: String,
+    #[serde(default)]
+    source: Option<String>,
     #[serde(default)]
     gone: bool,
     #[serde(default)]

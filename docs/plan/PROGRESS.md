@@ -222,13 +222,6 @@ Cinnamon перезапущен в 15:37 (60 fd); в 16:10:11 перезапус
   (Tesseract — внешняя зависимость, против D18; Windows.Media.Ocr — только Windows)?
   Замер 12 на Windows: Windows.Media.Ocr вдвое быстрее, но подписи из одного знака не читает вовсе
   (Калькулятор) и в рамки попадает реже → на Windows по умолчанию тоже `ocrs`, OCR ОС — `GUIRO_OCR=os`.
-- **12, зонд и `do` на Windows (contracts §8):** UIA перечисляет приложения по окнам верхнего уровня, поэтому у
-  Qt-приложения всегда есть UIA-дерево (`child_count > 0`), и слияние отдаёт его, а не зонд. Qt 5.15 вдобавок сам
-  публикует UIA, но самодельные QML-элементы в нём пусты: окно «guiro Qt5 quick» в UIA — только заголовок, у зонда —
-  `pane "View" #viewButton (invoke)`. `guiro do invoke '… >> *[name="View"]'` → exit 3 `not_found`; достаёт только MCP
-  (`snapshot source=probe` + `act` по ссылке) и `tree --source probe`. Варианты: (а) `--source` у `do`/`find`/`wait`
-  и `source?` у HTTP `act`/`find`; (б) правило слияния «приложение, запущенное с зондом, показывает зонд» — меняет
-  и Linux (Qt с мостом AT-SPI); (в) оставить: зонд на Windows — только для чтения и MCP.
 
 ## Журнал
 

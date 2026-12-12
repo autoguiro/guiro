@@ -83,6 +83,10 @@ pub enum Command {
     /// Print every node matching a selector
     Find {
         selector: String,
+        /// Read this source's tree of an application that has several
+        /// (`probe` on Windows, where UIA always has a tree)
+        #[arg(long, value_enum, value_name = "S")]
+        source: Option<SourceArg>,
         #[arg(long, value_enum, default_value = "text")]
         format: Format,
     },
@@ -98,6 +102,10 @@ pub enum Command {
         /// The element that has the keyboard focus
         #[arg(long)]
         focused: bool,
+        /// Read this source's tree of an application that has several
+        /// (`probe` on Windows, where UIA always has a tree)
+        #[arg(long, value_enum, value_name = "S")]
+        source: Option<SourceArg>,
         #[arg(long, value_enum, default_value = "text")]
         format: Format,
     },
@@ -126,6 +134,10 @@ pub enum Command {
         /// Resolve the target and print it, without acting
         #[arg(long)]
         dry_run: bool,
+        /// Read this source's tree of an application that has several
+        /// (`probe` on Windows, where UIA always has a tree)
+        #[arg(long, value_enum, value_name = "S")]
+        source: Option<SourceArg>,
     },
 
     /// Click an element's centre or a screen position (§5, `via: input`)
@@ -140,6 +152,10 @@ pub enum Command {
         button: ButtonArg,
         #[arg(long, value_name = "N", default_value_t = 1)]
         count: u32,
+        /// Read this source's tree of an application that has several
+        /// (`probe` on Windows, where UIA always has a tree)
+        #[arg(long, value_enum, value_name = "S")]
+        source: Option<SourceArg>,
     },
 
     /// Type text as keyboard input (§5)
@@ -180,6 +196,10 @@ pub enum Command {
         /// How long to wait, in milliseconds
         #[arg(long, value_name = "MS", default_value_t = 5000)]
         timeout: u64,
+        /// Read this source's tree of an application that has several
+        /// (`probe` on Windows, where UIA always has a tree)
+        #[arg(long, value_enum, value_name = "S")]
+        source: Option<SourceArg>,
     },
 
     /// Download what guiro fetches at first use, ahead of time (§5)

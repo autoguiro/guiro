@@ -23,6 +23,7 @@ use guiro_core::{
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    let _ = ONLY_FROM.set(probe::prefer(&cli.command));
     let format = cli.command.format();
     match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
@@ -139,12 +140,15 @@ fn run(cli: &Cli) -> Result<()> {
             },
             *format,
         ),
-        Command::Find { selector, format } => find_cmd(provider, selector, *format),
+        Command::Find {
+            selector, format, ..
+        } => find_cmd(provider, selector, *format),
         Command::Inspect {
             selector,
             at,
             focused,
             format,
+            ..
         } => inspect(
             provider,
             selector.as_deref(),
@@ -159,6 +163,7 @@ fn run(cli: &Cli) -> Result<()> {
             value,
             no_fallback,
             dry_run,
+            ..
         } => perform(
             provider,
             action,
@@ -172,12 +177,14 @@ fn run(cli: &Cli) -> Result<()> {
             gone,
             state,
             timeout,
+            ..
         } => wait_cmd(provider, selector, *gone, state.as_deref(), *timeout),
         Command::Click {
             selector,
             at,
             button,
             count,
+            ..
         } => click(
             provider,
             selector.as_deref(),
@@ -209,6 +216,19 @@ fn run(cli: &Cli) -> Result<()> {
         | Command::Mcp
         | Command::Serve { .. } => Ok(()),
     }
+}
+
+/// `--source S` of the command being run (`probe::prefer`), set once in
+/// `main`: a selector then matches only that source's nodes.
+static ONLY_FROM: std::sync::OnceLock<Option<guiro_core::Source>> = std::sync::OnceLock::new();
+
+/// A selector of this command, restricted to `--source` when it was given.
+fn parse_selector(text: &str) -> std::result::Result<Selector, guiro_core::ParseError> {
+    let parsed = Selector::parse(text)?;
+    Ok(match ONLY_FROM.get().copied().flatten() {
+        Some(source) => parsed.only_from(source),
+        None => parsed,
+    })
 }
 
 /// AT-SPI merged with the probes (batch 05).
@@ -420,7 +440,7 @@ fn tree(
 ) -> Result<()> {
     let roots = match selector {
         Some(text) => {
-            let parsed = Selector::parse(text)?;
+            let parsed = parse_selector(text)?;
             let matches = find(provider, &parsed)?;
             if matches.is_empty() {
                 return Err(
@@ -486,7 +506,7 @@ fn tree(
 }
 
 fn find_cmd(provider: &dyn Provider, selector: &str, format: Format) -> Result<()> {
-    let parsed = Selector::parse(selector)?;
+    let parsed = parse_selector(selector)?;
     let matches = find(provider, &parsed)?;
     if matches.is_empty() {
         return Err(Error::not_found(format!(
@@ -533,7 +553,7 @@ fn inspect(
             .focused()?
             .ok_or_else(|| Error::not_found("no element has the keyboard focus"))?
     } else if let Some(selector) = selector {
-        let matched = find_one(provider, &Selector::parse(selector)?)?;
+        let matched = find_one(provider, &parse_selector(selector)?)?;
         let node = provider.node(&matched.handle)?;
         (matched.handle, node)
     } else {
@@ -649,7 +669,7 @@ fn perform(
         )));
     }
 
-    let parsed = Selector::parse(selector)?;
+    let parsed = parse_selector(selector)?;
     let matched = find_one(provider, &parsed)?;
     let request = Action {
         value: value.map(str::to_owned),
@@ -735,7 +755,7 @@ fn key_cmd(provider: &dyn Provider, chord: &str) -> Result<()> {
 
 /// Input aimed at the one element a selector matches (§4).
 fn act_on(provider: &dyn Provider, selector: &str, action: &Action) -> Result<()> {
-    let matched = find_one(provider, &Selector::parse(selector)?)?;
+    let matched = find_one(provider, &parse_selector(selector)?)?;
     let outcome = provider.perform(&matched.handle, action)?;
     println!(
         "ok  {} via {}  ->  {}",
@@ -756,7 +776,7 @@ fn screenshot(
 ) -> Result<()> {
     let shot = match (selector, app, screen) {
         (Some(selector), None, false) => {
-            Shot::Element(find_one(provider, &Selector::parse(selector)?)?.handle)
+            Shot::Element(find_one(provider, &parse_selector(selector)?)?.handle)
         }
         (None, Some(app), false) => Shot::App(app.to_owned()),
         (None, None, true) => Shot::Screen,
@@ -781,7 +801,7 @@ fn wait_cmd(
     state: Option<&str>,
     timeout_ms: u64,
 ) -> Result<()> {
-    let parsed = Selector::parse(selector)?;
+    let parsed = parse_selector(selector)?;
     let state = match state {
         Some(text) => Some(
             text.parse::<State>()

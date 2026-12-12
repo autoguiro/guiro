@@ -167,3 +167,18 @@ fn quote_writes_what_parse_reads() {
         assert_eq!(parse(&text).head.filters[0].value, value, "{text}");
     }
 }
+
+#[test]
+fn only_from_filters_the_last_step_by_source() {
+    let selector =
+        parse(r#"application[name="a"] >> button:nth(2)"#).only_from(guiro_core::Source::Probe);
+    let last = &selector.tail[0].1;
+    assert_eq!(last.filters.len(), 1);
+    assert_eq!(last.filters[0].attr, Attr::Source);
+    assert_eq!(last.filters[0].value, "probe");
+    assert_eq!(last.pseudos, vec![Pseudo::Nth(2)]);
+    assert!(selector.head.filters.iter().all(|f| f.attr != Attr::Source));
+
+    let alone = parse("button").only_from(guiro_core::Source::A11y);
+    assert_eq!(alone.head.filters[0].value, "a11y");
+}
