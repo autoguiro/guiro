@@ -72,7 +72,8 @@ selector := step ( combinator step )*
 combinator := ">"        прямой потомок
             | ">>"       любой потомок
 step     := (role | "*") filter* pseudo*
-filter   := "[" attr op "\"" value "\"" "]"
+filter   := "[" attr op quoted "]"
+quoted   := '"' ( знак, кроме " и \  |  '\"'  |  '\\' )* '"'
 attr     := name | id | class | value | description | native_role | app | pid | source
 op       := "="  точное | "~=" подстрока без учёта регистра | "^=" начало | "$=" конец
 pseudo   := ":nth(N)"  (с 1, среди совпавших у одного родителя)
@@ -88,6 +89,13 @@ application[name="kesl-gui"] >> button[name="Scan"]
 window[name~="kaspersky"] >> tab_list > tab:nth(2)
 *[id="scanButton"]
 ```
+
+В значении `\"` — кавычка, `\\` — обратная косая черта; другой знак после `\`
+— ошибка разбора. Генераторы селекторов (`selector_for`, §10.3 `selector`)
+экранируют так же (`guiro_core::quote`), поэтому `id` и имя с кавычкой
+остаются короткой формой. В оболочке селектор обычно в одинарных кавычках
+(`'*[name="say \"hi\""]'`); в cmd.exe — в двойных, с `\"` вместо каждой `"`
+(`"application[name=\"Taskmgr\"]"`).
 
 `find` возвращает все совпадения; действия требуют ровно одно совпадение,
 иначе ошибка `ambiguous` со списком кандидатов.
