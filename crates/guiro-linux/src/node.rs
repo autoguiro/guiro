@@ -179,14 +179,49 @@ pub(crate) async fn read(conn: &zbus::Connection, obj: &Obj, session: Session) -
     node.value = read_value(conn, obj, &interfaces, role).await;
 
     let mut native_actions: Vec<String> = Vec::new();
+    let process = obj.object.name().map(|name| name.as_str().to_string());
     if interfaces.contains(Interface::Action)
+        && !process.as_ref().is_some_and(|name| silent_on_actions(name))
         && let Ok(action) = proxy!(ActionProxy, conn, obj)
-        && let Ok(names) = action_names(&action).await
     {
-        native_actions = names;
+        match tokio::time::timeout(OPTIONAL_CALL, action_names(&action)).await {
+            Ok(Ok(names)) => native_actions = names,
+            Ok(Err(_)) => {}
+            Err(_) => {
+                if let Some(name) = process {
+                    mark_silent_on_actions(name);
+                }
+            }
+        }
     }
     node.actions = map::actions(role, &states, interfaces, &native_actions);
     Ok(node)
+}
+
+/// How long an element may take to list its actions. WebKitGTK's web
+/// process never answers `GetActions` on some nodes (lumepeer-desktop on the
+/// debian stand, 2026-12-12), and zbus waits for a reply forever: without
+/// a limit one such node hangs every search that passes it. No answer in
+/// time reads as no actions.
+pub(crate) const OPTIONAL_CALL: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Bus names (processes) that once let `GetActions` run out of time: they
+/// are not asked again in this guiro process, so a web page of 30 nodes costs
+/// one timeout, not 30.
+static SILENT_ON_ACTIONS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn silent_on_actions(name: &str) -> bool {
+    SILENT_ON_ACTIONS
+        .lock()
+        .is_ok_and(|names| names.iter().any(|n| n == name))
+}
+
+fn mark_silent_on_actions(name: String) {
+    if let Ok(mut names) = SILENT_ON_ACTIONS.lock()
+        && !names.contains(&name)
+    {
+        names.push(name);
+    }
 }
 
 /// The machine names of an element's actions. `GetActions` gives the
@@ -384,11 +419,171 @@ pub(crate) fn atspi_error_to_zbus(err: atspi::AtspiError) -> zbus::Error {
     }
 }
 
+/// `GetChildren` read without the typed reply. WebKitGTK names the
+/// accessible root of its web process by a well-known bus name
+/// (`org.webkit.app-…`) where AT-SPI expects a unique one (`:1.42`); the
+/// typed `ObjectRef` refuses the whole list then, and every search that
+/// passes the application fails. Here a well-known name becomes its owner
+/// (`GetNameOwner`), so the web content is walked too; a reference whose
+/// name has no owner (a null child, a process gone) is left out.
+pub(crate) async fn children_raw(
+    conn: &atspi::zbus::Connection,
+    parent: &atspi::ObjectRefOwned,
+) -> atspi::zbus::Result<Vec<atspi::ObjectRefOwned>> {
+    use atspi::zbus::names::UniqueName;
+    use atspi::zbus::zvariant::OwnedObjectPath;
+
+    let Some(name) = parent.name() else {
+        return Ok(Vec::new());
+    };
+    let reply = conn
+        .call_method(
+            Some(name.as_str()),
+            parent.path().as_str(),
+            Some("org.a11y.atspi.Accessible"),
+            "GetChildren",
+            &(),
+        )
+        .await?;
+    let raw: Vec<(String, OwnedObjectPath)> = reply.body().deserialize()?;
+    let mut children = Vec::with_capacity(raw.len());
+    for (name, path) in raw {
+        let owner = if name.starts_with(':') {
+            name
+        } else if name.is_empty() {
+            continue;
+        } else {
+            let Ok(reply) = conn
+                .call_method(
+                    Some("org.freedesktop.DBus"),
+                    "/org/freedesktop/DBus",
+                    Some("org.freedesktop.DBus"),
+                    "GetNameOwner",
+                    &(name.as_str(),),
+                )
+                .await
+            else {
+                continue;
+            };
+            let Ok(owner) = reply.body().deserialize::<String>() else {
+                continue;
+            };
+            owner
+        };
+        let Ok(unique) = UniqueName::try_from(owner) else {
+            continue;
+        };
+        children.push(atspi::ObjectRef::new_owned(unique, path.into_inner()));
+    }
+    Ok(children)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use atspi::zbus::names::UniqueName;
     use atspi::zbus::zvariant::ObjectPath;
+
+    /// lumepeer-desktop (WebKitGTK) on the debian stand: one child named
+    /// `org.webkit.app-…` made every unscoped search fail with
+    /// "Invalid unique name".
+    #[test]
+    fn a_child_named_by_a_well_known_bus_name_is_walked() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+
+        use atspi::zbus::names::UniqueName;
+        use atspi::zbus::zvariant::{ObjectPath, OwnedObjectPath};
+
+        struct Web;
+        #[zbus::interface(name = "org.a11y.atspi.Accessible")]
+        impl Web {
+            fn get_children(&self) -> Vec<(String, OwnedObjectPath)> {
+                Vec::new()
+            }
+        }
+        struct Root;
+        #[zbus::interface(name = "org.a11y.atspi.Accessible")]
+        impl Root {
+            fn get_children(&self) -> Vec<(String, OwnedObjectPath)> {
+                let path = |p: &str| OwnedObjectPath::try_from(p.to_string()).unwrap();
+                vec![
+                    (
+                        "org.webkit.app-test".into(),
+                        path("/org/a11y/webkit/accessible/root"),
+                    ),
+                    (String::new(), path("/org/a11y/atspi/null")),
+                    ("org.gone.app".into(), path("/gone")),
+                ]
+            }
+        }
+
+        let mut daemon = Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon runs the fake AT-SPI bus");
+        let mut address = String::new();
+        BufReader::new(daemon.stdout.take().unwrap())
+            .read_line(&mut address)
+            .unwrap();
+        let address = address.trim().to_string();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (typed_failed, children, web) = runtime.block_on(async {
+            let builder = || zbus::connection::Builder::address(address.as_str()).unwrap();
+            let web = builder()
+                .name("org.webkit.app-test")
+                .unwrap()
+                .serve_at("/org/a11y/webkit/accessible/root", Web)
+                .unwrap()
+                .build()
+                .await
+                .unwrap();
+            let app = builder()
+                .serve_at("/org/a11y/atspi/accessible/root", Root)
+                .unwrap()
+                .build()
+                .await
+                .unwrap();
+            let client = builder().build().await.unwrap();
+            let app_name = app.unique_name().unwrap().to_string();
+            let typed = atspi::proxy::accessible::AccessibleProxy::builder(&client)
+                .destination(app_name.clone())
+                .unwrap()
+                .path("/org/a11y/atspi/accessible/root")
+                .unwrap()
+                .build()
+                .await
+                .unwrap();
+            let typed_failed = typed.get_children().await.is_err();
+            let parent = atspi::ObjectRef::new_owned(
+                UniqueName::try_from(app_name).unwrap(),
+                ObjectPath::try_from("/org/a11y/atspi/accessible/root").unwrap(),
+            );
+            let children = children_raw(&client, &parent).await.unwrap();
+            (
+                typed_failed,
+                children,
+                web.unique_name().unwrap().to_string(),
+            )
+        });
+        let _ = daemon.kill();
+        let _ = daemon.wait();
+        assert!(typed_failed, "the typed reply refuses a well-known name");
+        assert_eq!(
+            children.len(),
+            1,
+            "the null child and the name without owner are left out"
+        );
+        assert_eq!(children[0].name().unwrap().as_str(), web);
+        assert_eq!(
+            children[0].path().as_str(),
+            "/org/a11y/webkit/accessible/root"
+        );
+    }
 
     fn obj(name: &'static str, path: &'static str) -> ObjectRefOwned {
         atspi::ObjectRef::new_owned(

@@ -24,3 +24,7 @@ libloading = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
+
+# A private D-Bus with fake AT-SPI objects (`node::children_raw`).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", default-features = false, features = ["tokio"] }

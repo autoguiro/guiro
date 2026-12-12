@@ -67,9 +67,16 @@ impl AtSpiProvider {
                     return (index, Err(Error::stale("null object reference")));
                 };
                 let handle = obj.handle();
-                let result = node::read(bus.connection().connection(), &obj, bus.session())
-                    .await
-                    .map(|node| (handle, node));
+                let read = node::read(bus.connection().connection(), &obj, bus.session());
+                let result = match tokio::time::timeout(ELEMENT_READ, read).await {
+                    Ok(result) => result.map(|node| (handle, node)),
+                    // An element that does not answer is left out like one
+                    // that vanished, instead of hanging the whole walk.
+                    Err(_) => Err(Error::stale(format!(
+                        "the element did not answer in {} s",
+                        ELEMENT_READ.as_secs()
+                    ))),
+                };
                 (index, result)
             });
         }
@@ -79,6 +86,10 @@ impl AtSpiProvider {
 
 /// Waits for every read of a batch. A task that panicked is an error, not a
 /// missing element.
+/// The longest one element may take to be read, all its properties
+/// together; see `node::OPTIONAL_CALL` for why there is a limit at all.
+const ELEMENT_READ: Duration = Duration::from_secs(5);
+
 async fn collect(mut set: JoinSet<Read>) -> Result<Vec<(Handle, Node)>> {
     let mut reads = Vec::with_capacity(set.len());
     while let Some(joined) = set.join_next().await {
@@ -147,10 +158,14 @@ impl Provider for AtSpiProvider {
                     .as_accessible_proxy(bus.connection().connection())
                     .await
                     .map_err(|err| zbus_error("the element", into_zbus(err)))?;
-                let children = accessible
-                    .get_children()
-                    .await
-                    .map_err(|err| zbus_error("the children of the element", err))?;
+                let children = match accessible.get_children().await {
+                    Ok(children) => children,
+                    // One child with a well-known bus name makes the typed
+                    // reply fail as a whole: read it raw instead.
+                    Err(first) => node::children_raw(bus.connection().connection(), &parent.object)
+                        .await
+                        .map_err(|_| zbus_error("the children of the element", first))?,
+                };
                 // Descendants inherit `app`/`pid`; a handle that arrived
                 // without one (hit-test, focus) asks the element instead.
                 let app = match &parent.app {
