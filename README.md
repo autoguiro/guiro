@@ -32,8 +32,8 @@ probes are inside the binary, and the OCR models are downloaded on first use
 | macOS Apple silicon / Intel | `guiro-<version>-macos-arm64.tar.gz` / `-macos-x86_64.tar.gz` |
 
 ```sh
-tar -xzf guiro-0.2.1-linux-x86_64.tar.gz
-sudo install guiro-0.2.1-linux-x86_64/guiro /usr/local/bin/   # or anywhere on PATH
+tar -xzf guiro-0.2.2-linux-x86_64.tar.gz
+sudo install guiro-0.2.2-linux-x86_64/guiro /usr/local/bin/   # or anywhere on PATH
 ```
 
 `SHA256SUMS` in the release lists the sum of every file.
