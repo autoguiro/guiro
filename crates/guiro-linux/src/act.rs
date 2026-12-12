@@ -29,7 +29,7 @@ pub(crate) async fn perform(bus: &Bus, obj: &Obj, action: &Action) -> Result<Act
 
     match action.kind {
         ActionKind::Invoke => activate(conn, obj, None).await?,
-        ActionKind::Toggle => activate(conn, obj, None).await?,
+        ActionKind::Toggle => activate(conn, obj, Some(&map::TOGGLE_NAMES)).await?,
         ActionKind::Expand | ActionKind::Collapse => {
             // Idempotent: GTK's expander offers only `Activate`, which would
             // toggle an element that is already in the wanted state back.
@@ -86,12 +86,7 @@ async fn activate(
         .await
         .map_err(|err| zbus_error("the actions of the element", err))?;
     let index = match preferred {
-        Some(wanted) => wanted.iter().find_map(|name| {
-            names
-                .iter()
-                .position(|have| have.eq_ignore_ascii_case(name))
-                .map(|index| i32::try_from(index).unwrap_or(i32::MAX))
-        }),
+        Some(wanted) => map::first_index(&names, wanted),
         None => map::invoke_index(&names),
     };
     let Some(index) = index else {
@@ -286,7 +281,8 @@ pub(crate) async fn plan(bus: &Bus, obj: &Obj, action: &Action) -> Result<String
         .map_err(|err| zbus_error("the element", crate::provider::into_zbus(err)))?;
     let interfaces = accessible.get_interfaces().await.unwrap_or_default();
     Ok(match action.kind {
-        ActionKind::Invoke | ActionKind::Toggle => planned_action(conn, obj, None).await?,
+        ActionKind::Invoke => planned_action(conn, obj, None).await?,
+        ActionKind::Toggle => planned_action(conn, obj, Some(&map::TOGGLE_NAMES)).await?,
         ActionKind::Expand => planned_action(conn, obj, Some(&EXPAND_NAMES)).await?,
         ActionKind::Collapse => planned_action(conn, obj, Some(&COLLAPSE_NAMES)).await?,
         ActionKind::Focus => "Component.GrabFocus".to_owned(),
@@ -326,12 +322,7 @@ async fn planned_action(
         .await
         .map_err(|err| zbus_error("the actions of the element", err))?;
     let index = match preferred {
-        Some(wanted) => wanted.iter().find_map(|name| {
-            names
-                .iter()
-                .position(|have| have.eq_ignore_ascii_case(name))
-                .map(|index| i32::try_from(index).unwrap_or(i32::MAX))
-        }),
+        Some(wanted) => map::first_index(&names, wanted),
         None => map::invoke_index(&names),
     };
     let Some(index) = index else {

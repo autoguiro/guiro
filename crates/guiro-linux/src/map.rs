@@ -218,8 +218,18 @@ pub(crate) fn actions(
 /// (`win.close`, `default.activate`); those are deliberately not `invoke`.
 pub(crate) const INVOKE_NAMES: [&str; 4] = ["click", "press", "activate", "jump"];
 
+/// `toggle`: Qt 5 and Qt 6 name a check box's action `Toggle` (and offer no
+/// `click`: VLC 3 under KDE Plasma, 2026-12-12); GTK's is `click`.
+pub(crate) const TOGGLE_NAMES: [&str; 5] = ["toggle", "click", "press", "activate", "jump"];
+
 pub(crate) fn invoke_index(native_actions: &[String]) -> Option<i32> {
-    INVOKE_NAMES.iter().find_map(|wanted| {
+    first_index(native_actions, &INVOKE_NAMES)
+}
+
+/// The index, in the list AT-SPI gave, of the first of `wanted` the element
+/// has; toolkit capitalisation does not matter.
+pub(crate) fn first_index(native_actions: &[String], wanted: &[&str]) -> Option<i32> {
+    wanted.iter().find_map(|wanted| {
         native_actions
             .iter()
             .position(|name| name.eq_ignore_ascii_case(wanted))
@@ -392,6 +402,16 @@ mod tests {
         assert_eq!(invoke_index(&["Click".to_owned()]), Some(0));
         assert_eq!(invoke_index(&["win.close".to_owned()]), None);
         assert_eq!(invoke_index(&["default.activate".to_owned()]), None);
+    }
+
+    /// Qt's check box offers `Toggle` and `SetFocus` only (VLC 3, Qt 5.15):
+    /// no invoke name, but `toggle` finds it; GTK's `click` still toggles.
+    #[test]
+    fn toggle_finds_the_qt_name() {
+        let qt = ["Toggle".to_owned(), "SetFocus".to_owned()];
+        assert_eq!(invoke_index(&qt), None);
+        assert_eq!(first_index(&qt, &TOGGLE_NAMES), Some(0));
+        assert_eq!(first_index(&["click".to_owned()], &TOGGLE_NAMES), Some(0));
     }
 
     #[test]
