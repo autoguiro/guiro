@@ -28,7 +28,7 @@ case "$(uname -s)" in
     default_cmd='["/opt/kaspersky/kesl/libexec/kesl-gui"]'
     default_probe=auto
     default_press='*[name="View"]'
-    default_expect='*[name~="Protection Center"]'
+    default_expect='pane[name="Protection Center"]'
     ;;
 esac
 cmd="${GUIRO_E2E_CMD:-$default_cmd}"

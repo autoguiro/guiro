@@ -88,7 +88,7 @@ def test_multiply(guiro_app):
 def test_view_opens_protection_center(guiro_app):
     app = guiro_app("/opt/kaspersky/kesl/libexec/kesl-gui", probe="qt5")
     app.locator('*[name="View"]').invoke()
-    page = app.locator('*[name="Protection Center"]').wait(timeout=10_000)
+    page = app.locator('pane[name="Protection Center"]').wait(timeout=10_000)
     assert page["name"] == "Protection Center"
 ```
 
@@ -114,7 +114,7 @@ func TestViewOpensProtectionCenter(t *testing.T) {
 	if _, err := app.Locator(`*[name="View"]`).Invoke(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.Locator(`*[name="Protection Center"]`).Wait(ctx, guiro.Timeout(10*time.Second)); err != nil {
+	if _, err := app.Locator(`pane[name="Protection Center"]`).Wait(ctx, guiro.Timeout(10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -142,7 +142,7 @@ const kesl = useApp("/opt/kaspersky/kesl/libexec/kesl-gui", { probe: "qt5", hook
 
 test("View opens Protection Center", async () => {
   await kesl.locator('*[name="View"]').invoke();
-  const page = await kesl.locator('*[name="Protection Center"]').wait({ timeout: 10_000 });
+  const page = await kesl.locator('pane[name="Protection Center"]').wait({ timeout: 10_000 });
   expect(page.name).toBe("Protection Center");
 });
 ```
@@ -184,7 +184,7 @@ public class ProtectionCenterTests : GuiroTest<KeslGui>, IClassFixture<KeslGui>
     public async Task ViewOpensProtectionCenter()
     {
         await App!.Locator("*[name=\"View\"]").InvokeAsync();
-        await App.Locator("*[name=\"Protection Center\"]").WaitAsync(timeout: TimeSpan.FromSeconds(10));
+        await App.Locator("pane[name=\"Protection Center\"]").WaitAsync(timeout: TimeSpan.FromSeconds(10));
     }
 }
 ```
