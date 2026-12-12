@@ -266,15 +266,21 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 /// The AT-SPI bridge of Qt 5 is linked into the xcb platform code
 /// (`libQt5XcbQpa`, or the `libqxcb` plugin of older releases); a Qt built
 /// without it (kesl-gui, batch 00) has no `org.a11y.atspi` string there.
+/// Qt 6 moved it into QtGui (Qt 6.8.2 on Debian 13: none in
+/// `libQt6XcbQpa`, 36 in `libQt6Gui`), so QtGui is looked into for Qt 6 only:
+/// for Qt 5 a QtGui without the string says nothing.
 fn atspi_bridge(core: &Path, major: u32) -> Option<bool> {
     let dir = core.parent()?;
-    let candidates = [
+    let mut candidates = vec![
         dir.join(format!("libQt{major}XcbQpa.so.{major}")),
         dir.join(format!("qt{major}/plugins/platforms/libqxcb.so")),
         dir.join("plugins/platforms/libqxcb.so"),
         dir.join("platforms/libqxcb.so"),
         dir.join("../plugins/platforms/libqxcb.so"),
     ];
+    if major >= 6 {
+        candidates.insert(0, dir.join(format!("libQt{major}Gui.so.{major}")));
+    }
     let mut seen = false;
     for path in candidates.iter().filter(|path| path.is_file()) {
         seen = true;
@@ -400,6 +406,32 @@ mod tests {
         assert_eq!(info.version.as_deref(), Some("5.9.5"));
         assert_eq!(info.minor(), Some((5, 9)));
         assert_eq!(info.atspi_bridge, Some(false));
+
+        // Qt 6 keeps the bridge in QtGui, not in the xcb platform code
+        // (kwrite on Debian 13: doctor said "no bridge" next to its tree).
+        let lib6 = dir.join("lib6");
+        std::fs::create_dir_all(&lib6).unwrap();
+        std::fs::write(lib6.join("libQt6Core.so.6"), b"Qt 6.8.2 (x86_64 shared)").unwrap();
+        std::fs::write(lib6.join("libQt6XcbQpa.so.6"), b"no bridge here").unwrap();
+        std::fs::write(
+            lib6.join("libQt6Gui.so.6"),
+            b"..org.a11y.atspi.Accessible..",
+        )
+        .unwrap();
+        let app6 = dir.join("app6");
+        std::fs::write(&app6, tiny_elf(&["libQt6Core.so.6"], Some("$ORIGIN/lib6"))).unwrap();
+        let Detected::Qt(info6) = detect_qt(&app6).unwrap() else {
+            panic!("not detected as Qt 6");
+        };
+        assert_eq!(info6.major, 6);
+        assert_eq!(info6.atspi_bridge, Some(true));
+        // A Qt 5 QtGui without the string is not taken for "no bridge".
+        std::fs::write(lib.join("libQt5Gui.so.5"), b"nothing").unwrap();
+        std::fs::remove_file(lib.join("libQt5XcbQpa.so.5")).unwrap();
+        let Detected::Qt(info5) = detect_qt(&app).unwrap() else {
+            panic!("not detected as Qt 5");
+        };
+        assert_eq!(info5.atspi_bridge, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
