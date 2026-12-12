@@ -40,7 +40,7 @@ In each SDK repository (`autoguiro/guiro-py`, `guiro-go`, `guiro-ts`,
    | Repository | Registry | Credentials |
    |---|---|---|
    | guiro-py | PyPI `guiro` | trusted publishing (environment `pypi`) |
-   | guiro-ts | npm `guiro` | trusted publishing with provenance (environment `npm`); the first publish needs the secret `NPM_TOKEN` |
+   | guiro-ts | npm `@autoguiro/guiro` | trusted publishing with provenance (environment `npm`); the first publish needs the secret `NPM_TOKEN` |
    | guiro-dotnet | NuGet `Guiro`, `Guiro.Xunit` | trusted publishing via `NuGet/login` (environment `nuget`, variable `NUGET_USER`) |
    | guiro-go | Go module proxy | none: the tag is the release |
 
@@ -49,13 +49,18 @@ In each SDK repository (`autoguiro/guiro-py`, `guiro-go`, `guiro-ts`,
 - **PyPI:** pypi.org → Account → Publishing → Add a pending publisher:
   project `guiro`, owner `autoguiro`, repository `guiro-py`, workflow
   `release.yml`, environment `pypi`.
-- **npm:** create an automation (granular, publish) token and save it as the
-  secret `NPM_TOKEN` in `autoguiro/guiro-ts`. After the first publish:
-  npmjs.com → package `guiro` → Settings → Trusted publisher → GitHub
+- **npm:** the package is scoped, because npm refuses the bare name `guiro` as
+  too similar to an existing package. Create the npm organization `autoguiro`,
+  then a granular token with read and write access to the `@autoguiro` scope and
+  "Bypass two-factor authentication" ticked (without it the publish fails with
+  `EOTP`), and save it as the secret `NPM_TOKEN` in `autoguiro/guiro-ts`.
+  After the first publish:
+  npmjs.com → package `@autoguiro/guiro` → Settings → Trusted publisher → GitHub
   Actions, `autoguiro` / `guiro-ts` / `release.yml` / environment `npm`; then
   delete the secret.
 - **NuGet:** nuget.org → account → Trusted Publishing → add a policy:
   owner `autoguiro`, repository `guiro-dotnet`, workflow `release.yml`,
-  environment `nuget`. Set the repository variable `NUGET_USER` to the
+  environment `nuget`. Set the repository **variable** (not a secret: the
+  workflow reads `vars.NUGET_USER`) `NUGET_USER` to the
   nuget.org profile name.
 - **Go:** nothing.
