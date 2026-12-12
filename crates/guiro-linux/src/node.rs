@@ -75,10 +75,17 @@ macro_rules! proxy {
         match name {
             Some(name) => {
                 let destination: atspi::zbus::names::BusName = name.into();
+                // No property cache: a cached proxy asks `GetAll` for the
+                // whole interface on first use, and Qt 6's AT-SPI adaptor
+                // crashes the application on `GetAll` of `Value` (kwrite,
+                // Qt 6.8, 2026-12-12); a plain `Get` of one property works
+                // everywhere and needs no `PropertiesChanged` match rule.
                 match $ty::builder($conn)
                     .destination(destination)
                     .and_then(|builder| builder.path(path))
-                {
+                    .map(|builder| {
+                        builder.cache_properties(atspi::zbus::proxy::CacheProperties::No)
+                    }) {
                     Ok(builder) => builder.build().await,
                     Err(err) => Err(err),
                 }
@@ -332,6 +339,7 @@ async fn gtk4(conn: &zbus::Connection, element: &ObjectRefOwned) -> bool {
     let Ok(builder) = ApplicationProxy::builder(conn)
         .destination(destination)
         .and_then(|builder| builder.path("/org/a11y/atspi/accessible/root"))
+        .map(|builder| builder.cache_properties(zbus::proxy::CacheProperties::No))
     else {
         return false;
     };
@@ -582,6 +590,80 @@ mod tests {
         assert_eq!(
             children[0].path().as_str(),
             "/org/a11y/webkit/accessible/root"
+        );
+    }
+
+    /// kwrite (Qt 6.8, KDE Plasma on the debian stand) died with SIGSEGV on
+    /// `Properties.GetAll("org.a11y.atspi.Value")`, which a property-caching
+    /// zbus proxy sends on its first property read. The value is read with
+    /// one `Get`: the other properties of the interface are never asked.
+    #[test]
+    fn a_value_is_read_without_asking_for_every_property() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use atspi::zbus::names::UniqueName;
+        use atspi::zbus::zvariant::ObjectPath;
+
+        static OTHERS: AtomicUsize = AtomicUsize::new(0);
+        struct Slider;
+        #[zbus::interface(name = "org.a11y.atspi.Value")]
+        impl Slider {
+            #[zbus(property)]
+            fn current_value(&self) -> f64 {
+                4.5
+            }
+            #[zbus(property)]
+            fn minimum_value(&self) -> f64 {
+                OTHERS.fetch_add(1, Ordering::SeqCst);
+                0.0
+            }
+            #[zbus(property)]
+            fn maximum_value(&self) -> f64 {
+                OTHERS.fetch_add(1, Ordering::SeqCst);
+                10.0
+            }
+        }
+
+        let mut daemon = Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon runs the fake AT-SPI bus");
+        let mut address = String::new();
+        BufReader::new(daemon.stdout.take().unwrap())
+            .read_line(&mut address)
+            .unwrap();
+        let address = address.trim().to_string();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let value = runtime.block_on(async {
+            let builder = || zbus::connection::Builder::address(address.as_str()).unwrap();
+            let app = builder()
+                .serve_at("/org/a11y/atspi/accessible/7", Slider)
+                .unwrap()
+                .build()
+                .await
+                .unwrap();
+            let client = builder().build().await.unwrap();
+            let object = atspi::ObjectRef::new_owned(
+                UniqueName::try_from(app.unique_name().unwrap().to_string()).unwrap(),
+                ObjectPath::try_from("/org/a11y/atspi/accessible/7").unwrap(),
+            );
+            let obj = Obj { object, app: None };
+            let interfaces = atspi::InterfaceSet::new(Interface::Value);
+            read_value(&client, &obj, &interfaces, Role::Slider).await
+        });
+        let _ = daemon.kill();
+        let _ = daemon.wait();
+        assert_eq!(value.as_deref(), Some("4.5"));
+        assert_eq!(
+            OTHERS.load(Ordering::SeqCst),
+            0,
+            "only CurrentValue is read (no GetAll)"
         );
     }
 
