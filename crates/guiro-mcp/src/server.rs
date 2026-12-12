@@ -14,8 +14,8 @@ use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabiliti
 use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 
 use crate::session::{
-    ActArgs, ClickAtArgs, DoctorArgs, FindArgs, LaunchArgs, PressKeyArgs, RefArgs, Reply,
-    ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs, WaitForArgs,
+    ActArgs, ClickAtArgs, CloseArgs, DoctorArgs, FindArgs, LaunchArgs, PressKeyArgs, RefArgs,
+    Reply, ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs, WaitForArgs,
 };
 
 /// What the model is told once, at `initialize`.
@@ -26,6 +26,7 @@ Refs live until the next `snapshot`; after an action that changes the window, ta
 Selectors (for `find`, `wait_for` and tests): `application[name=\"App\"] >> button[name=\"OK\"]`; \
 `>>` any descendant, `>` child, `[name~=\"part\"]` substring, `[id=\"x\"]` the `#x`, `:nth(2)`. \
 An application that shows no tree: `launch` it (a probe reads its toolkit) or ask `doctor`. \
+Stop what you launched with `close` pid=N; `alt+f4` may only hide it in the tray. \
 Errors end with `fix:` — follow it.";
 
 #[derive(Clone)]
@@ -81,6 +82,15 @@ impl Server {
     )]
     async fn launch(&self, Parameters(args): Parameters<LaunchArgs>) -> CallToolResult {
         self.run(move |session| session.launch(&args)).await
+    }
+
+    #[tool(
+        description = "Stop an application `launch` started, by its pid: asked to quit, killed \
+                       after `timeout_ms` (default 5000), so one that hides in the tray ends too. \
+                       Other processes are never touched."
+    )]
+    async fn close(&self, Parameters(args): Parameters<CloseArgs>) -> CallToolResult {
+        self.run(move |session| session.close_app(&args)).await
     }
 
     #[tool(

@@ -5,11 +5,11 @@ use std::time::Duration;
 
 use guiro_core::{Error, ErrorCode, Result};
 use windows::Win32::Foundation::{
-    CloseHandle, HANDLE, HWND, LPARAM, STILL_ACTIVE, WAIT_OBJECT_0, WPARAM,
+    CloseHandle, FILETIME, HANDLE, HWND, LPARAM, STILL_ACTIVE, WAIT_OBJECT_0, WPARAM,
 };
 use windows::Win32::System::Threading::{
-    GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
@@ -37,6 +37,28 @@ pub fn alive(pid: u32) -> bool {
     // SAFETY: `code` outlives the call.
     unsafe { GetExitCodeProcess(handle.0, &raw mut code) }.is_ok()
         && code == u32::try_from(STILL_ACTIVE.0).unwrap_or(259)
+}
+
+/// The creation time of the process `pid` (`FILETIME` as one number): with the
+/// pid it names one process. `None` when the process cannot be opened.
+#[must_use]
+pub fn started(pid: u32) -> Option<u64> {
+    // SAFETY: query-only open; the handle is closed by `Owned`.
+    let handle = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
+    let mut created = FILETIME::default();
+    let (mut exited, mut kernel, mut user) = (created, created, created);
+    // SAFETY: the four outputs outlive the call.
+    unsafe {
+        GetProcessTimes(
+            handle.0,
+            &raw mut created,
+            &raw mut exited,
+            &raw mut kernel,
+            &raw mut user,
+        )
+    }
+    .ok()?;
+    Some((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
 }
 
 /// Asks every top-level window of `pid` to close (`WM_CLOSE`, as the title

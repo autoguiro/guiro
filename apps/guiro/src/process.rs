@@ -68,6 +68,44 @@ pub fn alive(pid: u32) -> bool {
         != Some(true)
 }
 
+/// When the process `pid` started, in the units of the OS: with the pid it
+/// names one process, since a pid is reused after its owner exits. `None` when
+/// no process has that pid.
+#[cfg(target_os = "linux")]
+pub fn started(pid: u32) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // Field 22, `starttime`; the fields after the `(comm)` begin at field 3.
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()
+}
+
+#[cfg(target_os = "macos")]
+pub fn started(pid: u32) -> Option<u64> {
+    let raw = i32::try_from(pid).ok()?;
+    let size = i32::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: `proc_bsdinfo` is plain data, valid when zeroed.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    // SAFETY: `info` is `size` bytes and outlives the call.
+    let read =
+        unsafe { libc::proc_pidinfo(raw, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (read == size).then(|| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+}
+
+#[cfg(windows)]
+pub fn started(pid: u32) -> Option<u64> {
+    guiro_windows::lifecycle::started(pid)
+}
+
+/// Other Unixes are not supported platforms: the pid alone names the process.
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+pub fn started(_pid: u32) -> Option<u64> {
+    Some(0)
+}
+
 #[cfg(windows)]
 pub fn close(pid: u32, timeout: Duration) -> Result<bool> {
     guiro_windows::lifecycle::close(pid, timeout)

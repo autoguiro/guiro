@@ -11,9 +11,9 @@ use guiro_core::{
     Handle, Image, Node, Provider, Result, Shot, Source,
 };
 use guiro_mcp::{
-    ActArgs, ClickAtArgs, DoctorArgs, FindArgs, Host, LaunchArgs, LaunchRequest, Launched,
-    PressKeyArgs, RefArgs, ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs,
-    WaitForArgs,
+    ActArgs, ClickAtArgs, CloseArgs, DoctorArgs, FindArgs, Host, LaunchArgs, LaunchRequest,
+    Launched, PressKeyArgs, RefArgs, ScreenshotArgs, Session, SnapshotArgs, TargetArgs,
+    TypeTextArgs, WaitForArgs,
 };
 
 type Inputs = Arc<Mutex<Vec<(ActionKind, Option<String>, Option<(i32, i32)>)>>>;
@@ -796,4 +796,85 @@ fn launch_without_a_probe_answers_once_the_application_is_on_the_bus() {
     }));
     let text = session.call(|s| s.launch(&args)).unwrap().text;
     assert!(text.contains("no probe answered"), "{text}");
+}
+
+/// Records what `close` was asked for; `killed` is the answer of the next
+/// call, `None` makes it fail.
+struct Closing {
+    desk: Desk,
+    calls: Arc<Mutex<Vec<(u32, Duration)>>>,
+    killed: Arc<Mutex<Option<bool>>>,
+}
+
+impl Host for Closing {
+    fn open(&self) -> Result<Box<dyn Provider>> {
+        Ok(Box::new(self.desk.clone()))
+    }
+    fn launch(&self, request: &LaunchRequest) -> Result<Launched> {
+        TestHost(self.desk.clone()).launch(request)
+    }
+    fn doctor(&self, _: Option<&str>) -> Vec<Check> {
+        Vec::new()
+    }
+    fn close(&self, pid: u32, timeout: Duration) -> Result<bool> {
+        self.calls.lock().unwrap().push((pid, timeout));
+        self.killed
+            .lock()
+            .unwrap()
+            .ok_or_else(|| Error::internal("cannot terminate"))
+    }
+}
+
+#[test]
+fn close_stops_only_what_launch_started() {
+    let (_, desk) = sample();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let killed = Arc::new(Mutex::new(None));
+    let mut session = Session::new(Box::new(Closing {
+        desk,
+        calls: calls.clone(),
+        killed: killed.clone(),
+    }));
+    let close = |session: &mut Session, timeout_ms| {
+        session.call(|s| {
+            s.close_app(&CloseArgs {
+                pid: 4242,
+                timeout_ms,
+            })
+        })
+    };
+
+    // Running, but not started by this session: never signalled.
+    let err = fails(close(&mut session, None));
+    assert_eq!(err.code, ErrorCode::NotFound);
+    assert_eq!(
+        err.fix.as_deref(),
+        Some("`close` stops only applications started with `launch`")
+    );
+    assert!(calls.lock().unwrap().is_empty());
+
+    session
+        .call(|s| {
+            s.launch(&LaunchArgs {
+                command: "/opt/app/bin/app".to_owned(),
+                args: vec!["--flag".to_owned()],
+                probe: None,
+            })
+        })
+        .unwrap();
+    // A failed `close` keeps the pid: it can be asked again.
+    assert_eq!(fails(close(&mut session, None)).code, ErrorCode::Internal);
+    *killed.lock().unwrap() = Some(true);
+    assert_eq!(
+        close(&mut session, Some(200)).unwrap().text,
+        "closed pid 4242: it did not quit in 200 ms and was killed\n"
+    );
+    assert_eq!(fails(close(&mut session, None)).code, ErrorCode::NotFound);
+    assert_eq!(
+        *calls.lock().unwrap(),
+        [
+            (4242, Duration::from_millis(5000)),
+            (4242, Duration::from_millis(200))
+        ]
+    );
 }

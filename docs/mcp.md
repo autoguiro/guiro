@@ -48,6 +48,7 @@ serves the same tools over a recorded tree.
 |---|---|---|
 | `list_apps` | — | running applications: name, pid, source of the map; "no tree" means start it with `launch` |
 | `launch` | `command`, `args?`, `probe?` | start an application with the probe (Qt on Linux, Windows and macOS): a map even without accessibility |
+| `close` | `pid`, `timeout_ms?` | stop an application `launch` started: asked to quit, killed after `timeout_ms` (5000) |
 | `snapshot` | `app?`, `selector?`, `depth?`, `source?` | the map, one line per element with a ref `[eN]`; for `source: vision`, the PNG of the window too |
 | `screenshot` | `app` or `ref` | PNG of a window or of one element |
 | `click_at` | `app`, `x`, `y` | click at a point **inside the window**, as seen in its image |
@@ -61,6 +62,28 @@ serves the same tools over a recorded tree.
 | `selector_for` | `ref` | the stable selector for a test |
 
 Selectors are described in [selectors.md](selectors.md).
+
+## Closing what `launch` started
+
+`close pid=N` is `POST /v1/close` of the HTTP API, with `N` the pid `launch`
+answered with.
+
+- The application is asked to quit: `WM_CLOSE` to its top-level windows on
+  Windows, `SIGTERM` on Linux and macOS. If it still runs after `timeout_ms`,
+  it is killed, and the answer says so.
+- An application that hides in the tray when its window closes (`kesl-gui` on
+  `alt+f4`) therefore ends too: hiding is not quitting. `press_key
+  chord="alt+f4"` only closes the window.
+- Only the process of that pid is signalled. Nothing is looked up by name, so
+  another copy of the same program (a `kesl-gui --tray-only` from the session's
+  autostart) is not touched, and neither are processes the application started.
+- A pid this server did not `launch` is `not_found`. An application that has
+  already exited is just reported closed, even if its pid now belongs to
+  another process.
+
+A single-instance program that already runs hands over to that copy or
+refuses to start: there is then nothing of yours to close. Applications still
+running when the MCP client disconnects are left running.
 
 ## The map and refs
 

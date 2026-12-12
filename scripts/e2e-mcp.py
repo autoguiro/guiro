@@ -13,6 +13,13 @@ VM is not available the GTK3 gallery stands in:
     GUIRO=target/debug/guiro GUIRO_E2E_APP=guiro-sample \
     GUIRO_E2E_KEYS='7 + 5 =' GUIRO_E2E_EXPECT=12 \
     GUIRO_E2E_PID=$! GUIRO_E2E_DISPLAY='*[name="display"]' python3 scripts/e2e-mcp.py
+
+`close` is always refused for the application above, which the script did not
+start. With `GUIRO_E2E_LAUNCH` (a JSON array: program and arguments) the
+script also launches that program and closes it; take one that is not running
+and that hides rather than quits, e.g. on the KESL stand without its tray copy
+
+    GUIRO_E2E_LAUNCH='["/opt/kaspersky/kesl/libexec/kesl-gui"]'
 """
 
 import json
@@ -27,6 +34,7 @@ APP = os.environ.get("GUIRO_E2E_APP", "gnome-calculator")
 KEYS = os.environ.get("GUIRO_E2E_KEYS", "1 7 × 2 3 =").split()
 EXPECT = os.environ.get("GUIRO_E2E_EXPECT", "391")
 DISPLAY = os.environ.get("GUIRO_E2E_DISPLAY", "edit")
+LAUNCH = os.environ.get("GUIRO_E2E_LAUNCH")
 
 
 class Client:
@@ -59,7 +67,8 @@ class Client:
             if reply.get("id") == self.next_id:
                 return reply
 
-    def call(self, name, **arguments):
+    def call(self, name, refused=False, **arguments):
+        """`refused`: the tool has to answer an error."""
         print(f"> {name} {json.dumps(arguments, ensure_ascii=False)}")
         reply = self.send("tools/call", {"name": name, "arguments": arguments})
         result = reply["result"]
@@ -67,8 +76,9 @@ class Client:
         images = sum(1 for c in result["content"] if c["type"] == "image")
         shown = text if len(text) < 1500 else text[:1500] + "\n…"
         print("< " + shown.replace("\n", "\n  ") + (f"\n  (+{images} image)" if images else ""))
-        if result.get("isError"):
-            raise SystemExit(f"FAIL: {name} answered an error")
+        if bool(result.get("isError")) != refused:
+            answered = "did not refuse" if refused else "answered an error"
+            raise SystemExit(f"FAIL: {name} {answered}")
         return text
 
     def close(self):
@@ -126,6 +136,19 @@ def main():
         if time.monotonic() > deadline:
             raise SystemExit(f"FAIL: the display does not show {EXPECT}")
         time.sleep(0.25)
+
+    # Not started by this server: `close` must leave it alone.
+    client.call("close", refused=True, pid=int(pid))
+    client.call("inspect", selector=selector)
+    if LAUNCH:
+        command, *args = json.loads(LAUNCH)
+        answer = client.call("launch", command=command, args=args)
+        started = int(re.search(r"\(pid (\d+)\)", answer).group(1))
+        client.call("close", pid=started)
+        left = client.call("list_apps")
+        if re.search(rf"\bpid {started}\b", left):
+            raise SystemExit(f"FAIL: pid {started} is still listed after close")
+        client.call("close", refused=True, pid=started)
     client.close()
     print(f"PASS: {' '.join(KEYS)} -> {EXPECT}")
 

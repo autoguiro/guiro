@@ -10,5 +10,5 @@ use crate::host::PlatformHost;
 /// `guiro mcp` serves until the client closes stdin. Nothing else may write
 /// to stdout: it is the protocol.
 pub fn serve(fixture: Option<PathBuf>) -> Result<()> {
-    serve_stdio(Session::new(Box::new(PlatformHost { fixture })))
+    serve_stdio(Session::new(Box::new(PlatformHost::new(fixture))))
 }

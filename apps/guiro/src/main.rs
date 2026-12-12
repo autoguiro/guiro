@@ -96,7 +96,7 @@ fn run(cli: &Cli) -> Result<()> {
                 keep_apps: *keep_apps,
                 exit_with: *exit_with,
             };
-            return guiro_http::serve(options, Box::new(host::PlatformHost { fixture: None }));
+            return guiro_http::serve(options, Box::new(host::PlatformHost::new(None)));
         }
         _ => {}
     }

@@ -69,6 +69,16 @@ pub struct LaunchArgs {
     pub probe: Option<String>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct CloseArgs {
+    /// The pid `launch` answered with.
+    pub pid: u32,
+    /// How long to wait for it to quit before it is killed. Default 5000.
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct ScreenshotArgs {
@@ -232,6 +242,9 @@ pub struct Session {
     sourced: Option<(Source, Arc<dyn Provider>)>,
     refs: Refs,
     budget: usize,
+    /// The pids `launch` started and `close` has not stopped: the only ones
+    /// `close` touches.
+    launched: Vec<u32>,
 }
 
 impl Session {
@@ -242,6 +255,7 @@ impl Session {
             sourced: None,
             refs: Refs::default(),
             budget: SNAPSHOT_BUDGET,
+            launched: Vec::new(),
         }
     }
 
@@ -322,6 +336,7 @@ impl Session {
             request.probe.clone_from(probe);
         }
         let mut launched = self.host.launch(&request)?;
+        self.launched.push(launched.pid);
         let mut out = format!("launched {} (pid {})\n", args.command, launched.pid);
         if let Some(note) = &launched.note {
             out.push_str(&format!("note: {note}\n"));
@@ -372,6 +387,31 @@ impl Session {
             }
             std::thread::sleep(Duration::from_millis(200));
         }
+    }
+
+    // -- close ---------------------------------------------------------------
+
+    /// §10.3 `close`, as `POST /v1/close` does it: only a pid this session
+    /// launched; asked to quit, killed after the timeout.
+    pub fn close_app(&mut self, args: &CloseArgs) -> Result<Reply> {
+        let Some(index) = self.launched.iter().position(|pid| *pid == args.pid) else {
+            return Err(Error::not_found(format!(
+                "pid {} was not started by this server",
+                args.pid
+            ))
+            .with_fix("`close` stops only applications started with `launch`"));
+        };
+        let timeout = args.timeout_ms.unwrap_or(5000);
+        let killed = self.host.close(args.pid, Duration::from_millis(timeout))?;
+        self.launched.remove(index);
+        Ok(Reply::text(if killed {
+            format!(
+                "closed pid {}: it did not quit in {timeout} ms and was killed\n",
+                args.pid
+            )
+        } else {
+            format!("closed pid {}\n", args.pid)
+        }))
     }
 
     // -- snapshot ------------------------------------------------------------

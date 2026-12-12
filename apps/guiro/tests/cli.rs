@@ -527,6 +527,7 @@ fn mcp_serves_the_tools_of_section_seven_over_stdio() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
         r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"snapshot","arguments":{"app":"sample-app","depth":1}}}"#,
         r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"act","arguments":{"ref":"e9","action":"invoke"}}}"#,
+        r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"close","arguments":{"pid":1}}}"#,
     ];
     {
         let stdin = child.stdin.as_mut().unwrap();
@@ -543,7 +544,7 @@ fn mcp_serves_the_tools_of_section_seven_over_stdio() {
         if let Some(id) = message["id"].as_u64() {
             replies.insert(id, message);
         }
-        if replies.len() == 4 {
+        if replies.len() == 5 {
             break;
         }
     }
@@ -562,6 +563,7 @@ fn mcp_serves_the_tools_of_section_seven_over_stdio() {
     for wanted in [
         "list_apps",
         "launch",
+        "close",
         "snapshot",
         "screenshot",
         "click_at",
@@ -591,4 +593,11 @@ fn mcp_serves_the_tools_of_section_seven_over_stdio() {
         "{text}"
     );
     assert!(text.contains("fix: "), "{text}");
+    let close = replies[&5]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(
+        close.starts_with("guiro: not_found: pid 1 was not started by this server"),
+        "{close}"
+    );
 }
