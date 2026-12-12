@@ -191,7 +191,12 @@ impl TextReader for Ocr {
             .iter()
             .zip(texts)
             .map(|(rect, text)| {
-                let text = text?.to_string().trim().to_owned();
+                // The recogniser reads a lone «=» as «E» or «D» however it is
+                // cropped; two equal bars, one above the other, are «=».
+                let text = match symbol(image, *rect) {
+                    Some(symbol) => symbol.to_owned(),
+                    None => text?.to_string().trim().to_owned(),
+                };
                 (!text.is_empty()).then_some(TextLine {
                     text,
                     rect: *rect,
@@ -202,12 +207,109 @@ impl TextReader for Ocr {
     }
 }
 
+/// How much of its height a line of one word gets above and below before
+/// recognition. Measured on gtk3-sample: 0.1 reads «7» as «A», 0.2 and 0.3
+/// read every label, 0.5 loses «5».
+const SINGLE_WORD_PAD: f32 = 0.2;
+
+/// How many times a line of one word is enlarged before recognition, at
+/// least (see `Engine::recognize`).
+const SINGLE_WORD_SCALE: u32 = 2;
+
+/// A sign the recogniser misreads, told by its shape: `=` is two bars of
+/// the same width, one above the other, `-` one bar, and nothing else is
+/// drawn in `r`.
+#[must_use]
+pub fn symbol(image: &Image, r: Bounds) -> Option<&'static str> {
+    let x0 = r.x.max(0);
+    let y0 = r.y.max(0);
+    let x1 = (r.x + r.w).min(image.width as i32);
+    let y1 = (r.y + r.h).min(image.height as i32);
+    if x1 - x0 < 3 || y1 - y0 < 3 {
+        return None;
+    }
+    let (w, h) = ((x1 - x0) as usize, (y1 - y0) as usize);
+    let luminance = |x: usize, y: usize| -> f32 {
+        let i = ((y0 as usize + y) * image.width as usize + x0 as usize + x) * 4;
+        let p = &image.rgba[i..i + 3];
+        0.299 * f32::from(p[0]) + 0.587 * f32::from(p[1]) + 0.114 * f32::from(p[2])
+    };
+    let mut values: Vec<f32> = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| luminance(x, y))
+        .collect();
+    values.sort_by(f32::total_cmp);
+    let median = values[values.len() / 2];
+    let ink: Vec<bool> = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| (luminance(x, y) - median).abs() > 60.0)
+        .collect();
+    // Connected pieces of ink (4-neighbours) as (x0, y0, x1, y1, pixels).
+    let mut seen = vec![false; w * h];
+    let mut pieces: Vec<(usize, usize, usize, usize, usize)> = Vec::new();
+    for start in 0..w * h {
+        if !ink[start] || seen[start] {
+            continue;
+        }
+        let mut stack = vec![start];
+        seen[start] = true;
+        let mut piece = (w, h, 0, 0, 0);
+        while let Some(i) = stack.pop() {
+            let (x, y) = (i % w, i / w);
+            piece = (
+                piece.0.min(x),
+                piece.1.min(y),
+                piece.2.max(x),
+                piece.3.max(y),
+                piece.4 + 1,
+            );
+            let mut near = Vec::with_capacity(4);
+            if x > 0 {
+                near.push(i - 1);
+            }
+            if x + 1 < w {
+                near.push(i + 1);
+            }
+            if y > 0 {
+                near.push(i - w);
+            }
+            if y + 1 < h {
+                near.push(i + w);
+            }
+            for j in near {
+                if ink[j] && !seen[j] {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        if piece.4 >= 3 {
+            pieces.push(piece);
+        }
+    }
+    let width = |p: (usize, usize, usize, usize, usize)| p.2 - p.0 + 1;
+    let height = |p: (usize, usize, usize, usize, usize)| p.3 - p.1 + 1;
+    let bar =
+        |p| width(p) >= 4 && height(p) * 3 <= width(p) && p.4 * 10 >= width(p) * height(p) * 7;
+    let (top, bottom) = match pieces[..] {
+        [one] => return bar(one).then_some("-"),
+        [a, b] if a.1 <= b.1 => (a, b),
+        [a, b] => (b, a),
+        _ => return None,
+    };
+    let overlap = top.2.min(bottom.2) as i64 - top.0.max(bottom.0) as i64 + 1;
+    let same = overlap * 10 >= width(top).max(width(bottom)) as i64 * 8;
+    (bar(top) && bar(bottom) && same && bottom.1 > top.3 + 1).then_some("=")
+}
+
 /// Words of one row that `ocrs` left as separate lines («Full» and «scan»
 /// of one check box label) are joined when the gap between them is no
 /// wider than a space or two (half the text height).
 #[must_use]
 pub fn merge_neighbours(mut lines: Vec<TextLine>) -> Vec<TextLine> {
-    lines.sort_by_key(|line| (line.rect.y, line.rect.x));
+    // Left to right, so a word is met after the one before it even when it
+    // sits a pixel higher («Detailed» then «report»).
+    lines.sort_by_key(|line| (line.rect.x, line.rect.y));
     let mut out: Vec<TextLine> = Vec::new();
     'next: for line in lines {
         for prev in out.iter_mut().rev() {
@@ -232,13 +334,45 @@ pub fn merge_neighbours(mut lines: Vec<TextLine>) -> Vec<TextLine> {
         }
         out.push(line);
     }
+    out.sort_by_key(|line| (line.rect.y, line.rect.x));
     out
 }
 
 impl Engine {
     /// The text of `lines` (boxes in `image`), read from `image` enlarged
-    /// `k` times.
+    /// `k` times; a line of one word at least [`SINGLE_WORD_SCALE`] times:
+    /// the glyph of a lone «9», «0» or «%» in 9-point print is too small to
+    /// tell from «g», «O» or nothing. Lines of several words stay at `k`:
+    /// enlarged, a radio button's circle runs into its label («OQuick»).
     fn recognize(
+        &self,
+        image: &Image,
+        lines: &[Vec<RotatedRect>],
+        k: u32,
+    ) -> Result<Vec<Option<ocrs::TextLine>>> {
+        let single = k.max(SINGLE_WORD_SCALE);
+        if single == k {
+            return self.recognize_at(image, lines, k);
+        }
+        let (ones, many): (Vec<usize>, Vec<usize>) =
+            (0..lines.len()).partition(|&i| lines[i].len() == 1);
+        let pick = |indices: &[usize]| -> Vec<Vec<RotatedRect>> {
+            indices.iter().map(|&i| lines[i].clone()).collect()
+        };
+        let mut out: Vec<Option<ocrs::TextLine>> = vec![None; lines.len()];
+        for (indices, scale) in [(ones, single), (many, k)] {
+            if indices.is_empty() {
+                continue;
+            }
+            let texts = self.recognize_at(image, &pick(&indices), scale)?;
+            for (i, text) in indices.into_iter().zip(texts) {
+                out[i] = text;
+            }
+        }
+        Ok(out)
+    }
+
+    fn recognize_at(
         &self,
         image: &Image,
         lines: &[Vec<RotatedRect>],
@@ -253,6 +387,13 @@ impl Engine {
         let scaled: Vec<Vec<RotatedRect>> = lines
             .iter()
             .map(|line| {
+                // A line of one word gets room above and below: cropped
+                // tight, a lone «7» reads «T» (gtk3-sample, batch 07).
+                let pad = if line.len() == 1 {
+                    SINGLE_WORD_PAD
+                } else {
+                    0.0
+                };
                 line.iter()
                     .map(|rect| {
                         let c = rect.center();
@@ -260,7 +401,7 @@ impl Engine {
                             rten_imageproc::PointF::from_yx(c.y * f, c.x * f),
                             rect.up_axis(),
                             rect.width() * f,
-                            rect.height() * f,
+                            rect.height() * (1.0 + 2.0 * pad) * f,
                         )
                     })
                     .collect()
@@ -538,9 +679,16 @@ mod tests {
             line("Full", 36, 212, 23, 16),
             line("Detailed", 171, 214, 56, 12),
             line("Next row", 36, 240, 60, 14),
+            // A word a pixel above the one before it (WinForms, 96 dpi).
+            line("report", 73, 269, 32, 14),
+            line("O", 12, 270, 14, 13),
+            line("Detailed", 30, 270, 42, 11),
         ]);
         let texts: Vec<&str> = merged.iter().map(|l| l.text.as_str()).collect();
-        assert_eq!(texts, ["Full scan", "Detailed", "Next row"]);
+        assert_eq!(
+            texts,
+            ["Full scan", "Detailed", "Next row", "O Detailed report"]
+        );
         assert_eq!(
             merged[0].rect,
             Bounds {

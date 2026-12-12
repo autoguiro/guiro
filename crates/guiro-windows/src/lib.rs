@@ -41,7 +41,7 @@ pub use doctor::{app_query, checks as doctor};
 pub use provider::UiaProvider;
 
 #[cfg(target_os = "windows")]
-pub use capture::{TopWindow, capture_screen, capture_window, top_windows};
+pub use capture::{TopWindow, capture_screen, capture_window, capture_window_drawn, top_windows};
 
 /// OS input for the vision rung (§8 `input`; `guiro_vision::Screen`): a click
 /// at `at`, keys and text into the window under `focus_at`.

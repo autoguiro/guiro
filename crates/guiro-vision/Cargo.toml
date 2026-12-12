@@ -16,3 +16,6 @@ rten-tensor = { workspace = true }
 ureq = { workspace = true }
 rustls = { workspace = true }
 sha2 = { workspace = true }
+
+[dev-dependencies]
+png = { workspace = true }

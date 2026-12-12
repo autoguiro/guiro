@@ -7,7 +7,7 @@ known to be right (the probe's, or the accessibility tree's).
         --expect Scan,Update,Reports,Settings,View
 
 For every visible, named control of the truth (buttons, tabs, check boxes,
-…) with screen bounds it looks for the vision node that overlaps it most and
+…; not the buttons of a Windows title bar) with screen bounds it looks for the vision node that overlaps it most and
 reports:
   * label read  - a vision node whose text equals the control's name lies on it
   * IoU > 0.5   - the best-overlapping vision node covers it (task 5)
@@ -54,6 +54,10 @@ def tree(guiro, selector, source):
 
 def walk(nodes):
     for node in nodes:
+        # A Windows title bar draws glyphs, not the names of its buttons
+        # (System, Minimize, Maximize, Close): no label to read there.
+        if node.get("native_role") == "TitleBar":
+            continue
         yield node
         yield from walk(node.get("children") or [])
 

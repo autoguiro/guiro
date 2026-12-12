@@ -1024,6 +1024,7 @@ version = "0.1.0"
 dependencies = [
  "guiro-core",
  "ocrs",
+ "png",
  "rten",
  "rten-imageproc",
  "rten-tensor",

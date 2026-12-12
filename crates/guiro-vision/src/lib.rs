@@ -15,7 +15,7 @@ pub use detect::{
     Element, Layout, Rect, TextLine, arrange, background, boxes, iou, layout, rectangles,
     unread_boxes,
 };
-pub use ocr::{Ocr, REGION_CONFIDENCE, TextReader, merge_neighbours, upscale};
+pub use ocr::{Ocr, REGION_CONFIDENCE, TextReader, merge_neighbours, symbol, upscale};
 pub use provider::{Screen, ScreenWindow, VisionProvider};
 
 use guiro_core::{Check, CheckStatus};

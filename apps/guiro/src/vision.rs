@@ -77,6 +77,10 @@ impl guiro_vision::Screen for WindowsScreen {
         guiro_windows::capture_window(window)
     }
 
+    fn capture_drawn(&self, window: u64) -> Result<(guiro_core::Image, f64)> {
+        guiro_windows::capture_window_drawn(window)
+    }
+
     fn input(
         &self,
         action: &guiro_core::Action,
