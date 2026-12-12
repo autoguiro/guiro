@@ -52,6 +52,11 @@ pub struct Layout {
 /// Neighbouring pixels closer than this (per channel) are one region: a
 /// gradient fill stays one region, an anti-aliased glyph edge does not.
 const TOLERANCE: i32 = 8;
+/// The second pass: an anti-aliased rounded corner steps from one fill to the
+/// next in 4–6 per channel (kesl-gui's cards, (13,13,21) → (14,14,24) →
+/// (19,19,29) → … → (29,28,40)), which [`TOLERANCE`] chains into one region
+/// with the window; a gradient fill steps 1–2 and stays one region here too.
+const FINE: i32 = 4;
 /// The smallest box worth a role: a check box is about 14x14.
 const MIN_W: i32 = 14;
 const MIN_H: i32 = 10;
@@ -71,13 +76,23 @@ pub fn rectangles(image: &Image) -> Vec<Rect> {
 /// [`rectangles`] and [`background`] from one pass over the pixels.
 #[must_use]
 pub fn boxes(image: &Image) -> (Vec<Rect>, [u8; 3]) {
-    let regions = Regions::of(image);
+    let regions = Regions::of(image, TOLERANCE);
     let background = regions
         .stats
         .iter()
         .max_by_key(|s| s.count)
         .map_or([255, 255, 255], Stats::mean);
-    (regions.rectangles(image), background)
+    let mut out = regions.rectangles(image);
+    // Boxes the coarse pass merged with their surroundings through an
+    // anti-aliased edge; a box both passes find is kept once.
+    let fine = Regions::of(image, FINE).rectangles(image);
+    for rect in fine {
+        if !out.iter().any(|have| iou(have.rect, rect.rect) > 0.8) {
+            out.push(rect);
+        }
+    }
+    out.sort_by_key(|r| std::cmp::Reverse(i64::from(r.rect.w) * i64::from(r.rect.h)));
+    (out, background)
 }
 
 impl Regions {
@@ -238,7 +253,10 @@ pub fn arrange(rects: &[Rect], background: [u8; 3], lines: &[TextLine]) -> Layou
                 .find(|&j| contains(rects[j].rect, rects[i].rect))
         })
         .collect();
-    // Each line goes to the smallest box that holds its centre.
+    // Each line goes to the smallest box that holds its centre and is not
+    // lower than the line: a «line» taller than the box is the box's own
+    // edge or what is around it (a «C» 35 high at the rounded end of
+    // kesl-gui's 32-high View button), not text inside it.
     let line_box: Vec<Option<usize>> = lines
         .iter()
         .map(|line| {
@@ -246,7 +264,7 @@ pub fn arrange(rects: &[Rect], background: [u8; 3], lines: &[TextLine]) -> Layou
             order
                 .iter()
                 .copied()
-                .find(|&j| holds(rects[j].rect, cx, cy))
+                .find(|&j| holds(rects[j].rect, cx, cy) && line.rect.h <= rects[j].rect.h + 2)
         })
         .collect();
 
@@ -437,8 +455,10 @@ impl Builder<'_> {
 /// The recogniser reads the indicator in front of a label as a character
 /// or two: a radio button's circle as «O» or «(», a check box as «?», «[»,
 /// «(]», «C» or «I», an expander's arrow as «>». The label is what follows it.
-/// A letter counts as an indicator only before a capital («O Quick», not
-/// «o clock»).
+/// A line icon in front of a label comes out as one or two digits («0
+/// Reports», «69 Support», «8 Temporary access» on kesl-gui's buttons). A
+/// letter or a digit counts as an indicator only before a capital («O Quick»,
+/// not «o clock»; «0 Reports», not «0 files»).
 fn without_indicator(text: &str) -> &str {
     let text = text.trim();
     let Some((first, rest)) = text.split_once(' ') else {
@@ -448,9 +468,13 @@ fn without_indicator(text: &str) -> &str {
     let Some(next) = rest.chars().next() else {
         return text;
     };
-    let marks =
-        first.chars().count() <= 2 && first.chars().all(|c| "Oo([{]}|?>@©®□■•✓✔CcIl".contains(c));
-    let letters = first.chars().any(char::is_alphabetic);
+    let marks = first.chars().count() <= 2
+        && first
+            .chars()
+            .all(|c| "Oo([{]}|?>@©®□■•✓✔CcIl".contains(c) || c.is_ascii_digit());
+    let letters = first
+        .chars()
+        .any(|c| c.is_alphabetic() || c.is_ascii_digit());
     if marks && next.is_alphanumeric() && (!letters || next.is_uppercase()) {
         rest
     } else {
@@ -576,7 +600,7 @@ struct Regions {
 }
 
 impl Regions {
-    fn of(image: &Image) -> Self {
+    fn of(image: &Image, tolerance: i32) -> Self {
         let width = image.width as usize;
         let height = image.height as usize;
         let px = |i: usize| -> [i32; 3] {
@@ -584,9 +608,9 @@ impl Regions {
             [i32::from(p[0]), i32::from(p[1]), i32::from(p[2])]
         };
         let close = |a: [i32; 3], b: [i32; 3]| {
-            (a[0] - b[0]).abs() <= TOLERANCE
-                && (a[1] - b[1]).abs() <= TOLERANCE
-                && (a[2] - b[2]).abs() <= TOLERANCE
+            (a[0] - b[0]).abs() <= tolerance
+                && (a[1] - b[1]).abs() <= tolerance
+                && (a[2] - b[2]).abs() <= tolerance
         };
         let mut parent: Vec<u32> = (0..(width * height) as u32).collect();
         for y in 0..height {
@@ -644,20 +668,25 @@ impl Regions {
         }
     }
 
-    /// The share of the rectangle's edge that belongs to region `label`.
+    /// The share of the rectangle's edge that belongs to region `label`,
+    /// corners left out: a rounded corner (radius about 10 on kesl-gui's 32-pixel
+    /// View button) is not part of the edge, and counting it rejected the
+    /// button. A quarter of the shorter side, at most 10 pixels, is skipped
+    /// at each end of every side.
     fn edge_cover(&self, label: usize, r: Bounds) -> f32 {
         let label = label as u32;
         let at = |x: i32, y: i32| self.labels[y as usize * self.width + x as usize] == label;
         let (x0, y0, x1, y1) = (r.x, r.y, r.x + r.w - 1, r.y + r.h - 1);
+        let corner = (r.w.min(r.h) / 4).min(10);
         let mut total = 0u32;
         let mut hit = 0u32;
-        for x in x0..=x1 {
+        for x in x0 + corner..=x1 - corner {
             for y in [y0, y1] {
                 total += 1;
                 hit += u32::from(at(x, y));
             }
         }
-        for y in y0 + 1..y1 {
+        for y in y0 + 1 + corner..y1 - corner {
             for x in [x0, x1] {
                 total += 1;
                 hit += u32::from(at(x, y));
@@ -898,6 +927,68 @@ pub(crate) mod tests {
         assert_eq!(signs, [Some("="), Some("-"), None]);
     }
 
+    /// A rounded rectangle with anti-aliased corners, the way Qt Quick paints
+    /// kesl-gui's cards and buttons.
+    fn rounded(c: &mut Canvas, r: Bounds, radius: f32, fill: [u8; 3], under: [u8; 3]) {
+        for y in r.y..r.y + r.h {
+            for x in r.x..r.x + r.w {
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                let cx = px.clamp(r.x as f32 + radius, (r.x + r.w) as f32 - radius);
+                let cy = py.clamp(r.y as f32 + radius, (r.y + r.h) as f32 - radius);
+                let distance = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
+                let cover = (radius + 0.5 - distance).clamp(0.0, 1.0);
+                let mix = |a: u8, b: u8| {
+                    (f32::from(a) + (f32::from(b) - f32::from(a)) * cover).round() as u8
+                };
+                let color = [
+                    mix(under[0], fill[0]),
+                    mix(under[1], fill[1]),
+                    mix(under[2], fill[2]),
+                ];
+                c.fill(b(x, y, 1, 1), color);
+            }
+        }
+    }
+
+    /// kesl-gui (2026-12-12): the anti-aliased corner of a dark card steps
+    /// from the window's colour to the card's in a few units per channel, so
+    /// one tolerant pass made card and window one region; and the corners of
+    /// a white 32-pixel button with radius 10 cost it the edge check.
+    #[test]
+    fn rounded_boxes_with_anti_aliased_corners_are_found() {
+        const DARK: [u8; 3] = [13, 13, 21];
+        const CARD: [u8; 3] = [29, 28, 40];
+        const LIGHT: [u8; 3] = [244, 247, 250];
+        let mut c = Canvas::new(400, 220, DARK);
+        rounded(&mut c, b(16, 16, 220, 90), 8.0, CARD, DARK);
+        c.fill(b(40, 40, 40, 10), [120, 120, 130]);
+        rounded(&mut c, b(40, 140, 160, 32), 10.0, LIGHT, DARK);
+        c.fill(b(100, 150, 30, 10), INK);
+        let image = c.image();
+        let (rects, _) = boxes(&image);
+        for want in [b(16, 16, 220, 90), b(40, 140, 160, 32)] {
+            assert!(
+                rects.iter().any(|r| iou(r.rect, want) > 0.9),
+                "{want:?} not among {:?}",
+                rects.iter().map(|r| r.rect).collect::<Vec<_>>()
+            );
+        }
+        // The recogniser also reads the rounded end of the button as a «C»
+        // taller than the button: that is not a second line in it.
+        let lines = [
+            line("C", b(35, 137, 21, 35)),
+            line("View", b(100, 150, 30, 10)),
+        ];
+        let map = layout(&image, &lines);
+        assert!(
+            map.elements
+                .iter()
+                .any(|e| e.role == Role::Button && e.name.as_deref() == Some("View")),
+            "{:?}",
+            map.elements
+        );
+    }
+
     #[test]
     fn an_indicator_read_as_a_character_is_not_part_of_the_label() {
         assert_eq!(without_indicator("O Quick"), "Quick");
@@ -913,6 +1004,12 @@ pub(crate) mod tests {
         assert_eq!(without_indicator("I Full scan"), "Full scan");
         assert_eq!(without_indicator("I agree"), "I agree");
         assert_eq!(without_indicator("OK"), "OK");
+        // Line icons on kesl-gui's buttons (Qt 5.9, Quick).
+        assert_eq!(without_indicator("0 Reports"), "Reports");
+        assert_eq!(without_indicator("69 Support"), "Support");
+        assert_eq!(without_indicator("8 Temporary access"), "Temporary access");
+        assert_eq!(without_indicator("12 files"), "12 files");
+        assert_eq!(without_indicator("100 Items"), "100 Items");
     }
 
     #[test]
