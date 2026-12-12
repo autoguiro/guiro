@@ -20,13 +20,13 @@
 | 12 | Windows: действия, ввод, захват, зонд         | ✅ (вопрос: `do` до узлов только зонда) |
 | 13 | macOS: чтение                                 | ✅     |
 | 14 | macOS: действия, ввод, захват                 | 🟡 код готов, ждёт GUI мака |
-| 15 | Релиз                                         | 🟡 релиз v0.1.0 есть; долг ниже |
+| 15 | Релиз                                         | 🟡 задачи 1–5 сделаны, 6 — без сертификатов (ответ владельца); ждёт приёмку kesl-gui на debian |
 | 16 | Локальный HTTP API (`guiro serve`)           | 🟡 код готов, ждёт VM |
 | 17 | SDK Python                                    | 🟡 CI зелёный, ждёт VM |
 | 18 | SDK Go                                        | 🟡 CI зелёный, ждёт VM |
 | 19 | SDK TypeScript/JavaScript                     | 🟡 CI зелёный, ждёт VM |
 | 20 | SDK C#                                        | 🟡 CI зелёный, ждёт VM |
-| 21 | Руководство для ИИ, публикация SDK            | 🟡 SDK 0.1.0 в реестрах; долг: доки, приёмка |
+| 21 | Руководство для ИИ, публикация SDK            | 🟡 задачи 1–6 сделаны; ждёт приёмку с Claude Code на debian |
 
 ## Стенды
 
@@ -177,15 +177,18 @@ Cinnamon перезапущен в 15:37 (60 fd); в 16:10:11 перезапус
 - **18:** в `guiro-go`: `GUIRO_STAND_APP=/opt/kaspersky/kesl/libexec/kesl-gui go test -run TestStandKeslGUI -v
   ./examples` (`guirotest.Start` + `Launch` + `Invoke` «View» → «Protection Center», без ИИ) — дважды: без сервера
   (свой) и при запущенном `guiro serve` (лог: `own: false`); селекторы теста не проверены на kesl-gui. После 15 —
-  на чистой VM без guiro `go test ./examples` дважды: первый качает (строки §11.6 в stderr), второй — из кэша.
+  на чистой VM без guiro `go test ./examples` дважды: первый качает (строки §11.6 в stderr), второй — из кэша —
+  **закрыто 2026-12-12** (журнал «SDK из реестров на чистой машине»).
 - **19:** в `guiro-js`: `cd examples/vitest && npm i && KESL_GUI=/opt/kaspersky/kesl/libexec/kesl-gui npx vitest run kesl-gui`
   (`globalSetup` + `useApp` с зондом `qt5`, `invoke` «View» → `wait` «Protection Center», закрытие, без ИИ) — дважды: без сервера
   и при запущенном `guiro serve`; селекторы теста на kesl-gui не проверены. После 15 — на чистой VM без guiro `npm i` пакета и
-  `node -e "import('guiro').then(h=>h.launch(...))"` дважды: первый качает (строки §11.6 в stderr), второй — из кэша.
+  `node -e "import('guiro').then(h=>h.launch(...))"` дважды: первый качает (строки §11.6 в stderr), второй — из кэша —
+  **закрыто 2026-12-12** (`npx guiro fetch`, журнал «SDK из реестров на чистой машине»).
 - **20:** в `guiro-dotnet`: `scripts/fetch-guiro.sh` и `GUIRO_KESL_GUI=/opt/kaspersky/kesl/libexec/kesl-gui dotnet test
   examples/XunitExample` (`AppFixture` с зондом `qt5`, `GuiroTest<KeslGui>`: `invoke` «View» → `wait` «Protection Center»,
   закрытие, без ИИ) — дважды: без сервера и при запущенном `guiro serve`; селекторы на kesl-gui не проверены. После 15 — на
-  чистой VM без guiro `dotnet test` примера дважды: первый качает (строки §11.6 в stderr), второй — из кэша.
+  чистой VM без guiro `dotnet test` примера дважды: первый качает (строки §11.6 в stderr), второй — из кэша —
+  **закрыто 2026-12-12** (`EnsureBinaryAsync` + `StartAsync` на записанном дереве).
 
 - **07:** снимок kesl-gui без зонда (`XGetImage`) и gnome-calculator: `guiro tree --source vision` —
   доля прочитанных подписей и время; `python3 scripts/vision-compare.py 'application[name="kesl-gui"]'
@@ -650,3 +653,21 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
 - **07, OCR ≥ 95 % — закрыт (2026-12-12):** `ocrs` по умолчанию; подписи 47/47 на трёх окнах, каждое ×3 подряд: gtk3-sample в WSL 17/17 (было 15/17), Qt 5.9.5 testapp против зонда 4/4 (было 3/4), WinForms на Windows 11 (250 %) 26/26 (было 21/30 и IoU 0). Что изменено: строке из одного слова — запас 0,2 высоты сверху и снизу и распознавание в 2× («7»→«T», «9»→«g», «0»→«O», «%»); «=» и «-» в клавише — по форме (две полосы / одна), модель читает их «E», «D» или никак; клавиши светлее окна (белые кнопки Windows 11) тоже дочитываются; значок флажка «(]», «C», «I» перед подписью с заглавной отбрасывается; слова строки склеиваются слева направо. Время чтения gtk3-sample 0,66 → 0,8 с.
 - Windows, найдено попутно: окно без поддержки DPI (WinForms при 250 %) `PrintWindow` рисует в своём размере в левом углу — рамки vision были в 2,5 раза меньше и смещены, клики мимо. Теперь OCR читает окно в его размере, рамки пересчитываются в физические пиксели (`Screen::capture_drawn`), `screenshot` растягивает снимок попиксельно. `scripts/vision-compare.py` не считает кнопки заголовка Windows (значки без текста); `cargo run -p guiro-vision --example ocr_eval -- <png> @<эталон>` — замер на сохранённом снимке. Тесты: Windows 259/0, WSL 286/0 (+1 ignored — живой узел PipeWire).
 - **12, зонд на Windows — проверен (2026-12-12):** зонд, собранный против Qt 5.9.9 msvc2017_64 (`aqt`), грузится в приложение на Qt 5.15.2 msvc2019_64: `launch` → `probe qt5 5.15.2 build for Qt 5.9`, `tree --source probe` — дерево виджетов, `do invoke … Greet` → «Hello, ». Найдено: на Windows запущенное приложение наследовало стандартные дескрипторы guiro, и тот, кто читал вывод `launch` через канал (SDK, `$(…)`), ждал закрытия приложения; теперь их наследование снимается перед запуском (на Linux и macOS дескрипторы 0–2 подменяются сами).
+- **15, зонды Qt внутри бинаря и документация (2026-12-12):** задание `probes` в `release.yml` собирает зонд Qt 5 против
+  Qt 5.9 (грузится в 5.9–5.15): Linux x86_64/arm64 — Qt 5.9.5 Ubuntu 18.04 в docker, Windows x86_64 — 5.9.9 msvc2017_64
+  (`aqt`; заголовкам 5.9 нужен `probes/qt5/msvc-stdext.h` под MSVC раннеров), macOS — 5.9.9 clang_64, только x86_64.
+  `crates/guiro-probe/build.rs` сжимает (deflate) каталог `GUIRO_EMBED_PROBES`, `embedded.rs` при первом `launch`
+  распаковывает в `<cache>/guiro/<версия>/probes` со сверкой sha256; `doctor` — `qt5 5.9 (in the binary)`. Сжато: 117 КБ
+  Linux, 37 КБ Windows, 32 КБ macOS (лимит 2 МБ). У windows-arm64 зонда нет (нет Qt 5). Прогон `release.yml`
+  48964994610 зелёный (17 заданий). Проверено: Windows — Qt 5.15.2 testapp, `find --source probe` 3 кнопки; мак —
+  Qt 5.15.2 testapp, `do invoke Greet` ok, `Reports` → exit 9. Доки: README (один файл, `doctor`, 5 примеров),
+  `docs/selectors.md`, `docs/mcp.md` (сверен с `guiro-mcp`), `docs/testing.md`, `llms.txt`; в README SDK — раздел
+  «Writing a test» и таблица ошибок, примеры gnome-calculator (`1 7 × 2 3 =` → 391) рядом с kesl-gui во всех четырёх.
+- **SDK из реестров на чистой машине (2026-12-12), пачки 17–21:** `ssh beta@debian` без guiro в `PATH`, пустой
+  `GUIRO_CACHE_DIR` на каждый SDK; uv, Go 1.27.5, Node 24.24, .NET 10.0.405 — в `~/sdk-tools` (скрипт стенда
+  `~/clean-sdk.sh`). PyPI `guiro==0.1.0`, `guiro-go@v0.1.0`, `@autoguiro/guiro@0.1.0`, NuGet `Guiro 0.1.0`: первый
+  `fetch` — четыре строки §11.6 и `sha256 ok` (24–52 с через Tailscale), второй — `using …/guiro (0.1.0)` за 0.09–0.34 с.
+  Примеры на записанном дереве: pytest 4 passed, `go test …/examples` ok, `node --test` 2 pass, .NET `SelectorFor`
+  → `application[name="sample-app"] >> *[id="scanButton"]`. Найдено: TS писал размер `.gz` (4.9 MB), остальные — бинаря
+  (10.8 MB) → исправлено в guiro-ts `a9610b6`. 21/4, 21/6 уже были: `ProtocolMismatch` во всех SDK, `release.yml` SDK
+  сверяет тег, `GUIRO_VERSION`, версию пакета и ответ 200 у каждого `.gz`.
