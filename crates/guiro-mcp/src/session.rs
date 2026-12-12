@@ -321,10 +321,17 @@ impl Session {
         if let Some(probe) = &args.probe {
             request.probe.clone_from(probe);
         }
-        let launched = self.host.launch(&request)?;
+        let mut launched = self.host.launch(&request)?;
         let mut out = format!("launched {} (pid {})\n", args.command, launched.pid);
         if let Some(note) = &launched.note {
             out.push_str(&format!("note: {note}\n"));
+        }
+        if launched.app.is_none() {
+            // Without a probe the answer used to come at once, before the
+            // application was on the accessibility bus, and the `snapshot`
+            // it suggests found nothing (gnome-calculator, debian stand,
+            // Claude Code): wait for it like `POST /v1/launch` does.
+            launched.app = self.app_of(launched.pid, request.timeout);
         }
         match &launched.app {
             Some(app) => {
@@ -344,6 +351,27 @@ impl Session {
             out.push_str(&format!("output: {log}\n"));
         }
         Ok(Reply::text(out))
+    }
+
+    /// The application node of `pid` once it is on the accessibility bus;
+    /// `None` when it exits or does not show up within `timeout`.
+    fn app_of(&mut self, pid: u32, timeout: Duration) -> Option<Node> {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            if !self.host.alive(pid) {
+                return None;
+            }
+            if let Ok(provider) = self.provider()
+                && let Ok(apps) = provider.apps()
+                && let Some((_, node)) = apps.into_iter().find(|(_, node)| node.pid == Some(pid))
+            {
+                return Some(node);
+            }
+            if std::time::Instant::now() >= deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
     }
 
     // -- snapshot ------------------------------------------------------------

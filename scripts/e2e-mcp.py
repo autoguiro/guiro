@@ -102,7 +102,7 @@ def main():
     apps = client.call("list_apps")
     # Address the application by pid: another copy with the same name (a
     # parallel test run on the same desktop) must not make a step ambiguous.
-    pids = re.findall(rf'^"{re.escape(APP)}" pid (\d+)', apps, re.MULTILINE)
+    pids = re.findall(rf'^"{re.escape(APP)}"(?: "[^"]*")? pid (\d+)', apps, re.MULTILINE)
     if not pids:
         raise SystemExit(f"FAIL: {APP} is not running")
     pid = os.environ.get("GUIRO_E2E_PID", pids[0])
@@ -118,7 +118,10 @@ def main():
     while True:
         details = client.call("inspect", selector=selector)
         value = re.search(r"^\s+value\s+(.*)$", details, re.MULTILINE)
-        if value and EXPECT in value.group(1):
+        # A static text (macOS Calculator's display) says its text as the
+        # name, on the first line, and has no value of its own.
+        shown = value.group(1) if value else details.split("\n", 1)[0]
+        if EXPECT in shown:
             break
         if time.monotonic() > deadline:
             raise SystemExit(f"FAIL: the display does not show {EXPECT}")

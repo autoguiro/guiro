@@ -736,3 +736,64 @@ fn a_closed_session_forgets_its_refs_and_opens_again() {
     assert_eq!(err.code, ErrorCode::Stale);
     assert!(session.call(Session::list_apps).is_ok());
 }
+
+/// Starts a program without a probe: the application is on the bus (pid 7)
+/// or the process is gone, as `alive` says.
+struct NoProbe {
+    desk: Desk,
+    alive: bool,
+}
+
+impl Host for NoProbe {
+    fn open(&self) -> Result<Box<dyn Provider>> {
+        Ok(Box::new(self.desk.clone()))
+    }
+    fn launch(&self, _: &LaunchRequest) -> Result<Launched> {
+        Ok(Launched {
+            pid: 7,
+            app: None,
+            log: None,
+            note: Some("started without a probe".to_owned()),
+        })
+    }
+    fn doctor(&self, _: Option<&str>) -> Vec<Check> {
+        Vec::new()
+    }
+    fn alive(&self, _: u32) -> bool {
+        self.alive
+    }
+}
+
+#[test]
+fn launch_without_a_probe_answers_once_the_application_is_on_the_bus() {
+    let desk = || {
+        Desk::new(
+            FixtureProvider::from_json(
+                r#"{"role":"application","name":"gnome-calculator","pid":7,"source":"a11y",
+                    "states":["enabled"],"children":[]}"#,
+            )
+            .unwrap(),
+        )
+    };
+    let args = LaunchArgs {
+        command: "gnome-calculator".to_owned(),
+        args: Vec::new(),
+        probe: None,
+    };
+    let mut session = Session::new(Box::new(NoProbe {
+        desk: desk(),
+        alive: true,
+    }));
+    let text = session.call(|s| s.launch(&args)).unwrap().text;
+    assert!(
+        text.contains(r#"next `snapshot` with app="gnome-calculator""#),
+        "{text}"
+    );
+
+    let mut session = Session::new(Box::new(NoProbe {
+        desk: desk(),
+        alive: false,
+    }));
+    let text = session.call(|s| s.launch(&args)).unwrap().text;
+    assert!(text.contains("no probe answered"), "{text}");
+}
