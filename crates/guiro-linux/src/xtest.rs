@@ -225,26 +225,7 @@ impl XTest {
         self.fake(KEY_PRESS, shift, 0, 0)?;
         self.fake(KEY_RELEASE, shift, 0, 0)?;
         self.sync()?;
-        let setup = self.connection.setup();
-        let (first, last) = (setup.min_keycode, setup.max_keycode);
-        let reply = self
-            .connection
-            .get_keyboard_mapping(first, last - first + 1)
-            .map_err(|err| Error::internal(format!("reading the keymap: {err}")))?
-            .reply()
-            .map_err(|err| Error::internal(format!("reading the keymap: {err}")))?;
-        let per = usize::from(reply.keysyms_per_keycode.max(1));
-        Ok(reply
-            .keysyms
-            .chunks(per)
-            .enumerate()
-            .map(|(index, syms)| {
-                (
-                    first.saturating_add(u8::try_from(index).unwrap_or(u8::MAX)),
-                    syms.to_vec(),
-                )
-            })
-            .collect())
+        read_keymap(&self.connection)
     }
 
     fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) -> Result<()> {
@@ -268,6 +249,46 @@ impl XTest {
 fn keycode(evdev: u16) -> Result<u8> {
     u8::try_from(evdev + 8)
         .map_err(|_| Error::unsupported(format!("evdev key {evdev} has no X11 keycode")))
+}
+
+/// The keymap of the X server as it is, without pressing anything: under
+/// Wayland, XWayland's keymap follows the compositor's layouts, and a fake
+/// key press would itself ask the RemoteDesktop portal (GNOME 46+).
+fn read_keymap(connection: &RustConnection) -> Result<Vec<(u8, Vec<u32>)>> {
+    let setup = connection.setup();
+    let (first, last) = (setup.min_keycode, setup.max_keycode);
+    let reply = connection
+        .get_keyboard_mapping(first, last - first + 1)
+        .map_err(|err| Error::internal(format!("reading the keymap: {err}")))?
+        .reply()
+        .map_err(|err| Error::internal(format!("reading the keymap: {err}")))?;
+    let per = usize::from(reply.keysyms_per_keycode.max(1));
+    Ok(reply
+        .keysyms
+        .chunks(per)
+        .enumerate()
+        .map(|(index, syms)| {
+            (
+                first.saturating_add(u8::try_from(index).unwrap_or(u8::MAX)),
+                syms.to_vec(),
+            )
+        })
+        .collect())
+}
+
+/// Whether the session's layout can type `text`, checked on XWayland's
+/// keymap before the RemoteDesktop portal types it: the compositor drops a
+/// keysym that no key of the active layout has, and the portal answers
+/// "done" all the same (debian stand, GNOME 48, layout `us`: "мир" vanished
+/// from "Hello, мир 123"). No X server: nothing to check against, `Ok`.
+pub(crate) fn check_layout(text: &str) -> Result<()> {
+    let Ok((connection, _)) = RustConnection::connect(None) else {
+        return Ok(());
+    };
+    let Ok(keymap) = read_keymap(&connection) else {
+        return Ok(());
+    };
+    plan(&keymap, text).map(|_| ())
 }
 
 /// Where each character of `text` is on `keymap`. Only the first group (the
@@ -318,7 +339,8 @@ pub(crate) fn plan(keymap: &[(u8, Vec<u32>)], text: &str) -> Result<Vec<Place>> 
         "the characters are on another layout of this keymap: switch to it and run again, \
          or use `guiro do set_value` on the element"
     } else {
-        "add a layout that has them (`setxkbmap us,ru`), or use `guiro do set_value` on the \
+        "add a layout that has them (GNOME: Settings → Keyboard → Input Sources; X11: \
+         `setxkbmap us,ru`), or use `guiro do set_value` on the \
          element"
     }))
 }

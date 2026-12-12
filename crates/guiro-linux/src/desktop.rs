@@ -65,7 +65,10 @@ impl Input {
     pub(crate) fn type_text(&self, text: &str) -> Result<()> {
         match self {
             Self::X(x11) => x11.type_text(text),
-            Self::Portal(portal) => portal.type_text(text),
+            Self::Portal(portal) => {
+                crate::xtest::check_layout(text)?;
+                portal.type_text(text)
+            }
         }
     }
 }
