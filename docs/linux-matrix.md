@@ -164,7 +164,7 @@ Other findings of the run:
   Troubleshoot Mode (`MOZ_DISABLE_AUTO_SAFE_MODE=1`).
 - **guiro 0.2.0 crashes Qt 6.8 applications** over the accessibility bus
   (SIGSEGV in libQt6Gui, `QVariant::toString`; under Plasma X11 `doctor` took
-  down `ksmserver` and with it the session). Fixed after the tag, in 99d1f89:
+  down `ksmserver` and with it the session). Fixed in 0.2.1 (99d1f89):
   proxies read single properties.
 - **The Plasma desktop** is a full-screen `plasmashell` window on the bus, and
   `inspect --at` picked it under every window. Fixed in 8f65eb7: the window
