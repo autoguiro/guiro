@@ -6,6 +6,10 @@
 //! All rectangles are physical pixels (Per-Monitor-V2, §1). A window's
 //! rectangle is its visible frame (`DWMWA_EXTENDED_FRAME_BOUNDS`), not
 //! `GetWindowRect`, which on Windows 10+ includes the invisible resize border.
+//! A window that does not follow the monitor's DPI (a WinForms form at 250 %)
+//! prints at its own, smaller size: `capture_window` stretches it to the
+//! window's physical size, as the compositor does on the screen, and
+//! `capture_window_drawn` gives it as drawn, with the ratio, for OCR.
 
 use guiro_core::{Bounds, Error, Image, Result};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
@@ -15,9 +19,10 @@ use windows::Win32::Graphics::Dwm::{
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleBitmap,
     CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, HBITMAP, HDC,
-    HGDIOBJ, ReleaseDC, SRCCOPY, SelectObject,
+    HGDIOBJ, MONITOR_DEFAULTTONEAREST, MonitorFromWindow, ReleaseDC, SRCCOPY, SelectObject,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetSystemMetrics, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
     IsIconic, IsWindow, IsWindowVisible, PW_RENDERFULLCONTENT, SM_CXVIRTUALSCREEN,
@@ -136,6 +141,15 @@ pub(crate) fn frame(hwnd: HWND) -> Option<Bounds> {
 /// # Errors
 /// `stale` when the window is gone, `unsupported` when it is minimised.
 pub fn capture_window(id: u64) -> Result<Image> {
+    let (image, ratio) = print(id)?;
+    if ratio == 1.0 {
+        return Ok(image);
+    }
+    let size = |v: u32| (f64::from(v) * ratio).round() as u32;
+    resize(&image, size(image.width), size(image.height))
+}
+
+fn print(id: u64) -> Result<(Image, f64)> {
     let hwnd = HWND(id as *mut core::ffi::c_void);
     // SAFETY: plain queries on a handle that may be dead.
     unsafe {
@@ -166,11 +180,64 @@ pub fn capture_window(id: u64) -> Result<Image> {
         ..visible
     };
     match printed {
-        Ok(image) if image.distinct_colors(2) > 1 => image.crop(inner),
+        Ok(image) if image.distinct_colors(2) > 1 => match dpi_ratio(hwnd) {
+            // The drawing is `ratio` times smaller, in the top left corner.
+            Some(ratio) => {
+                let at = |v: i32| (f64::from(v) / ratio).round() as i32;
+                let drawn = Bounds {
+                    x: at(inner.x),
+                    y: at(inner.y),
+                    w: at(inner.w).max(1),
+                    h: at(inner.h).max(1),
+                };
+                Ok((image.crop(drawn)?, ratio))
+            }
+            None => Ok((image.crop(inner)?, 1.0)),
+        },
         // Some windows render nothing for PrintWindow (a game, a video
         // surface): what the screen shows there is the next best thing.
-        _ => capture_rect(visible),
+        _ => Ok((capture_rect(visible)?, 1.0)),
     }
+}
+
+/// The pixels of one window as it draws them, and how many physical
+/// pixels one of them takes: more than 1 for a window that does not follow
+/// the monitor's DPI. The vision rung reads these: stretched, small print
+/// reads worse.
+///
+/// # Errors
+/// As [`capture_window`].
+pub fn capture_window_drawn(id: u64) -> Result<(Image, f64)> {
+    print(id)
+}
+
+/// How many physical pixels one pixel of the window's own drawing takes:
+/// the monitor's DPI over the window's, when they differ.
+fn dpi_ratio(hwnd: HWND) -> Option<f64> {
+    // SAFETY: plain queries on a live window handle.
+    let window = unsafe { GetDpiForWindow(hwnd) };
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let (mut x, mut y) = (0u32, 0u32);
+    // SAFETY: `x` and `y` are written by the call.
+    unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut x, &raw mut y) }.ok()?;
+    (window > 0 && x > 0 && x != window).then(|| f64::from(x) / f64::from(window))
+}
+
+/// `image` resized to `w`×`h`, each pixel copied, not blended: blended,
+/// the edges of keys blur and the vision rung no longer finds them.
+fn resize(image: &Image, w: u32, h: u32) -> Result<Image> {
+    let (src_w, src_h) = (image.width as usize, image.height as usize);
+    let (w, h) = (w.max(1) as usize, h.max(1) as usize);
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        let sy = (y * src_h / h).min(src_h - 1);
+        for x in 0..w {
+            let sx = (x * src_w / w).min(src_w - 1);
+            let i = (sy * src_w + sx) * 4;
+            rgba.extend_from_slice(&image.rgba[i..i + 4]);
+        }
+    }
+    Image::new(w as u32, h as u32, rgba)
 }
 
 /// `screenshot --screen`: the whole virtual screen (every monitor).
@@ -278,5 +345,29 @@ fn grab(width: i32, height: i32, draw: impl FnOnce(HDC) -> bool) -> Result<Image
             u32::try_from(height).unwrap_or(0),
             pixels,
         )
+    }
+}
+
+#[cfg(test)]
+mod resize_tests {
+    use super::*;
+
+    #[test]
+    fn a_drawing_at_a_lower_dpi_is_enlarged_pixel_by_pixel() {
+        // 2x2 (black, white / white, black) at 250 %: 5x5.
+        let mut rgba = Vec::new();
+        for v in [0u8, 255, 255, 0] {
+            rgba.extend_from_slice(&[v, v, v, 255]);
+        }
+        let image = Image::new(2, 2, rgba).unwrap();
+        let big = resize(&image, 5, 5).unwrap();
+        assert_eq!((big.width, big.height), (5, 5));
+        let at = |x: usize, y: usize| big.rgba[(y * 5 + x) * 4];
+        assert_eq!([at(0, 0), at(4, 0), at(0, 4), at(4, 4)], [0, 255, 255, 0]);
+        assert!(
+            big.rgba
+                .chunks(4)
+                .all(|p| [0, 255].contains(&p[0]) && p[3] == 255)
+        );
     }
 }

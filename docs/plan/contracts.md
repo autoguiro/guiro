@@ -195,7 +195,11 @@ window "Kaspersky Endpoint Security" [focused]
 
 Windows (пачка 12): по умолчанию тоже `ocrs`; `GUIRO_OCR=os` читает
 `Windows.Media.Ocr` (языки профиля пользователя, без моделей) — быстрее, но
-теряет подписи из одного знака (platform-notes.md, Windows).
+теряет подписи из одного знака (platform-notes.md, Windows). Окно, которое не
+следует DPI монитора (WinForms при 250 %), рисует себя меньше, чем стоит на
+экране: `vision` читает его в этом размере и пересчитывает рамки в физические
+пиксели, `screenshot` такого окна растянут до физического размера попиксельно
+(`guiro_vision::Screen::capture_drawn`).
 
 macOS (пачка 14): по умолчанию OCR ОС — Vision (`VNRecognizeTextRequest`,
 accurate, en-US и ru-RU), моделей не качает; `GUIRO_OCR=ocrs` — модели как

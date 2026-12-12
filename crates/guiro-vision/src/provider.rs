@@ -44,6 +44,18 @@ pub trait Screen: Send + Sync {
     /// (minimised).
     fn capture(&self, window: u64) -> Result<Image>;
 
+    /// The pixels of one window as it draws them, and how many pixels of
+    /// [`Screen::capture`] one of them takes: more than 1 for a window that
+    /// draws at a lower DPI than its monitor's and is stretched on the
+    /// screen. The text is read from these; small print stretched pixel by
+    /// pixel reads worse.
+    ///
+    /// # Errors
+    /// As [`Screen::capture`].
+    fn capture_drawn(&self, window: u64) -> Result<(Image, f64)> {
+        Ok((self.capture(window)?, 1.0))
+    }
+
     /// OS input: a click at `at` (screen coordinates), keys and text into
     /// the window under `focus_at`.
     ///
@@ -161,17 +173,30 @@ impl VisionProvider {
             return Ok((reading.window.clone(), reading.layout.clone()));
         }
         let window = self.window(pid, id)?;
-        let image = self.screen.capture(id)?;
+        let (image, ratio) = self.screen.capture_drawn(id)?;
         let mut lines = self.reader.read(&image)?;
         let (rects, background) = detect::boxes(&image);
-        let unread = detect::unread_boxes(&image, &rects, background, &lines);
+        let unread = detect::unread_boxes(&image, &rects, &lines);
         lines.extend(
             self.reader
                 .read_regions(&image, &unread)?
                 .into_iter()
                 .flatten(),
         );
-        let layout = Arc::new(detect::arrange(&rects, background, &lines));
+        let mut layout = detect::arrange(&rects, background, &lines);
+        if ratio != 1.0 {
+            let at = |v: i32| (f64::from(v) * ratio).round() as i32;
+            for element in &mut layout.elements {
+                let r = element.rect;
+                element.rect = Bounds {
+                    x: at(r.x),
+                    y: at(r.y),
+                    w: at(r.x + r.w) - at(r.x),
+                    h: at(r.y + r.h) - at(r.y),
+                };
+            }
+        }
+        let layout = Arc::new(layout);
         self.lock()?.insert(
             id,
             Reading {

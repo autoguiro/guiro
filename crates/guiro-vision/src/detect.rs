@@ -129,15 +129,11 @@ pub fn layout(image: &Image, lines: &[TextLine]) -> Layout {
 }
 
 /// Key-sized boxes that hold something drawn but no line of text: the
-/// detector passes over a lone «=». Their insides, for
+/// detector passes over a lone «=» or «7». Darker or lighter than the
+/// window alike (white keys of Windows 11). Their insides, for
 /// [`crate::TextReader::read_regions`].
 #[must_use]
-pub fn unread_boxes(
-    image: &Image,
-    rects: &[Rect],
-    background: [u8; 3],
-    lines: &[TextLine],
-) -> Vec<Bounds> {
+pub fn unread_boxes(image: &Image, rects: &[Rect], lines: &[TextLine]) -> Vec<Bounds> {
     rects
         .iter()
         .filter(|r| {
@@ -145,8 +141,6 @@ pub fn unread_boxes(
             (16..=64).contains(&b.h)
                 && b.w >= 14
                 && b.w <= (b.h * 6).max(120)
-                && luminance(r.fill) <= luminance(background) + 4.0
-                && luminance(r.fill) < 250.0
                 && !lines.iter().any(|line| {
                     let (cx, cy) = center(line.rect);
                     holds(b, cx, cy)
@@ -190,7 +184,8 @@ fn ink(image: &Image, r: Bounds) -> Option<Bounds> {
         .filter(|v| (**v - median).abs() > 60.0)
         .count();
     let share = ink as f32 / values.len() as f32;
-    if !(0.01..0.5).contains(&share) {
+    // A «-» is less than 1 % of a key; it is taken when its shape says so.
+    if share >= 0.5 || (share < 0.01 && crate::ocr::symbol(image, r).is_none()) {
         return None;
     }
     let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
@@ -439,22 +434,27 @@ impl Builder<'_> {
     }
 }
 
-/// The recogniser reads the indicator in front of a label as a character:
-/// a radio button's circle as «O» or «(», a check box as «?» or «[», an
-/// expander's arrow as «>». The label is what follows it.
+/// The recogniser reads the indicator in front of a label as a character
+/// or two: a radio button's circle as «O» or «(», a check box as «?», «[»,
+/// «(]», «C» or «I», an expander's arrow as «>». The label is what follows it.
+/// A letter counts as an indicator only before a capital («O Quick», not
+/// «o clock»).
 fn without_indicator(text: &str) -> &str {
     let text = text.trim();
-    let mut chars = text.chars();
-    match (chars.next(), chars.next()) {
-        (Some(first), Some(' ')) if "Oo([?>@©®□■•✓✔".contains(first) => {
-            let rest = chars.as_str().trim_start();
-            if rest.chars().any(char::is_alphanumeric) {
-                rest
-            } else {
-                text
-            }
-        }
-        _ => text,
+    let Some((first, rest)) = text.split_once(' ') else {
+        return text;
+    };
+    let rest = rest.trim_start();
+    let Some(next) = rest.chars().next() else {
+        return text;
+    };
+    let marks =
+        first.chars().count() <= 2 && first.chars().all(|c| "Oo([{]}|?>@©®□■•✓✔CcIl".contains(c));
+    let letters = first.chars().any(char::is_alphabetic);
+    if marks && next.is_alphanumeric() && (!letters || next.is_uppercase()) {
+        rest
+    } else {
+        text
     }
 }
 
@@ -864,13 +864,38 @@ pub(crate) mod tests {
     #[test]
     fn a_key_with_a_glyph_and_no_line_is_read_again() {
         let (image, lines) = dialog();
-        let (rects, background) = boxes(&image);
+        let (rects, _) = boxes(&image);
         // Every box with a glyph has a line here: nothing to read again.
-        assert!(unread_boxes(&image, &rects, background, &lines).is_empty());
+        assert!(unread_boxes(&image, &rects, &lines).is_empty());
         // Without the «OK» line, its key is: the inside of the frame.
         let without: Vec<TextLine> = lines.into_iter().filter(|l| l.text != "OK").collect();
-        let again = unread_boxes(&image, &rects, background, &without);
+        let again = unread_boxes(&image, &rects, &without);
         assert_eq!(again, [b(49, 27, 22, 16)]);
+    }
+
+    #[test]
+    fn a_white_key_is_read_again_and_bars_are_signs() {
+        // Windows 11: keys lighter than the window; «=» two bars, «-» one
+        // too small to count as ink by share, «+» a glyph for the recogniser.
+        let mut c = Canvas::new(300, 100, WINDOW);
+        for x in [10, 70, 130] {
+            c.frame(b(x, 10, 50, 34), BORDER);
+            c.fill(b(x + 1, 11, 48, 32), WHITE);
+        }
+        c.fill(b(28, 22, 14, 2), INK);
+        c.fill(b(28, 28, 14, 2), INK);
+        c.fill(b(91, 26, 8, 1), INK);
+        c.fill(b(153, 20, 4, 14), INK);
+        c.fill(b(148, 25, 14, 4), INK);
+        let image = c.image();
+        let (rects, _) = boxes(&image);
+        let mut keys = unread_boxes(&image, &rects, &[]);
+        keys.sort_by_key(|k| k.x);
+        let signs: Vec<_> = keys
+            .iter()
+            .map(|k| crate::ocr::symbol(&image, *k))
+            .collect();
+        assert_eq!(signs, [Some("="), Some("-"), None]);
     }
 
     #[test]
@@ -881,6 +906,13 @@ pub(crate) mod tests {
         assert_eq!(without_indicator("0 files"), "0 files");
         assert_eq!(without_indicator("O +"), "O +");
         assert_eq!(without_indicator("Open"), "Open");
+        // Windows check boxes (WinForms, 96 dpi).
+        assert_eq!(without_indicator("(] Full scan"), "Full scan");
+        assert_eq!(without_indicator("C Update now"), "Update now");
+        assert_eq!(without_indicator("o clock"), "o clock");
+        assert_eq!(without_indicator("I Full scan"), "Full scan");
+        assert_eq!(without_indicator("I agree"), "I agree");
+        assert_eq!(without_indicator("OK"), "OK");
     }
 
     #[test]
