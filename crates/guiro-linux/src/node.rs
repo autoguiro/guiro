@@ -24,6 +24,9 @@ pub(crate) struct AppInfo {
     /// The application is an X11 client, so its `GetExtents(Screen)` answers
     /// are real screen coordinates (§1).
     pub(crate) screen_coords: bool,
+    /// Where the window content of a GTK4 X11 client starts on the screen:
+    /// its `GetExtents(Window)` shifted by this are its `bounds`.
+    pub(crate) origin: Option<(i32, i32)>,
 }
 
 /// The platform object behind a `Handle` (§8): AT-SPI is bus name + object
@@ -179,8 +182,13 @@ pub(crate) async fn read(conn: &zbus::Connection, obj: &Obj, session: Session) -
             .app
             .as_ref()
             .map_or(session == Session::X11, |app| app.screen_coords);
-        node.bounds = screen_bounds(screen.ok(), screen_coords);
         node.window_bounds = sized(window.ok());
+        node.bounds = screen_bounds(screen.ok(), screen_coords).or_else(|| {
+            shifted(
+                node.window_bounds,
+                obj.app.as_ref().and_then(|app| app.origin),
+            )
+        });
     }
 
     node.value = read_value(conn, obj, &interfaces, role).await;
@@ -318,11 +326,17 @@ pub(crate) async fn app_info(
         Some(pid) => pid,
         None => process_id(conn, &object).await.unwrap_or(0),
     };
-    let screen_coords = bus.has_screen_coords(pid) && !gtk4(conn, self_ref).await;
+    let x11_client = bus.has_screen_coords(pid);
+    let gtk4 = x11_client && gtk4(conn, self_ref).await;
     AppInfo {
         name,
         pid,
-        screen_coords,
+        screen_coords: x11_client && !gtk4,
+        origin: if gtk4 {
+            crate::x11::content_origin(pid)
+        } else {
+            None
+        },
     }
 }
 
@@ -415,6 +429,18 @@ fn sized(extents: Option<(i32, i32, i32, i32)>) -> Option<Bounds> {
         return None;
     }
     Some(Bounds { x, y, w, h })
+}
+
+/// GTK4 on X11: window-relative extents moved to where the window's content
+/// is on the screen (`x11::content_origin`).
+fn shifted(window: Option<Bounds>, origin: Option<(i32, i32)>) -> Option<Bounds> {
+    let (dx, dy) = origin?;
+    let bounds = window?;
+    Some(Bounds {
+        x: bounds.x + dx,
+        y: bounds.y + dy,
+        ..bounds
+    })
 }
 
 /// `as_accessible_proxy` reports `AtspiError`, every interface call reports
@@ -744,6 +770,24 @@ mod tests {
                 h: 580
             })
         );
+    }
+
+    /// gnome-calculator 48 under Cinnamon X11: button «7» answers `24,428` in
+    /// its window; the window content starts at `173,126` on the screen.
+    #[test]
+    fn gtk4_window_extents_move_to_the_window_content() {
+        let seven = sized(Some((24, 428, 70, 44)));
+        assert_eq!(
+            shifted(seven, Some((173, 126))),
+            Some(Bounds {
+                x: 197,
+                y: 554,
+                w: 70,
+                h: 44
+            })
+        );
+        assert_eq!(shifted(seven, None), None);
+        assert_eq!(shifted(None, Some((173, 126))), None);
     }
 
     #[test]

@@ -83,6 +83,53 @@ pub(crate) fn client_pids() -> Option<std::collections::HashSet<u32>> {
     Some(windows()?.into_iter().map(|window| window.pid).collect())
 }
 
+/// Where the content of the only window of `pid` starts on the screen, in X
+/// coordinates. GTK4 answers `GetExtents(Screen)` with `0,0` on X11 too, but
+/// its `GetExtents(Window)` is right and counts from the window's content —
+/// inside the client-side shadow that `_GTK_FRAME_EXTENTS` declares (measured:
+/// gnome-calculator 48 under Cinnamon X11, button «7» at `24,428` in its
+/// window). `None` when the process has no window or several: an element's
+/// window coordinates do not say which of them it is in.
+pub(crate) fn content_origin(pid: u32) -> Option<(i32, i32)> {
+    let (connection, screen) = RustConnection::connect(None).ok()?;
+    let root = connection.setup().roots.get(screen)?.root;
+    let mut placed = windows()?
+        .into_iter()
+        .filter(|window| window.pid == pid)
+        .filter_map(|window| {
+            let geometry = connection.get_geometry(window.id).ok()?.reply().ok()?;
+            // GTK gives its 1x1 client-leader window a `_NET_WM_PID` too.
+            (geometry.width > 1 && geometry.height > 1).then_some(window.id)
+        });
+    let window = placed.next()?;
+    if placed.next().is_some() {
+        return None;
+    }
+    let origin = connection
+        .translate_coordinates(window, root, 0, 0)
+        .ok()?
+        .reply()
+        .ok()?;
+    let [left, _, top, _] = frame_extents(&connection, window).unwrap_or_default();
+    Some((
+        i32::from(origin.dst_x) + i32::try_from(left).ok()?,
+        i32::from(origin.dst_y) + i32::try_from(top).ok()?,
+    ))
+}
+
+/// `_GTK_FRAME_EXTENTS` of a window: the client-side shadow around its
+/// content, `[left, right, top, bottom]`. Absent on windows without one.
+pub(crate) fn frame_extents(connection: &RustConnection, window: Window) -> Option<[u32; 4]> {
+    let atom = intern(connection, b"_GTK_FRAME_EXTENTS")?;
+    let reply = connection
+        .get_property(false, window, atom, Atom::from(AtomEnum::CARDINAL), 0, 4)
+        .ok()?
+        .reply()
+        .ok()?;
+    let values: Vec<u32> = reply.value32()?.collect();
+    <[u32; 4]>::try_from(values).ok()
+}
+
 /// Where the pointer is, in X coordinates (`QueryPointer` on the root window).
 /// `watch --hover` polls this five times a second (batch 03 task 5).
 pub(crate) fn pointer() -> Option<(i32, i32)> {

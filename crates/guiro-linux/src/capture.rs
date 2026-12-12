@@ -81,6 +81,14 @@ impl X11Capture {
         })
     }
 
+    /// The client-side shadow around a window's content (`_GTK_FRAME_EXTENTS`),
+    /// `[left, right, top, bottom]`; zero for a window without one.
+    pub(crate) fn frame_extents(&self, window: Window) -> [i32; 4] {
+        x11::frame_extents(&self.connection, window).map_or([0; 4], |extents| {
+            extents.map(|v| i32::try_from(v).unwrap_or(0))
+        })
+    }
+
     /// The whole root window: the screen on an X11 session.
     pub(crate) fn screen(&self) -> Result<Image> {
         self.window(self.root)

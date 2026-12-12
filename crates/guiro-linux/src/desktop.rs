@@ -167,7 +167,16 @@ pub(crate) fn shoot_pids(
             y: rect.y - window.rect.y,
             ..rect
         }),
-        (None, Some(inner)) => image.crop(inner),
+        // Window coordinates count from the content, inside the shadow a
+        // client-side decorated window (GTK) draws around it.
+        (None, Some(inner)) => {
+            let [left, _, top, _] = x11.frame_extents(window.id);
+            image.crop(Bounds {
+                x: inner.x + left,
+                y: inner.y + top,
+                ..inner
+            })
+        }
         (None, None) => Ok(image),
     }
 }
