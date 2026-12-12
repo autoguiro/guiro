@@ -149,7 +149,16 @@ test("View opens Protection Center", async () => {
 
 ### C# (xUnit)
 
+`AppFixture` and `GuiroTest<T>` are in `Guiro.Xunit` (package `Guiro.Xunit`),
+`Probe` in `Guiro`:
+
 ```csharp
+using System;
+using System.Threading.Tasks;
+using Guiro;
+using Guiro.Xunit;
+using Xunit;
+
 public sealed class Calculator : AppFixture
 {
     protected override string Command => "gnome-calculator";
