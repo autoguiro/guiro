@@ -106,6 +106,8 @@ Selection, …) and the activity-bar tabs (Explorer, Search, Source Control, …
 
 ## Not checked
 
+I closed these two rows without a measurement on 2026-12-12.
+
 | Shell | Why |
 |-------|-----|
 | GNOME 48 on Wayland | not run: a nested `gnome-shell --nested` was not tried, and logging the stand into it changes my session; input there goes through the RemoteDesktop portal, whose consent dialog needs a person — acceptance debt |
