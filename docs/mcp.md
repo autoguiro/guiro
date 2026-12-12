@@ -1,18 +1,18 @@
-# guiro как MCP-сервер
+# guiro as an MCP server
 
-`guiro mcp` — MCP-сервер по stdio (D11, contracts.md §7). ИИ-агент видит карту
-любого приложения и управляет им, не зная, какая ступень лестницы сработала
-(a11y, зонд, CDP, пиксели).
+`guiro mcp` is an MCP server over stdio ([contracts.md §7](plan/contracts.md)).
+An AI agent gets the map of any application and drives it without knowing
+which source answered: accessibility, the Qt probe, CDP or the pixels.
 
-## Подключение к Claude Code
+## Claude Code
 
-Бинарь `guiro` должен быть в `PATH` (или укажите полный путь).
+`guiro` has to be on `PATH` (or give the full path).
 
 ```sh
 claude mcp add guiro -- guiro mcp
 ```
 
-или `.mcp.json` в корне проекта:
+or `.mcp.json` at the root of a project:
 
 ```json
 {
@@ -22,34 +22,47 @@ claude mcp add guiro -- guiro mcp
 }
 ```
 
-Claude Code должен работать в графическом сеансе того же пользователя, что и
-приложения: на Linux серверу нужны `DBUS_SESSION_BUS_ADDRESS` (AT-SPI) и
-`DISPLAY`/`WAYLAND_DISPLAY` (ввод и захват). Из SSH без них `doctor` скажет,
-чего не хватает. Провайдер открывается при первом инструменте, которому нужно
-дерево, поэтому сервер отвечает на `initialize` и без шины доступности.
+## Other MCP clients
 
-Для отладки без рабочего стола: `guiro --fixture tests/fixtures/sample-app.json mcp`
-— те же инструменты поверх записанного дерева.
+Any client that starts stdio servers takes the same command. Claude Desktop
+(`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and VS Code
+(`.vscode/mcp.json`, with `"type": "stdio"`) use the same `mcpServers` /
+`servers` entry: command `guiro`, arguments `["mcp"]`.
 
-## Инструменты
+## Where it has to run
 
-| Инструмент | Аргументы | Что делает |
+The server must run in the graphical session of the user who owns the
+applications. On Linux it needs `DBUS_SESSION_BUS_ADDRESS` (AT-SPI) and
+`DISPLAY` or `WAYLAND_DISPLAY` (input and capture); from SSH without them
+`doctor` says what is missing. On macOS the terminal or client that starts
+guiro needs the Accessibility and Screen Recording permissions (`doctor`
+names them). The provider opens at the first tool that needs a tree, so the
+server answers `initialize` even without the accessibility bus.
+
+To try it without a desktop: `guiro --fixture tests/fixtures/sample-app.json mcp`
+serves the same tools over a recorded tree.
+
+## Tools
+
+| Tool | Arguments | What it does |
 |---|---|---|
-| `list_apps` | — | приложения: имя, pid, источник карты; «no tree» — нужен `launch` |
-| `launch` | `command`, `args?`, `probe?` | запуск с зондом (Linux, Qt): карта есть даже без моста a11y |
-| `snapshot` | `app?`, `selector?`, `depth?`, `source?` | карта со ссылками `[eN]`; для `vision` — плюс PNG окна |
-| `screenshot` | `app` \| `ref` | PNG окна или элемента |
-| `click_at` | `app`, `x`, `y` | клик по координатам **в окне** (что модель видит на снимке) |
-| `find` | `selector` | все совпадения, со ссылками и путём |
-| `inspect` | `ref` \| `selector` | все свойства и устойчивый селектор для теста |
-| `act` | `ref` \| `selector`, `action`, `value?` | `invoke`, `focus`, `set_value`, `toggle`, `expand`, `collapse`, `select`, `scroll_into_view`, `click` |
-| `type_text` | `text`, `ref?` | ввод текста в элемент или в фокус |
+| `list_apps` | — | running applications: name, pid, source of the map; "no tree" means start it with `launch` |
+| `launch` | `command`, `args?`, `probe?` | start an application with the probe (Qt on Linux, Windows and macOS): a map even without accessibility |
+| `snapshot` | `app?`, `selector?`, `depth?`, `source?` | the map, one line per element with a ref `[eN]`; for `source: vision`, the PNG of the window too |
+| `screenshot` | `app` or `ref` | PNG of a window or of one element |
+| `click_at` | `app`, `x`, `y` | click at a point **inside the window**, as seen in its image |
+| `find` | `selector` | every match, with refs and paths |
+| `inspect` | `ref` or `selector` | every property and the stable selector |
+| `act` | `ref` or `selector`, `action`, `value?` | `invoke`, `focus`, `set_value`, `toggle`, `expand`, `collapse`, `select`, `scroll_into_view`, `click` |
+| `type_text` | `text`, `ref?` | type into an element or into the focused one |
 | `press_key` | `chord` | `enter`, `ctrl+a`, `alt+f4` |
-| `wait_for` | `selector`, `gone?`, `timeout_ms?` | ждать ровно одно совпадение (или ни одного) |
-| `doctor` | `app?` | проверки окружения; для приложения — какие ступени есть |
-| `selector_for` | `ref` | устойчивый селектор для теста |
+| `wait_for` | `selector`, `gone?`, `timeout_ms?` | wait until exactly one element matches (or none) |
+| `doctor` | `app?` | checks of the environment; with `app`, which sources it has |
+| `selector_for` | `ref` | the stable selector for a test |
 
-## Карта и ссылки
+Selectors are described in [selectors.md](selectors.md).
+
+## The map and refs
 
 ```
 [e1] application "sample-app" [focused]
@@ -58,33 +71,27 @@ Claude Code должен работать в графическом сеансе
     [e18] button "Reports" #reportsButton [disabled] (invoke,focus)
 ```
 
-Строка — формат §5 с префиксом ссылки. Ссылки живут до следующего `snapshot`
-(D7); `find`, `inspect`, `wait_for` и действия добавляют ссылки в ту же
-таблицу. Ссылка из старого снимка — ошибка `stale` с подсказкой снять карту
-заново.
+A line is the text format of §5 with a ref in front. Refs live until the next
+`snapshot`; `find`, `inspect`, `wait_for` and the actions add refs to the same
+table. A ref from an older snapshot is the error `stale`, with a hint to take
+the map again. A ref remembers its source: `act`, `inspect`, `type_text`,
+`screenshot` and `selector_for` on a ref from `snapshot source: probe` go to
+the probe.
 
-Без `depth` большое дерево обрезается на 400 узлах (`SNAPSHOT_BUDGET`; число
-временное — подобрать на «Параметрах» GNOME, долг приёмки на VM). Обход идёт
-по уровням: верх карты полный, у недочитанных узлов `… N children`, в конце —
-подсказка взять `depth` или `selector` для части окна.
+Without `depth` a large tree stops at 400 elements: the walk goes level by
+level, so the top of the map is whole, an element that was not read shows
+`… N children`, and the end says to take `depth` or a `selector` for part of
+the window.
 
-## Ошибки
+## Errors
 
-Ошибка инструмента — `isError: true` и текст §6 с `fix`, чтобы модель
-исправлялась сама:
+A failed tool returns `isError: true` and the text of §6 with a `fix`, so the
+model can correct itself:
 
 ```
 guiro: disabled: button "Reports" is not enabled, `invoke` was not performed
   fix: wait for the element to become enabled, or pick another one
 ```
 
-Приложение без дерева (`kesl-gui` без моста AT-SPI) в `snapshot` и `list_apps`
-помечено подсказкой запустить его через `launch`.
-
-## Проверка (пачка 08, «Готово»)
-
-На Ubuntu VM Claude Code с этим конфигом без подсказок выполняет:
-1. «посчитай 17*23 в калькуляторе и скажи результат» (a11y, gnome-calculator);
-2. «запусти kesl-gui и скажи, что написано в статусе Protection Center» (зонд).
-
-Лог вызовов — в `docs/plan/PROGRESS.md`.
+An application with no tree (a Qt application without the AT-SPI bridge) is
+marked in `snapshot` and `list_apps` with a hint to start it with `launch`.
