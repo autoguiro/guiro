@@ -1,9 +1,104 @@
 # guiro
-Guiro - the platform which handle all types GUI. Crossplatform and fast.
+
+guiro reads and drives the user interface of any desktop application — Linux,
+Windows and macOS — from one small binary. It builds a map of the window
+(buttons, fields, lists, with names and states), finds elements by
+[selector](docs/selectors.md) and acts on them, choosing for each application
+the best source it has:
+
+- **a11y** — the accessibility API of the OS (AT-SPI, UI Automation, AX);
+- **probe** — a library inside a Qt application that serves its own object
+  tree, for applications whose accessibility is missing or poor;
+- **cdp** — the DevTools protocol of Electron and Chromium applications;
+- **vision** — the pixels: text read by OCR and boxes found by colour, for
+  anything else.
+
+The same map is available from the command line, to AI agents over
+[MCP](docs/mcp.md), and to tests through a local HTTP API and SDKs for
+Python, Go, TypeScript and .NET.
+
+## Install
+
+Download one file from the
+[latest release](https://github.com/autoguiro/guiro/releases/latest) for your
+OS and put it on your `PATH`. There is nothing else to install: the Qt
+probes are inside the binary, and the OCR models are downloaded on first use
+(or ahead of time with `guiro fetch ocr`).
+
+| OS | File |
+|---|---|
+| Linux x86_64 / arm64 (glibc 2.17+) | `guiro-<version>-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz` |
+| Windows x86_64 / arm64 | `guiro-<version>-windows-x86_64.zip` / `-windows-arm64.zip` |
+| macOS Apple silicon / Intel | `guiro-<version>-macos-arm64.tar.gz` / `-macos-x86_64.tar.gz` |
+
+```sh
+tar -xzf guiro-0.1.0-linux-x86_64.tar.gz
+sudo install guiro-0.1.0-linux-x86_64/guiro /usr/local/bin/   # or anywhere on PATH
+```
+
+`SHA256SUMS` in the release lists the sum of every file.
+
+## Check the environment
+
+```sh
+guiro doctor
+```
+
+`doctor` says what works on this machine and how to fix what does not: the
+accessibility bus on Linux, the Accessibility and Screen Recording
+permissions on macOS, probe builds, OCR models. `guiro doctor <app>` says
+which sources one application has.
+
+## Five examples
+
+```sh
+# 1. What is running, and the map of one application.
+guiro apps
+guiro tree 'application[name="gnome-calculator"]' --depth 4
+
+# 2. Find elements: every match, with its path.
+guiro find 'application[name="gnome-calculator"] >> button[name~="7"]'
+
+# 3. Act on exactly one element (several matches are an error that lists them).
+guiro do invoke 'application[name="gnome-calculator"] >> button[name="7"]'
+guiro do set_value '*[id="nameEdit"]' --value "Alice"
+
+# 4. Start a Qt application with the probe, then read its own object tree.
+guiro launch -- /opt/kaspersky/kesl-gui/bin/kesl-gui
+guiro tree 'application[name="kesl-gui"]' --source probe
+
+# 5. Wait for a state, type and press keys, take a picture.
+guiro wait 'dialog[name="Scan complete"]' --timeout 60000
+guiro type "17*23" && guiro key enter
+guiro screenshot --app gnome-calculator -o calc.png
+```
+
+The reading commands (`apps`, `tree`, `find`, `inspect`, `doctor`, `version`)
+take `--format json`; actions print one result line. Exit codes, error codes
+and the JSON shapes are fixed by the [contracts](docs/plan/contracts.md)
+(§5, §6).
 
 ## Documentation
 
+- [Writing a GUI test](docs/testing.md) — explore with MCP, then a test in
+  Python, Go, TypeScript or C# that runs without the AI.
+- [Selectors](docs/selectors.md) — how to name an element.
+- [MCP server](docs/mcp.md) — guiro for Claude Code and other MCP clients.
 - [Linux support matrix](docs/linux-matrix.md) — which desktop shells and
-  applications were checked, with the source rung, reading, actions and input.
-- [MCP server](docs/mcp.md)
-- [Development plan](docs/plan/README.md)
+  applications were checked, with the source, reading, actions and input.
+- [Releasing](docs/releasing.md) — how guiro and its SDKs are published.
+- [Development plan](docs/plan/README.md) and its
+  [contracts](docs/plan/contracts.md).
+
+## SDKs
+
+| Language | Package | Repository |
+|---|---|---|
+| Python | `pip install guiro` | [autoguiro/guiro-py](https://github.com/autoguiro/guiro-py) |
+| Go | `go get github.com/autoguiro/guiro-go` | [autoguiro/guiro-go](https://github.com/autoguiro/guiro-go) |
+| TypeScript | `npm i -D @autoguiro/guiro` | [autoguiro/guiro-ts](https://github.com/autoguiro/guiro-ts) |
+| .NET | `dotnet add package Guiro` | [autoguiro/guiro-dotnet](https://github.com/autoguiro/guiro-dotnet) |
+
+Each SDK downloads the guiro binary of its own version, checks its sha256
+and starts `guiro serve` for the tests. [`llms.txt`](llms.txt) points an AI
+agent at all of this.

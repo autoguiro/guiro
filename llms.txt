@@ -1,0 +1,24 @@
+# guiro
+
+> guiro reads and drives the user interface of any desktop application on Linux, Windows and macOS from one binary: a map of the window (roles, names, states) from the accessibility API, a Qt probe, the DevTools protocol or OCR; elements found by selector; actions with auto-wait. It serves the map to AI agents over MCP (`guiro mcp`) and to tests over a local HTTP API (`guiro serve`) with SDKs for Python, Go, TypeScript and .NET.
+
+To write a GUI test: explore the application with the MCP tools (`snapshot`, `selector_for`), then write the test with an SDK using selectors (never `eN` refs), actions (which wait by themselves) and `wait` for the expected state. No sleeps, no coordinates.
+
+## Docs
+
+- [Writing a GUI test](https://github.com/autoguiro/guiro/blob/master/docs/testing.md): explore with MCP, carry selectors, act and wait; the same test in four languages; errors; CI without network
+- [Selectors](https://github.com/autoguiro/guiro/blob/master/docs/selectors.md): grammar, roles, attributes, quotes, `--source`
+- [MCP server](https://github.com/autoguiro/guiro/blob/master/docs/mcp.md): setup for Claude Code and other clients, the tools, refs, errors
+- [README](https://github.com/autoguiro/guiro/blob/master/README.md): install (one file), `guiro doctor`, CLI examples
+
+## SDKs
+
+- [Python](https://github.com/autoguiro/guiro-py): `pip install guiro`; pytest fixtures `guiro`, `guiro_app`
+- [Go](https://github.com/autoguiro/guiro-go): `go get github.com/autoguiro/guiro-go`; package `guirotest`
+- [TypeScript / JavaScript](https://github.com/autoguiro/guiro-ts): `npm i -D @autoguiro/guiro`; Vitest, Jest, node:test
+- [.NET](https://github.com/autoguiro/guiro-dotnet): `dotnet add package Guiro` (+ `Guiro.Xunit`); xUnit, NUnit, MSTest
+
+## Optional
+
+- [Contracts](https://github.com/autoguiro/guiro/blob/master/docs/plan/contracts.md): exact formats of the CLI, errors, HTTP API and SDK behaviour (Russian)
+- [Linux support matrix](https://github.com/autoguiro/guiro/blob/master/docs/linux-matrix.md): which desktops and applications were checked
