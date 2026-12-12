@@ -290,3 +290,64 @@ fn a_port_in_use_is_port_in_use() {
     assert_eq!(err.exit_code(), 10);
     assert!(err.fix.unwrap().contains("--port 0"));
 }
+
+/// UIA by default, the probe's tree when a request names `source` (Windows,
+/// where UIA lists every application with a tree; contracts §8).
+struct ProbeHost;
+
+impl Host for ProbeHost {
+    fn open(&self) -> Result<Box<dyn Provider>> {
+        Ok(Box::new(sample()))
+    }
+    fn open_for(&self, source: guiro_core::Source) -> Result<Box<dyn Provider>> {
+        assert_eq!(source, guiro_core::Source::Probe);
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/kesl-gui-probe.json");
+        Ok(Box::new(FixtureProvider::from_file(&path)?))
+    }
+    fn launch(&self, _: &LaunchRequest) -> Result<Launched> {
+        unreachable!()
+    }
+    fn doctor(&self, _: Option<&str>) -> Vec<Check> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn source_reads_that_sources_tree() {
+    let mut service = Service::new(Box::new(ProbeHost), None);
+    let none = BTreeMap::new();
+    let view = r#"*[name="View"]"#;
+    let err = service
+        .dispatch("POST", "/v1/find", &none, json!({ "selector": view }))
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::NotFound);
+    let Reply::Json(found) = service
+        .dispatch(
+            "POST",
+            "/v1/find",
+            &none,
+            json!({ "selector": view, "source": "probe" }),
+        )
+        .unwrap()
+    else {
+        panic!("not JSON");
+    };
+    assert!(!found["nodes"].as_array().unwrap().is_empty());
+    assert!(
+        found["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|n| n["source"] == "probe")
+    );
+    let err = service
+        .dispatch(
+            "POST",
+            "/v1/find",
+            &none,
+            json!({ "selector": view, "source": "nonsense" }),
+        )
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Usage);
+}

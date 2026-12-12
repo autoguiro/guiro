@@ -4,7 +4,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result};
-use crate::node::{Node, Role, State};
+use crate::node::{Node, Role, Source, State};
 use crate::provider::{Handle, Provider};
 use crate::render::label;
 use crate::wire::wire_enum;
@@ -455,6 +455,23 @@ impl Selector {
             head,
             tail,
         })
+    }
+
+    /// The same selector, matching only nodes of `source` at its last step
+    /// (`--source`, §10.3 `source?`): a source that has no tree for the
+    /// application finds nothing, instead of the next rung's node.
+    #[must_use]
+    pub fn only_from(mut self, source: Source) -> Self {
+        let last = match self.tail.last_mut() {
+            Some((_, step)) => step,
+            None => &mut self.head,
+        };
+        last.filters.push(Filter {
+            attr: Attr::Source,
+            op: Op::Exact,
+            value: source.to_string(),
+        });
+        self
     }
 }
 
