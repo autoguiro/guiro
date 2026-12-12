@@ -195,15 +195,8 @@ pub fn launch_in(
     let deadline = Instant::now() + timeout;
     loop {
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(Error::internal(format!(
-                "{} exited ({status}) before the probe answered; its output ({}):\n{}",
-                program.display(),
-                log.display(),
-                log_tail(&log)
-            ))
-            .with_fix(
-                "stop-and-ask (batch 05): does it start without the probe (`--probe none`)?",
-            ));
+            let others = crate::start::running_copies(&program, pid);
+            return Err(crate::start::exited_early(&program, &status, &log, &others));
         }
         for (toolkit, found, path) in sockets() {
             if toolkit != "qt5" || !descends_from(found, pid) {

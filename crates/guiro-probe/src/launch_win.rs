@@ -327,13 +327,7 @@ fn wait_hello(child: &mut Child, program: &Path, log: &Path, timeout: Duration) 
     let deadline = Instant::now() + timeout;
     loop {
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(Error::internal(format!(
-                "{} exited ({status}) before the probe answered; its output ({}):\n{}",
-                program.display(),
-                log.display(),
-                log_tail(log)
-            ))
-            .with_fix("does it start without the probe (`--probe none`)?"));
+            return Err(crate::start::exited_early(program, &status, log, &[]));
         }
         for (toolkit, found, path) in pipes() {
             if toolkit != "qt5" || found != pid {

@@ -130,6 +130,74 @@ pub(crate) fn choose(
     }
 }
 
+/// The error of `launch` when the application exits before its probe
+/// answers. A single-instance application (kesl-gui, most tray programs)
+/// hands its arguments to the copy that already runs and exits at once: the
+/// probe went into the copy that exited, so the fix names the running one.
+pub(crate) fn exited_early(
+    program: &Path,
+    status: &dyn std::fmt::Display,
+    log: &Path,
+    others: &[u32],
+) -> guiro_core::Error {
+    let text = format!(
+        "{} exited ({status}) before the probe answered; its output ({}):\n{}",
+        program.display(),
+        log.display(),
+        log_tail(log)
+    );
+    match others {
+        [] => guiro_core::Error::internal(text)
+            .with_fix("does it start without the probe (`--probe none`)? Its output above says why it stopped"),
+        pids => {
+            let list = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+            guiro_core::Error::unsupported(format!(
+                "{text}\nanother copy of it already runs (pid {list}): a single-instance application passes the start to that copy, which has no probe"
+            ))
+            .with_fix(format!(
+                "close the running copy (pid {list}: its own Exit or Quit, often in the tray menu), then `guiro launch` again"
+            ))
+        }
+    }
+}
+
+/// Other processes that run `program` (same executable after resolving
+/// links), oldest first; `except` is the copy guiro started. Linux reads
+/// `/proc`; elsewhere the list is empty and the error stays generic.
+#[cfg(unix)]
+pub(crate) fn running_copies(program: &Path, except: u32) -> Vec<u32> {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(target) = std::fs::canonicalize(program) else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        if let Ok(entries) = std::fs::read_dir("/proc") {
+            for entry in entries.flatten() {
+                let Some(pid) = entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|s| s.parse::<u32>().ok())
+                else {
+                    continue;
+                };
+                if pid != except
+                    && std::fs::read_link(entry.path().join("exe")).is_ok_and(|exe| exe == target)
+                {
+                    found.push(pid);
+                }
+            }
+        }
+        found.sort_unstable();
+        found
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (program, except);
+        Vec::new()
+    }
+}
+
 pub(crate) fn log_tail(path: &Path) -> String {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
@@ -141,6 +209,50 @@ mod tests {
     use guiro_core::ErrorCode;
 
     use super::*;
+
+    #[test]
+    fn an_application_that_hands_over_to_its_running_copy_is_named() {
+        let log = std::env::temp_dir().join(format!("guiro-early-{}.log", std::process::id()));
+        std::fs::write(
+            &log,
+            "Already running instance with pid 2597 has been notified\n",
+        )
+        .unwrap();
+        let program = Path::new("/opt/app/bin/app");
+        let err = exited_early(program, &"exit status: 0", &log, &[2597]);
+        assert_eq!(err.code, ErrorCode::Unsupported);
+        assert!(
+            err.message.contains("Already running instance"),
+            "{}",
+            err.message
+        );
+        assert!(
+            err.message
+                .contains("another copy of it already runs (pid 2597)"),
+            "{}",
+            err.message
+        );
+        assert!(
+            err.fix
+                .as_deref()
+                .unwrap()
+                .contains("close the running copy (pid 2597")
+        );
+        let err = exited_early(program, &"exit status: 1", &log, &[]);
+        assert_eq!(err.code, ErrorCode::Internal);
+        assert!(err.fix.as_deref().unwrap().contains("--probe none"));
+        let _ = std::fs::remove_file(&log);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn running_copies_are_found_by_their_executable() {
+        let me = std::env::current_exe().unwrap();
+        let own = std::process::id();
+        assert!(running_copies(&me, 0).contains(&own));
+        assert!(!running_copies(&me, own).contains(&own));
+        assert!(running_copies(Path::new("/nonexistent/app"), 0).is_empty());
+    }
 
     #[test]
     fn a_script_gets_no_probe_under_auto() {
