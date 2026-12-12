@@ -384,6 +384,13 @@ fn overview() -> Check {
             }
         }
     }
+    // Inside the binary: unpacked at the first `launch`.
+    for probe in crate::embedded::probes() {
+        let mut parts = probe.path.split('/');
+        if let (Some(toolkit), Some(version)) = (parts.next(), parts.next()) {
+            builds.push(format!("{toolkit} {version} (in the binary)"));
+        }
+    }
     builds.sort();
     builds.dedup();
     if builds.is_empty() {

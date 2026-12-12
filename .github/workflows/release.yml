@@ -25,20 +25,93 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Batch 15, architecture.md «Поставка»: the Qt probe of each OS, built
+  # against the oldest Qt 5 minor release here (5.9): a build loads into its
+  # own and every newer minor release (crates/guiro-probe/src/builds.rs), so
+  # one build per OS serves Qt 5.9-5.15. The build job embeds them.
+  probes:
+    name: probe (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 18.04 has Qt 5.9.5 in its archive and g++ 7: the probe
+          # needs no newer glibc than 2.27 and links libstdc++ statically.
+          - { name: linux-x86_64, runner: ubuntu-latest }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm }
+          - { name: windows-x86_64, runner: windows-latest }
+          # Qt 5 for macOS is x86_64 (Rosetta on Apple silicon): both macOS
+          # binaries carry this build.
+          - { name: macos, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build on Linux (Qt 5.9.5 of Ubuntu 18.04)
+        if: startsWith(matrix.name, 'linux')
+        run: |
+          mkdir -p probes-out/qt5/5.9
+          docker run --rm -v "$PWD:/w" -w /w ubuntu:18.04 bash -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends g++ binutils qtbase5-dev qtdeclarative5-dev >/dev/null
+            t="$(gcc -dumpmachine)"
+            QT5_INCLUDE="/usr/include/$t/qt5" TARGET_QT="/usr/lib/$t" \
+              OUT=probes-out/qt5/5.9/libguiro_qt5_probe.so bash probes/qt5/build.sh
+            strip --strip-unneeded probes-out/qt5/5.9/libguiro_qt5_probe.so
+            chown -R '"$(id -u):$(id -g)"' probes-out'
+
+      - name: Build on Windows (Qt 5.9.9 msvc2017_64)
+        if: matrix.name == 'windows-x86_64'
+        shell: pwsh
+        run: |
+          python -m pip install --quiet aqtinstall
+          python -m aqt install-qt windows desktop 5.9.9 win64_msvc2017_64 --outputdir "$env:RUNNER_TEMP\qt"
+          New-Item -ItemType Directory -Force probes-out\qt5\5.9 | Out-Null
+          probes\qt5\build.ps1 -Qt5Dir "$env:RUNNER_TEMP\qt\5.9.9\msvc2017_64" -Out "$PWD\probes-out\qt5\5.9\guiro_qt5_probe.dll"
+
+      - name: Build on macOS (Qt 5.9.9 clang_64, x86_64)
+        if: matrix.name == 'macos'
+        run: |
+          python3 -m pip install --quiet --break-system-packages aqtinstall || python3 -m pip install --quiet aqtinstall
+          python3 -m aqt install-qt mac desktop 5.9.9 clang_64 --outputdir "$RUNNER_TEMP/qt"
+          mkdir -p probes-out/qt5/5.9
+          ARCH=x86_64 TARGET_QT="$RUNNER_TEMP/qt/5.9.9/clang_64/lib" TARGET_RPATH=@loader_path \
+            OUT=probes-out/qt5/5.9/libguiro_qt5_probe.dylib bash probes/qt5/build.sh
+          strip -x probes-out/qt5/5.9/libguiro_qt5_probe.dylib
+          lipo -info probes-out/qt5/5.9/libguiro_qt5_probe.dylib
+          otool -L probes-out/qt5/5.9/libguiro_qt5_probe.dylib
+
+      - name: Size
+        run: |
+          find probes-out -type f -exec ls -l {} + | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: probes-${{ matrix.name }}
+          path: probes-out/
+          if-no-files-found: error
+
   build:
+    needs: probes
     name: build (${{ matrix.os }}-${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
         include:
           # Linux against glibc 2.17 (architecture.md, "Поставка").
-          - { os: linux, arch: x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, zig: true }
-          - { os: linux, arch: arm64, runner: ubuntu-latest, target: aarch64-unknown-linux-gnu, zig: true }
+          # `probes`: the artifact of the probes job this binary embeds; none
+          # for windows-arm64 (no Qt 5 for Windows on Arm).
+          - { os: linux, arch: x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, zig: true, probes: linux-x86_64 }
+          - { os: linux, arch: arm64, runner: ubuntu-latest, target: aarch64-unknown-linux-gnu, zig: true, probes: linux-arm64 }
           # +crt-static comes from .cargo/config.toml.
-          - { os: windows, arch: x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows, arch: x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, probes: windows-x86_64 }
           - { os: windows, arch: arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc }
-          - { os: macos, arch: arm64, runner: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos, arch: x86_64, runner: macos-latest, target: x86_64-apple-darwin }
+          - { os: macos, arch: arm64, runner: macos-latest, target: aarch64-apple-darwin, probes: macos }
+          - { os: macos, arch: x86_64, runner: macos-latest, target: x86_64-apple-darwin, probes: macos }
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -78,8 +151,21 @@ jobs:
         with:
           tool: cargo-zigbuild
 
+      - uses: actions/download-artifact@v5
+        if: matrix.probes
+        with:
+          name: probes-${{ matrix.probes }}
+          path: probes-in
+
       - name: Build
         run: |
+          # crates/guiro-probe/build.rs embeds what is there (and fails over
+          # the owner's 2 MiB per OS).
+          if [ -n "${{ matrix.probes }}" ]; then
+            GUIRO_EMBED_PROBES="$PWD/probes-in"
+            [ "${{ matrix.os }}" = windows ] && GUIRO_EMBED_PROBES="$(cygpath -w "$GUIRO_EMBED_PROBES")"
+            export GUIRO_EMBED_PROBES
+          fi
           if [ "${{ matrix.zig }}" = true ]; then
             cargo zigbuild --release --locked -p guiro --target ${{ matrix.target }}.2.17
           else
@@ -177,6 +263,11 @@ jobs:
           f="stage/guiro-$VERSION-${{ matrix.os }}-${{ matrix.arch }}$exe"
           "$f" version
           "$f" --fixture tests/fixtures/sample-app.json tree > /dev/null
+          # The embedded probe is listed, and unpacks byte for byte.
+          if [ -n "${{ matrix.probes }}" ]; then
+            "$f" doctor | tee doctor.txt || true
+            grep -q "qt5 5.9 (in the binary)" doctor.txt
+          fi
 
       - uses: actions/upload-artifact@v5
         with:

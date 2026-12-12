@@ -17,6 +17,7 @@
 #   TARGET_RPATH extra run path (default: TARGET_QT); the app's own
 #                Contents/Frameworks is always searched first
 #   OUT          output file (default: libguiro_qt5_probe.dylib)
+#   ARCH         -arch for clang (x86_64 for Qt 5 frameworks on an arm64 Mac)
 # The probe loads with DYLD_INSERT_LIBRARIES, which macOS ignores for programs
 # with the hardened runtime: `guiro doctor <app>` says which case applies.
 #
@@ -29,7 +30,7 @@ if [ "$(uname)" = Darwin ]; then
     : "${TARGET_QT:?}"
     TARGET_RPATH="${TARGET_RPATH:-$TARGET_QT}"
     OUT="${OUT:-libguiro_qt5_probe.dylib}"
-    clang++ -std=c++11 -O2 -fPIC -dynamiclib -fvisibility=hidden \
+    clang++ -std=c++11 -O2 -fPIC -dynamiclib -fvisibility=hidden ${ARCH:+-arch "$ARCH"} \
         -F"$TARGET_QT" "$SRC" -o "$OUT" \
         -framework QtQuick -framework QtWidgets -framework QtGui \
         -framework QtNetwork -framework QtCore \

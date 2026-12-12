@@ -22,7 +22,7 @@ pub struct ProbeBuild {
 }
 
 /// Where builds are looked for, in order: `$GUIRO_PROBE_DIR`, `probes/`
-/// next to the guiro binary, `<cache>/guiro/probes` (architecture.md
+/// next to the guiro binary, `<cache>/guiro/<version>/probes` (architecture.md
 /// «Поставка»: the release unpacks its embedded probes there, batch 15).
 #[must_use]
 pub fn probe_dirs() -> Vec<PathBuf> {
@@ -36,7 +36,17 @@ pub fn probe_dirs() -> Vec<PathBuf> {
     {
         dirs.push(dir.join("probes"));
     }
-    let cache = std::env::var_os("GUIRO_CACHE_DIR")
+    if let Some(dir) = crate::embedded::dir() {
+        dirs.push(dir);
+    }
+    dirs
+}
+
+/// `<cache>` of architecture.md «Поставка»: `GUIRO_CACHE_DIR`, else
+/// `%LOCALAPPDATA%`, `~/Library/Caches`, `$XDG_CACHE_HOME` or `~/.cache`.
+#[must_use]
+pub fn cache_dir() -> Option<PathBuf> {
+    std::env::var_os("GUIRO_CACHE_DIR")
         .map(PathBuf::from)
         .or_else(|| {
             cfg!(windows)
@@ -52,11 +62,7 @@ pub fn probe_dirs() -> Vec<PathBuf> {
                 .flatten()
         })
         .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from))
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")));
-    if let Some(cache) = cache {
-        dirs.push(cache.join("guiro").join("probes"));
-    }
-    dirs
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
 }
 
 /// The file name of a probe build on this OS.
@@ -107,6 +113,7 @@ pub fn pick(builds: &[ProbeBuild], target: (u32, u32)) -> Option<&ProbeBuild> {
 
 /// The build for an application on `toolkit` `target` (`qt5`, `(5, 9)`).
 pub fn find_build(toolkit: &str, target: (u32, u32)) -> Result<ProbeBuild> {
+    crate::embedded::unpack()?;
     let dirs = probe_dirs();
     let builds: Vec<ProbeBuild> = dirs
         .iter()

@@ -16,6 +16,7 @@ mod builds;
 mod detect;
 mod doctor;
 mod elf;
+mod embedded;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod launch;
 #[cfg(target_os = "windows")]
@@ -35,10 +36,11 @@ mod socket;
 )]
 mod start;
 
-pub use builds::{ProbeBuild, find_build, probe_dirs};
+pub use builds::{ProbeBuild, cache_dir, find_build, probe_dirs};
 pub use detect::{Detected, QtInfo, detect_qt, injection_blocker};
 pub use doctor::checks as doctor;
 pub use elf::{DynamicInfo, read_dynamic};
+pub use embedded::{Embedded, probes as embedded_probes, unpack as unpack_probes};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use launch::{launch, launch_in};
 #[cfg(target_os = "windows")]
