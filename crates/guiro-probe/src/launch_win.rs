@@ -12,7 +12,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use guiro_core::{Error, ErrorCode, Result};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{
+    CloseHandle, HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation, WAIT_OBJECT_0,
+};
 use windows::Win32::System::Diagnostics::Debug::WriteProcessMemory;
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
@@ -127,6 +129,7 @@ pub fn launch_in(
     }
     let flags = CREATE_NEW_PROCESS_GROUP | if probe.is_some() { CREATE_SUSPENDED } else { 0 };
     cmd.creation_flags(flags);
+    keep_std_handles();
     let mut child = cmd
         .spawn()
         .map_err(|err| Error::not_found(format!("cannot start {}: {err}", program.display())))?;
@@ -149,6 +152,27 @@ pub fn launch_in(
     }
     launched.hello = Some(wait_hello(&mut child, &program, &log, timeout)?);
     Ok(launched)
+}
+
+/// The application gets none of guiro's own standard handles. `Command`
+/// creates it inheriting every inheritable handle, and the pipe a caller
+/// reads guiro's output from usually is one: the caller (an SDK,
+/// `$(guiro launch …)`) then waits for the application to exit, not for guiro.
+fn keep_std_handles() {
+    let handles = [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ];
+    for raw in handles {
+        if !raw.is_null() {
+            // SAFETY: a handle of this process or an invalid one, which the
+            // call rejects; nothing else changes.
+            let _ = unsafe {
+                SetHandleInformation(HANDLE(raw), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0))
+            };
+        }
+    }
 }
 
 /// The probe is a 64-bit DLL loaded through this process's `LoadLibraryW`
@@ -420,5 +444,17 @@ mod tests {
             ErrorCode::NotFound
         );
         same_machine(&ping).unwrap();
+    }
+
+    #[test]
+    fn guiros_own_handles_are_not_handed_down() {
+        use windows::Win32::Foundation::GetHandleInformation;
+        keep_std_handles();
+        let raw = std::io::stdout().as_raw_handle();
+        let mut flags = 0u32;
+        // SAFETY: `flags` is written by the call.
+        if !raw.is_null() && unsafe { GetHandleInformation(HANDLE(raw), &raw mut flags) }.is_ok() {
+            assert_eq!(flags & HANDLE_FLAG_INHERIT.0, 0);
+        }
     }
 }
