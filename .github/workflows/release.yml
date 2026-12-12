@@ -94,8 +94,7 @@ jobs:
           cp "target/${{ matrix.target }}/release/guiro$exe" "stage/$name$exe"
           bytes="$(wc -c < "stage/$name$exe" | tr -d ' ')"
           echo "$name$exe: $bytes bytes" | tee -a "$GITHUB_STEP_SUMMARY"
-          # D18 budget is 10 MB; reported, not enforced (see PROGRESS, batch 15).
-          [ "$bytes" -le 10485760 ] || echo "::warning::$name$exe is $bytes bytes, over the 10 MB budget (D18)"
+          printf '%s %s\n' "${{ matrix.os }}-${{ matrix.arch }}" "$bytes" > "out/$name.size"
           if command -v sha256sum >/dev/null; then sum="$(sha256sum "stage/$name$exe" | cut -d' ' -f1)"
           else sum="$(shasum -a 256 "stage/$name$exe" | cut -d' ' -f1)"; fi
           printf '{"%s": "%s"}\n' "$name$exe" "$sum" > "out/$name.sha256.json"
@@ -110,6 +109,34 @@ jobs:
             tar -C pkg -czf "out/$name.tar.gz" "$name"
           fi
 
+      # Batch 15 task 4, owner's budget: 15 MiB per binary, and no more than
+      # 5 % over the previous release unless PROGRESS.md explains it in a line
+      # "- vX.Y.Z <os>-<arch>: …" (section "Размеры бинарей").
+      - name: Size budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          exe=""; [ "${{ matrix.os }}" = windows ] && exe=".exe"
+          target="${{ matrix.os }}-${{ matrix.arch }}"
+          bytes="$(wc -c < "stage/guiro-$VERSION-$target$exe" | tr -d ' ')"
+          budget=15728640
+          if [ "$bytes" -gt "$budget" ]; then
+            echo "::error::guiro $target is $bytes bytes, over the 15 MiB budget" >&2; exit 1
+          fi
+          previous="$(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --json tagName --jq '.[].tagName' | grep -vx "v$VERSION" | head -1 || true)"
+          if [ -z "$previous" ]; then echo "no previous release to compare with"; exit 0; fi
+          pv="${previous#v}"
+          gh release download "$previous" -R "$GITHUB_REPOSITORY" -p "guiro-$pv-$target.gz" -O previous.gz
+          before="$(gzip -dc previous.gz | wc -c | tr -d ' ')"
+          rm -f previous.gz
+          echo "$target: $before bytes in $previous, $bytes now" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ $((bytes * 100)) -gt $((before * 105)) ] \
+             && ! grep -qE "^- v$VERSION $target: " docs/plan/PROGRESS.md; then
+            echo "::error::guiro $target grew more than 5 % over $previous ($before -> $bytes bytes); explain it in docs/plan/PROGRESS.md: \"- v$VERSION $target: …\"" >&2
+            exit 1
+          fi
+
       - name: Runtime dependencies (D18)
         run: |
           f="stage/guiro-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
@@ -122,7 +149,25 @@ jobs:
               otool -L "$f" | tail -n +2 | tee needed.txt
               ! grep -vE '^[[:space:]]+(/System/Library/|/usr/lib/)' needed.txt
               ;;
-            windows) echo "dumpbin check: not wired yet (batch 15 task 3)" ;;
+            windows)
+              # Only DLLs of Windows itself: present in System32 of every
+              # installation, and none of the MSVC runtime (+crt-static).
+              vs="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath)"
+              dumpbin="$(find "$(cygpath -u "$vs")/VC/Tools/MSVC" -iname dumpbin.exe -ipath '*Hostx64*' | head -1)"
+              [ -n "$dumpbin" ] || dumpbin="$(find "$(cygpath -u "$vs")/VC/Tools/MSVC" -iname dumpbin.exe | head -1)"
+              "$dumpbin" -nologo -dependents "$f.exe" | tee dumpbin.txt
+              grep -iE '^[[:space:]]+[a-z0-9_.-]+\.dll[[:space:]]*$' dumpbin.txt | tr -d ' \r' > needed.txt
+              [ -s needed.txt ] || { echo "dumpbin listed no DLL" >&2; exit 1; }
+              bad=0
+              while read -r dll; do
+                case "$(echo "$dll" | tr 'A-Z' 'a-z')" in
+                  vcruntime*|msvcp*|concrt*|vccorlib*) echo "MSVC runtime: $dll" >&2; bad=1; continue ;;
+                  api-ms-win-*|ext-ms-win-*) continue ;;
+                esac
+                [ -f "/c/Windows/System32/$dll" ] || { echo "not a Windows DLL: $dll" >&2; bad=1; }
+              done < needed.txt
+              [ "$bad" -eq 0 ]
+              ;;
           esac
 
       - name: Runs on this runner
@@ -139,8 +184,39 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  release:
+  # Batch 15 task 3: the Linux binaries run in containers that have no Rust
+  # and no extra packages, from the oldest supported glibc on.
+  clean-linux:
     needs: build
+    name: clean ${{ matrix.image }} (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:18.04", "debian:stable-slim", "fedora:latest"]
+        arch: [x86_64, arm64]
+        include:
+          - { arch: x86_64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: guiro-linux-${{ matrix.arch }}
+          path: artifacts
+      - name: guiro version and tree on the recorded application
+        run: |
+          gunzip -c artifacts/guiro-*-linux-${{ matrix.arch }}.gz > guiro
+          chmod +x guiro
+          docker run --rm -v "$PWD:/w:ro" -w /w "${{ matrix.image }}" sh -c '
+            set -e
+            ./guiro version
+            ./guiro --fixture tests/fixtures/sample-app.json tree > /tmp/tree.txt
+            grep -q "button \"Scan\"" /tmp/tree.txt
+            echo "tree: $(wc -l < /tmp/tree.txt) lines"'
+
+  release:
+    needs: [build, clean-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -157,6 +233,14 @@ jobs:
           mkdir -p release
           scripts/conformance-pack.sh "$PWD/release" > /dev/null
           cp artifacts/*.gz artifacts/*.zip release/
+          {
+            echo "| Binary | Bytes | MiB |"
+            echo "|---|---:|---:|"
+            sort artifacts/*.size | while read -r target bytes; do
+              printf '| %s | %s | %s |\n' "$target" "$bytes" "$(awk "BEGIN{printf \"%.2f\", $bytes/1048576}")"
+            done
+          } > sizes.md
+          cat sizes.md >> "$GITHUB_STEP_SUMMARY"
           jq -s 'add' artifacts/*.sha256.json > release/checksums.json
           cat release/checksums.json
           [ "$(jq 'length' release/checksums.json)" -eq 6 ] || { echo "expected 6 binaries" >&2; exit 1; }
@@ -185,6 +269,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          {
+            echo "Binaries for Linux (glibc 2.17+), Windows and macOS. SDKs download the \`.gz\` files and check them against \`checksums.json\`."
+            echo
+            echo "Unpacked sizes (budget: 15 MiB each):"
+            echo
+            cat sizes.md
+          } > notes.md
           gh release create "$GITHUB_REF_NAME" release/* \
             --title "guiro ${GITHUB_REF_NAME}" \
-            --notes "Binaries for Linux (glibc 2.17+), Windows and macOS. SDKs download the \`.gz\` files and check them against \`checksums.json\`."
+            --notes-file notes.md
