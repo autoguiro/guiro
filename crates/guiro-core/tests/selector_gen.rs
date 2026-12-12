@@ -124,9 +124,8 @@ fn the_shortest_unique_form_wins() {
 }
 
 #[test]
-fn an_id_with_a_quote_falls_back_instead_of_failing() {
-    // §3 cannot write `"` inside a value, so the generated selector must not
-    // try: it falls back to the name.
+fn an_id_with_a_quote_is_escaped() {
+    // §3 escapes `"` and `\` inside a value, so the id is still the best form.
     let provider = FixtureProvider::from_json(
         r#"{
           "role": "application", "source": "a11y", "name": "q", "app": "q", "pid": 9, "states": ["enabled"],
@@ -141,7 +140,7 @@ fn an_id_with_a_quote_falls_back_instead_of_failing() {
     let (handle, node) = provider.children(&app).unwrap().remove(0);
     assert_eq!(node.native_id.as_deref(), Some(r#"say "hi""#));
     let text = selector_for(&provider, &handle, &node).unwrap();
-    assert_eq!(text, r#"application[name="q"] >> button[name="Go"]"#);
+    assert_eq!(text, r#"application[name="q"] >> *[id="say \"hi\""]"#);
     let matched = find_one(&provider, &Selector::parse(&text).unwrap()).unwrap();
     assert_eq!(matched.handle, handle);
 }

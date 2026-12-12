@@ -282,6 +282,15 @@ impl Parser {
         loop {
             match self.bump() {
                 Some('"') => return Ok(value),
+                // §3: `\"` is a quote, `\\` a backslash; nothing else follows a backslash.
+                Some('\\') => match self.bump() {
+                    Some(ch @ ('"' | '\\')) => value.push(ch),
+                    _ => {
+                        return Err(
+                            self.error_at(self.pos - 1, "`\\\"` or `\\\\` after a backslash")
+                        );
+                    }
+                },
                 Some(ch) => value.push(ch),
                 None => return Err(self.error_at(start, "a closing '\"'")),
             }
@@ -423,7 +432,7 @@ impl Parser {
 
 impl Selector {
     /// Parses the §3 grammar. Whitespace around combinators is allowed;
-    /// a filter value ends at the next `"` (the grammar has no escapes).
+    /// in a filter value `\"` is a quote and `\\` a backslash.
     pub fn parse(input: &str) -> Parsed<Self> {
         let mut parser = Parser::new(input);
         parser.skip_ws();
@@ -729,26 +738,41 @@ pub fn selector_candidates(
     Ok(out)
 }
 
-/// `head >> *[id="…"]` and `head >> role[name="…"]`, where the value can be
-/// written: §3 has no escapes, so a `"` in it falls through to the next.
+/// `head >> *[id="…"]` and `head >> role[name="…"]`, values escaped (§3).
 fn short_candidates(head: &str, node: &Node) -> [Option<String>; 2] {
     let by_id = node
         .native_id
         .as_deref()
-        .filter(|id| !id.is_empty() && !id.contains('"'))
-        .map(|id| format!("{head} >> *[id=\"{id}\"]"));
+        .filter(|id| !id.is_empty())
+        .map(|id| format!("{head} >> *[id={}]", quote(id)));
     let by_name = node
         .name
         .as_deref()
-        .filter(|name| !name.is_empty() && !name.contains('"'))
-        .map(|name| format!("{head} >> {}[name=\"{name}\"]", node.role));
+        .filter(|name| !name.is_empty())
+        .map(|name| format!("{head} >> {}[name={}]", node.role, quote(name)));
     [by_id, by_name]
+}
+
+/// A filter value as §3 writes it: in double quotes, with `"` and `\`
+/// escaped by a backslash. `Selector::parse` reads it back unchanged.
+#[must_use]
+pub fn quote(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
+        if matches!(ch, '"' | '\\') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out.push('"');
+    out
 }
 
 /// `application[name="…"]`, or `application[pid="…"]` when the name is not
 /// unique — a pid is stable for one run, a name is stable across runs (§11.3).
 fn app_head(provider: &dyn Provider, node: &Node) -> Result<String> {
-    if let Some(name) = node.app.as_deref().filter(|name| !name.contains('"'))
+    if let Some(name) = node.app.as_deref()
         && provider
             .apps()?
             .iter()
@@ -756,7 +780,7 @@ fn app_head(provider: &dyn Provider, node: &Node) -> Result<String> {
             .count()
             == 1
     {
-        return Ok(format!("application[name=\"{name}\"]"));
+        return Ok(format!("application[name={}]", quote(name)));
     }
     if let Some(pid) = node.pid {
         return Ok(format!("application[pid=\"{pid}\"]"));

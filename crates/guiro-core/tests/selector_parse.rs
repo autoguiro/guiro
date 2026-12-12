@@ -120,6 +120,8 @@ fn rejects_with_a_position_and_an_expectation() {
         ("window >", 8, "a role or `*`"),
         ("window > tab extra", 13, "end of the selector"),
         ("window @ tab", 7, "end of the selector"),
+        (r#"button[name="a\nb"]"#, 15, "after a backslash"),
+        (r#"button[name="a\"]"#, 12, "closing '\"'"),
     ];
     for (input, position, expected) in cases {
         let err = rejected(input);
@@ -140,4 +142,28 @@ fn a_parse_error_is_a_usage_error_that_names_the_selector() {
     assert_eq!(err.exit_code(), 2);
     assert!(err.message.contains(r#""button[name=]""#), "{err}");
     assert!(err.message.contains("position 12"), "{err}");
+}
+
+#[test]
+fn a_backslash_escapes_a_quote_or_a_backslash() {
+    let selector = parse(r#"button[name="say \"hi\""]"#);
+    assert_eq!(selector.head.filters[0].value, r#"say "hi""#);
+    let selector = parse(r#"*[id="C:\\temp"] >> text[name~="\\"]"#);
+    assert_eq!(selector.head.filters[0].value, r"C:\temp");
+    assert_eq!(selector.tail[0].1.filters[0].value, r"\");
+}
+
+#[test]
+fn quote_writes_what_parse_reads() {
+    for value in [
+        "plain",
+        r#"say "hi""#,
+        r"C:\temp\",
+        r#"\""#,
+        "",
+        "многострочное\nимя",
+    ] {
+        let text = format!("*[name={}]", guiro_core::quote(value));
+        assert_eq!(parse(&text).head.filters[0].value, value, "{text}");
+    }
 }
