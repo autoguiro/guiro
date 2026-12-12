@@ -306,3 +306,42 @@ fn a_vision_line_ends_with_its_place_in_the_window() {
     node.source = Source::Probe;
     assert_eq!(node_line(&node, 0), r#"button "View" (invoke)"#);
 }
+
+#[test]
+fn a_multi_line_name_stays_on_one_line() {
+    // UIA names such as Notepad's status bar `Line 1,\r\nColumn 1` (batch 11).
+    let provider = FixtureProvider::from_json(
+        r#"{
+          "role": "application", "source": "a11y", "name": "n", "app": "n", "pid": 7, "states": ["enabled"],
+          "children": [
+            {"role": "text", "name": "Line 1,\r\nColumn 1", "native_id": "a\nb", "states": ["enabled", "visible"]},
+            {"role": "button", "name": "say \"hi\" \\ bye", "states": ["enabled", "visible"]}
+          ]
+        }"#,
+    )
+    .unwrap();
+    let (app, _) = provider.apps().unwrap().remove(0);
+    let children = provider.children(&app).unwrap();
+    assert_eq!(
+        node_line(&children[0].1, 0),
+        "text \"Line 1,⏎Column 1\" #a⏎b"
+    );
+    assert_eq!(
+        node_line(&children[1].1, 0),
+        r#"button "say \"hi\" \\ bye""#
+    );
+    // The quoted name in the line is the selector value: copy it, and it matches.
+    let text = format!("button[name=\"{}\"]", r#"say \"hi\" \\ bye"#);
+    assert_eq!(
+        find_one(&provider, &Selector::parse(&text).unwrap())
+            .unwrap()
+            .handle,
+        children[1].0
+    );
+    // JSON keeps the name as the toolkit gave it.
+    assert!(
+        json(&children[0].1)
+            .unwrap()
+            .contains(r#""Line 1,\r\nColumn 1""#)
+    );
+}
