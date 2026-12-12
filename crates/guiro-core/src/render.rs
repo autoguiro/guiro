@@ -17,9 +17,35 @@ const NOISE: &[State] = &[
 #[must_use]
 pub fn label(role: Role, name: Option<&str>) -> String {
     match name {
-        Some(name) if !name.is_empty() => format!("{role} \"{name}\""),
+        Some(name) if !name.is_empty() => format!("{role} \"{}\"", one_line(name, true)),
         _ => role.to_string(),
     }
+}
+
+/// Text as one §5 line shows it: a line break (`\r\n`, `\n`, `\r`) becomes
+/// `⏎`, so a multi-line UIA name does not split the tree. In a quoted name
+/// `"` and `\` are escaped as a selector writes them (§3).
+#[must_use]
+pub fn one_line(text: &str, quoted: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                out.push('⏎');
+            }
+            '\n' => out.push('⏎'),
+            '"' | '\\' if quoted => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 /// One line of the §5 text tree:
@@ -29,7 +55,7 @@ pub fn node_line(node: &Node, indent: usize) -> String {
     let mut line = "  ".repeat(indent);
     line.push_str(&label(node.role, node.name.as_deref()));
     if let Some(id) = &node.native_id {
-        line.push_str(&format!(" #{id}"));
+        line.push_str(&format!(" #{}", one_line(id, false)));
     }
     let states = significant_states(node);
     if !states.is_empty() {
