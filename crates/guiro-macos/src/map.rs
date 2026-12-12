@@ -137,6 +137,11 @@ fn check_state(value: Option<&Value>) -> Option<i64> {
 /// rows), else `AXExpanded`, when true or on a role that opens — Chromium
 /// answers `false` for both on every web element.
 fn expansion(attrs: &Attrs, role: Role) -> Option<bool> {
+    // A menu bar item has no `AXExpanded`: its menu is open while it is
+    // `AXSelected` (TextEdit's Format menu, macOS 26).
+    if attrs.role.as_deref() == Some("AXMenuBarItem") {
+        return Some(attrs.selected == Some(true));
+    }
     match attrs.disclosing.or(attrs.expanded) {
         Some(true) => Some(true),
         Some(false)
@@ -288,6 +293,13 @@ pub(crate) fn bounds(attrs: &Attrs) -> Option<Bounds> {
         w: round(w),
         h: round(h),
     })
+}
+
+/// The name of a table or outline row without a title of its own: the
+/// first static text in its cells, which is what VoiceOver reads (the
+/// sidebar of System Settings: `AXRow > AXCell > AXStaticText "General"`).
+pub(crate) fn row_name(texts: &[Option<String>]) -> Option<String> {
+    texts.iter().find_map(|text| kept(text.as_ref()))
 }
 
 /// One element as §1 sees it. `name` is `AXTitle`, else `AXDescription`
@@ -577,5 +589,25 @@ mod tests {
             ..of("AXWindow", None)
         };
         assert_eq!(actions(&window, Role::Window), [ActionKind::Focus]);
+    }
+
+    #[test]
+    fn a_row_is_named_by_its_first_text() {
+        let texts = [None, Some("  ".to_owned()), Some("General".to_owned())];
+        assert_eq!(row_name(&texts).as_deref(), Some("General"));
+        assert_eq!(row_name(&[None]), None);
+    }
+
+    #[test]
+    fn a_menu_bar_item_is_expanded_while_selected() {
+        let mut attrs = Attrs {
+            role: Some("AXMenuBarItem".to_owned()),
+            selected: Some(true),
+            ..Attrs::default()
+        };
+        assert!(states(&attrs, Role::MenuItem).contains(&State::Expanded));
+        attrs.selected = Some(false);
+        let closed = states(&attrs, Role::MenuItem);
+        assert!(closed.contains(&State::Expandable) && !closed.contains(&State::Expanded));
     }
 }

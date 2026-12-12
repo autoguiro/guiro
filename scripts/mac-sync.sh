@@ -13,7 +13,9 @@ shift || true
 dir=${GUIRO_MAC_DIR:-guiro}
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-tar czf - --exclude=./target --exclude=./.git . |
+# Tool caches (listed in .git/info/exclude) and dist/ stay here: they are gigabytes.
+tar czf - --exclude=./target --exclude=./.git --exclude=./dist \
+    --exclude-from="$(git rev-parse --git-path info/exclude)" . |
     ssh "$host" "set -e; mkdir -p ~/$dir; cd ~/$dir; \
         find . -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +; tar xzf -"
 if [ $# -gt 0 ]; then

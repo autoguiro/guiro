@@ -150,6 +150,9 @@ impl AxProvider {
             return Ok(self.app_entry(&running));
         }
         let mut node = map::node(&attrs, Some(app.to_string()), Some(pid));
+        if node.name.is_none() && matches!(node.role, Role::Row | Role::TreeItem) {
+            node.name = map::row_name(&row_texts(&ax));
+        }
         keep_real_focus(&mut node, &ax, focus);
         let elem = Elem { ax, pid, app };
         Ok((Handle::with_data(elem.key(), Arc::new(elem)), node))
@@ -166,6 +169,12 @@ impl AxProvider {
             Ok(children) => children,
             // An application that does not answer is shown without a tree.
             Err(err) if top && err == objc2_application_services::AXError::CannotComplete => {
+                return Ok(Vec::new());
+            }
+            // An element that cannot list its children (kAXErrorFailure: a
+            // menu item of TextEdit's menu bar, macOS 26) has none to show;
+            // failing would break every walk past it (`inspect`, `find`).
+            Err(err) if err == objc2_application_services::AXError::Failure => {
                 return Ok(Vec::new());
             }
             Err(err) => return Err(ax::ax_error("reading children", err)),
@@ -187,6 +196,42 @@ impl AxProvider {
         }
         Ok(out)
     }
+}
+
+/// The static texts of a row's cells, in order: at most four cells, one
+/// level down each (a row of a table or an outline).
+fn row_texts(row: &Ax) -> Vec<Option<String>> {
+    let text_of = |ax: &Ax| -> Option<Option<String>> {
+        let attrs = ax::read(ax).ok()?;
+        if attrs.role.as_deref() != Some("AXStaticText") {
+            return None;
+        }
+        Some(match attrs.value {
+            Some(map::Value::Text(text)) => Some(text),
+            _ => attrs.title,
+        })
+    };
+    let mut out = Vec::new();
+    for cell in ax::elements(row, "AXChildren")
+        .unwrap_or_default()
+        .iter()
+        .take(4)
+    {
+        if let Some(text) = text_of(cell) {
+            out.push(text);
+            continue;
+        }
+        for inner in ax::elements(cell, "AXChildren")
+            .unwrap_or_default()
+            .iter()
+            .take(4)
+        {
+            if let Some(text) = text_of(inner) {
+                out.push(text);
+            }
+        }
+    }
+    out
 }
 
 /// The element of `pid` that has its keyboard focus, if it says.
@@ -418,6 +463,9 @@ impl Provider for AxProvider {
         let elem = Self::elem(handle)?;
         let attrs = ax::read(&elem.ax)?;
         let mut node = map::node(&attrs, Some(elem.app.to_string()), Some(elem.pid));
+        if node.name.is_none() && matches!(node.role, Role::Row | Role::TreeItem) {
+            node.name = map::row_name(&row_texts(&elem.ax));
+        }
         keep_real_focus(&mut node, &elem.ax, app_focus(elem.pid).as_ref());
         Ok(node)
     }
@@ -473,7 +521,16 @@ impl Provider for AxProvider {
                     .map(ToString::to_string)
             });
         if role.as_deref() == Some("AXApplication") {
-            return Ok(Some(app_handle(elem.pid, Elem { ax: parent, ..elem })));
+            // The application element `AXParent` gives answers no
+            // `AXChildren` in TextEdit and Finder (kAXErrorFailure, macOS 26):
+            // the one made from the pid does.
+            return Ok(Some(app_handle(
+                elem.pid,
+                Elem {
+                    ax: ax::application(elem.pid),
+                    ..elem
+                },
+            )));
         }
         let parent = Elem { ax: parent, ..elem };
         Ok(Some(Handle::with_data(parent.key(), Arc::new(parent))))

@@ -58,8 +58,8 @@ expect_png() {
     [ -f "$path" ] || { fail "$path not written"; return; }
     [ "$(head -c 4 "$path" | od -An -tx1 | tr -d ' \n')" = 89504e47 ] || { fail "$path is not a PNG"; return; }
     local w h
-    w=$(od -An -tu1 -j16 -N4 "$path" | awk '{print $1*16777216+$2*65536+$3*256+$4}')
-    h=$(od -An -tu1 -j20 -N4 "$path" | awk '{print $1*16777216+$2*65536+$3*256+$4}')
+    w=$(od -An -tu1 -j16 -N4 "$path" | awk 'NF{print $1*16777216+$2*65536+$3*256+$4}')
+    h=$(od -An -tu1 -j20 -N4 "$path" | awk 'NF{print $1*16777216+$2*65536+$3*256+$4}')
     say "$path: ${w}x$h, $(wc -c <"$path" | tr -d ' ') bytes"
     { [ "$w" -ge 50 ] && [ "$h" -ge 50 ]; } || fail "$path is too small"
 }
@@ -72,7 +72,8 @@ WIN="$EDIT > window[name^=\"guiro-e2e\"]"
 DOC="$WIN >> edit"
 TEXT='Hello, мир 123'
 SETTINGS='application[name="System Settings"]'
-SECTION_A="${GUIRO_E2E_SECTION_A:-General}"
+# General has no window title on macOS 26 (its heading is in the page).
+SECTION_A="${GUIRO_E2E_SECTION_A:-Sound}"
 SECTION_B="${GUIRO_E2E_SECTION_B:-Appearance}"
 # The role of a sidebar entry (an AXRow of the sidebar outline on macOS 26).
 ROW_ROLE="${GUIRO_E2E_ROW_ROLE:-tree_item}"
@@ -143,7 +144,7 @@ for section in "$SECTION_A" "$SECTION_B"; do
     fi
     run do select "$ROW"
     title=
-    for _ in $(seq 25); do
+    for _ in $(seq 50); do
         title=$(field "$SETTINGS > window" name)
         [ "$title" = "$section" ] && break
         sleep 0.2
