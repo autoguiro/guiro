@@ -44,8 +44,10 @@ $includes = @('', 'QtCore', 'QtGui', 'QtWidgets', 'QtNetwork', 'QtQuick', 'QtQml
 $libs = 'Qt5Core.lib Qt5Gui.lib Qt5Widgets.lib Qt5Network.lib Qt5Quick.lib Qt5Qml.lib'
 # /Zc:__cplusplus and /permissive- as Qt 5.15 requires; QT_NO_DEBUG matches a
 # release Qt; /MD links the same CRT as the Qt DLLs.
+# msvc-stdext.h: Qt 5.9 headers need stdext iterators that newer MSVC lacks.
+$shim = Join-Path $PSScriptRoot 'msvc-stdext.h'
 $cl = "cl /nologo /LD /O2 /EHsc /MD /std:c++17 /Zc:__cplusplus /permissive- " +
-      "/DQT_NO_DEBUG /DUNICODE /D_UNICODE $($includes -join ' ') `"$src`" " +
+      "/FI`"$shim`" /DQT_NO_DEBUG /DUNICODE /D_UNICODE $($includes -join ' ') `"$src`" " +
       "/Fo`"$obj`" /Fe`"$Out`" /link /LIBPATH:`"$lib`" $libs"
 # Everything to stdout: in Windows PowerShell 5.1 a native program's stderr
 # under ErrorActionPreference=Stop is a terminating error, and vcvars64.bat
