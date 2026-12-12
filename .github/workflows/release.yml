@@ -263,7 +263,7 @@ jobs:
           f="stage/guiro-$VERSION-${{ matrix.os }}-${{ matrix.arch }}$exe"
           "$f" version
           "$f" --fixture tests/fixtures/sample-app.json tree > /dev/null
-          # The embedded probe is listed, and unpacks byte for byte.
+          # doctor lists the embedded probe (launch unpacks it with a sha256 check).
           if [ -n "${{ matrix.probes }}" ]; then
             "$f" doctor | tee doctor.txt || true
             grep -q "qt5 5.9 (in the binary)" doctor.txt
