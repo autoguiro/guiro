@@ -103,6 +103,52 @@ pub(crate) fn active_window_pid() -> Option<u32> {
     cardinal(&connection, window, pid)
 }
 
+/// For each process with a window under the screen point `x,y`: the height of
+/// its highest such window in `_NET_CLIENT_LIST_STACKING` (0 is the bottom).
+/// A pid alone is not enough: plasmashell owns both the desktop, the lowest
+/// window, and the panel, one of the highest, so only the windows that
+/// contain the point count. `None` without a window manager that publishes
+/// the stacking order.
+pub(crate) fn stacking_at(x: i32, y: i32) -> Option<std::collections::HashMap<u32, usize>> {
+    let (connection, screen) = RustConnection::connect(None).ok()?;
+    let root = connection.setup().roots.get(screen)?.root;
+    let stacking = intern(&connection, b"_NET_CLIENT_LIST_STACKING")?;
+    let pid_atom = intern(&connection, b"_NET_WM_PID")?;
+    let windows = window_list(&connection, root, stacking);
+    if windows.is_empty() {
+        return None;
+    }
+    let mut heights = std::collections::HashMap::new();
+    for (height, window) in windows.into_iter().enumerate() {
+        let Some(geometry) = connection
+            .get_geometry(window)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+        else {
+            continue;
+        };
+        let Some(origin) = connection
+            .translate_coordinates(window, root, 0, 0)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+        else {
+            continue;
+        };
+        let (left, top) = (i32::from(origin.dst_x), i32::from(origin.dst_y));
+        let inside = x >= left
+            && y >= top
+            && x < left + i32::from(geometry.width)
+            && y < top + i32::from(geometry.height);
+        if !inside {
+            continue;
+        }
+        if let Some(pid) = cardinal(&connection, window, pid_atom) {
+            heights.insert(pid, height);
+        }
+    }
+    Some(heights)
+}
+
 /// The window at or below `window` (at most `depth` levels) that the window
 /// manager marked with `WM_STATE`: the client inside a frame.
 fn managed(connection: &RustConnection, window: Window, atom: Atom, depth: u8) -> Option<Window> {

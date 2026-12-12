@@ -199,14 +199,25 @@ impl Provider for AtSpiProvider {
         // §1: a window that has no screen coordinates cannot contain a
         // screen point, so on Wayland nothing is found — say so instead.
         let mut found_window = false;
-        for (app, _) in self.apps()? {
+        let mut under = Vec::new();
+        for (app, app_node) in self.apps()? {
             for (window, node) in self.children(&app)? {
                 if !contains(&node, x, y) {
                     found_window |= node.bounds.is_some();
                     continue;
                 }
-                return self.descend(node::obj_of(&window)?, node, x, y).map(Some);
+                under.push((app_node.pid, (window, node)));
             }
+        }
+        // Several windows contain the point: the highest one on screen is
+        // the one the person sees. Without the stacking order, the first.
+        let heights = if under.len() > 1 {
+            crate::x11::stacking_at(x, y)
+        } else {
+            None
+        };
+        if let Some((window, node)) = topmost(under, heights.as_ref()) {
+            return self.descend(node::obj_of(&window)?, node, x, y).map(Some);
         }
         if !found_window {
             return Err(Error::unsupported(
@@ -483,6 +494,32 @@ fn is_window(role: guiro_core::Role) -> bool {
     matches!(role, guiro_core::Role::Window | guiro_core::Role::Dialog)
 }
 
+/// Of the windows under a point, the one whose process has the highest X11
+/// window there (`heights`, from `x11::stacking_at`); on a tie, or for a
+/// process with no X11 window at the point, the earlier one. Plasma's desktop
+/// is a full-screen window of plasmashell on the accessibility bus, so the
+/// first window in bus order was the desktop, not the window above it
+/// (Plasma 6.3 X11, `guiro tui` cursor mode).
+fn topmost<T>(
+    under: Vec<(Option<u32>, T)>,
+    heights: Option<&std::collections::HashMap<u32, usize>>,
+) -> Option<T> {
+    let height = |pid: Option<u32>| {
+        heights
+            .zip(pid)
+            .and_then(|(heights, pid)| heights.get(&pid))
+            .map_or(-1, |height| i64::try_from(*height).unwrap_or(i64::MAX))
+    };
+    let mut best: Option<(i64, T)> = None;
+    for (pid, item) in under {
+        let candidate = height(pid);
+        if best.as_ref().is_none_or(|(top, _)| candidate > *top) {
+            best = Some((candidate, item));
+        }
+    }
+    best.map(|(_, item)| item)
+}
+
 fn contains(node: &Node, x: i32, y: i32) -> bool {
     node.bounds.is_some_and(|bounds| {
         x >= bounds.x && y >= bounds.y && x < bounds.x + bounds.w && y < bounds.y + bounds.h
@@ -676,6 +713,25 @@ mod tests {
         list.iter()
             .map(|(_, node)| node.name.as_deref().unwrap_or(""))
             .collect()
+    }
+
+    #[test]
+    fn the_window_higher_on_screen_wins_over_the_desktop_below_it() {
+        // plasmashell's desktop (pid 10) comes first on the bus; the sample
+        // (pid 20) is above it in the stacking order at that point.
+        let under = vec![(Some(10), "desktop"), (Some(20), "sample")];
+        let heights = std::collections::HashMap::from([(10, 0), (20, 5)]);
+        assert_eq!(topmost(under, Some(&heights)), Some("sample"));
+    }
+
+    #[test]
+    fn without_a_stacking_order_the_first_window_is_taken() {
+        let under = vec![(Some(10), "desktop"), (Some(20), "sample")];
+        assert_eq!(topmost(under.clone(), None), Some("desktop"));
+        // A process with no X11 window at the point ranks below any that has.
+        let heights = std::collections::HashMap::from([(20, 0)]);
+        assert_eq!(topmost(under, Some(&heights)), Some("sample"));
+        assert_eq!(topmost(Vec::<(Option<u32>, &str)>::new(), None), None);
     }
 
     #[test]

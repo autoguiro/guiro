@@ -2,19 +2,21 @@
 """Acceptance for batch 09: drives `guiro tui` in a pty against
 tests/apps/gtk3-sample.py on X11 and checks tasks 1-4.
 
-Usage: scripts/e2e-tui.py <guiro binary> [<repo>]    (needs DISPLAY, xdotool)
+Usage: scripts/e2e-tui.py <guiro binary> [<repo>]    (needs DISPLAY; xdotool if installed)
 
 A tiny VT parser keeps the screen as text and collects the OSC 52 payloads,
 so the copied selector is checked with `guiro find` as the batch's "done"
 asks. kesl-gui on the VM is a manual check (PROGRESS, VM debt).
 """
 import base64
+import ctypes
 import fcntl
 import json
 import os
 import pty
 import re
 import select
+import shutil
 import struct
 import subprocess
 import sys
@@ -35,6 +37,30 @@ def sh(*args, check=True):
     if check and out.returncode != 0:
         raise SystemExit(f"{args}: {out.returncode} {out.stderr}")
     return out
+
+
+XDOTOOL = shutil.which("xdotool")
+
+
+def mousemove(x, y):
+    """Puts the pointer at a screen position: xdotool, or XWarpPointer from
+    libX11 when xdotool is not installed (it needs root to install)."""
+    if XDOTOOL:
+        sh(XDOTOOL, "mousemove", str(x), str(y))
+        return
+    x11 = ctypes.CDLL("libX11.so.6")
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XDefaultRootWindow.restype = ctypes.c_ulong
+    x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+    x11.XWarpPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_uint, ctypes.c_uint, ctypes.c_int, ctypes.c_int]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    dpy = x11.XOpenDisplay(env["DISPLAY"].encode())
+    if not dpy:
+        raise SystemExit(f"cannot open display {env['DISPLAY']}")
+    root = x11.XDefaultRootWindow(dpy)
+    x11.XWarpPointer(dpy, 0, root, 0, 0, 0, 0, int(x), int(y))
+    x11.XCloseDisplay(dpy)
 
 
 class Tui:
@@ -164,7 +190,7 @@ try:
     # Task 2: under the cursor (X11).
     scan = f'{APP} >> button[name="Scan"]'
     x, y = centre(scan)
-    sh("xdotool", "mousemove", str(x), str(y))
+    mousemove(x, y)
     tui.send("c", 2.0)
     check("cursor mode selects the button under the pointer",
           'cursor: button "Scan"' in tui.status(), tui.screen())
@@ -183,19 +209,22 @@ try:
 
     # Moving the pointer moves the selection; `c` again stops following.
     x2, y2 = centre(f'{APP} >> button[name="Reports"]')
-    sh("xdotool", "mousemove", str(x2), str(y2))
+    mousemove(x2, y2)
     status = tui.wait_status('button "Reports"')
     hit = sh(H, "inspect", "--at", f"{x2},{y2}", check=False).stdout.split("\n")[0]
     check("the selection follows the pointer", 'button "Reports"' in status,
           f"{status} | inspect --at {x2},{y2}: {hit}")
     tui.send("c", 0.5)
-    sh("xdotool", "mousemove", str(x), str(y))
+    mousemove(x, y)
     tui.pump(1.0)
     check("c again stops following", "following nothing" in tui.status(), tui.status())
 
     # Task 2: follow the focus.
     # GTK reports `focused` only inside the active window: activate it first.
-    sh("xdotool", "search", "--pid", str(app.pid), "windowactivate", check=False)
+    if XDOTOOL:
+        sh(XDOTOOL, "search", "--pid", str(app.pid), "windowactivate", check=False)
+    else:
+        sh(H, "click", f'{APP} >> tab[name="Widgets"]', check=False)
     tui.send("f", 0.5)
     sh(H, "do", "focus", f"{APP} >> check_box")
     status = tui.wait_status('focus: check_box "Full scan"')
