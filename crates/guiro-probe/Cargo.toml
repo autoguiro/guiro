@@ -11,6 +11,13 @@ repository.workspace = true
 guiro-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Batch 15: probe builds embedded compressed, unpacked with a sha256 check.
+miniz_oxide = { workspace = true }
+sha2 = { workspace = true }
+
+[build-dependencies]
+miniz_oxide = { workspace = true }
+sha2 = { workspace = true }
 
 # Batch 12: named pipes of §9, and `guiro launch` with the probe injected.
 [target.'cfg(target_os = "windows")'.dependencies]
