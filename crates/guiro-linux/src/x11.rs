@@ -3,7 +3,9 @@
 //! a machine without X11 simply gets `None` (D18).
 
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt as _, Window};
+use x11rb::protocol::xproto::{
+    Atom, AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, Window,
+};
 use x11rb::rust_connection::RustConnection;
 
 pub(crate) struct XWindow {
@@ -196,6 +198,85 @@ pub(crate) fn stacking_at(x: i32, y: i32) -> Option<std::collections::HashMap<u3
     Some(heights)
 }
 
+/// Before input lands at the screen point `x,y` on an element of `pid`: asks
+/// the window manager to activate the process's highest window at that point
+/// (`_NET_ACTIVE_WINDOW`, source 2 like a pager), waits up to a second, and
+/// says whether the point is now that window's. Without this a click on a
+/// covered window landed on the window over it and was reported `ok`
+/// (GNOME 48 on Wayland: a gnome-calculator under a KWrite dialog, 2026-12-13).
+///
+/// On an X11 session the stacking order decides; under XWayland native
+/// Wayland windows are not in it, so the window has to be the active one
+/// (the compositor raises the focused window).
+///
+/// `None`: nothing to decide — no X server, a window manager without
+/// `_NET_ACTIVE_WINDOW` and `_NET_CLIENT_LIST_STACKING` (Weston's xwm), or no
+/// X11 window of `pid` at the point.
+pub(crate) fn raise_at(pid: u32, x: i32, y: i32, x11_session: bool) -> Option<bool> {
+    let (connection, screen) = RustConnection::connect(None).ok()?;
+    let root = connection.setup().roots.get(screen)?.root;
+    let active = intern(&connection, b"_NET_ACTIVE_WINDOW")?;
+    let stacking = intern(&connection, b"_NET_CLIENT_LIST_STACKING")?;
+    let pid_atom = intern(&connection, b"_NET_WM_PID")?;
+    let at_point = || -> Vec<(Window, u32)> {
+        window_list(&connection, root, stacking)
+            .into_iter()
+            .filter(|&window| contains(&connection, root, window, x, y))
+            .map(|window| (window, cardinal(&connection, window, pid_atom).unwrap_or(0)))
+            .collect()
+    };
+    let target = top_of(&at_point(), Some(pid))?;
+    let is_active = || window_list(&connection, root, active).first() == Some(&target);
+    if !is_active() {
+        let event = ClientMessageEvent::new(32, target, active, [2, 0, 0, 0, 0]);
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        connection.send_event(false, root, mask, event).ok()?;
+        connection.flush().ok()?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1000);
+        while !is_active() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // Let the toolkit see the focus before the input arrives.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Some(if x11_session {
+        top_of(&at_point(), None) == Some(target)
+    } else {
+        is_active()
+    })
+}
+
+/// The highest of the windows at a point (stacking order, bottom first),
+/// or the highest one of `pid`.
+fn top_of(at_point: &[(Window, u32)], pid: Option<u32>) -> Option<Window> {
+    at_point
+        .iter()
+        .rev()
+        .find(|(_, owner)| pid.is_none_or(|pid| *owner == pid))
+        .map(|(window, _)| *window)
+}
+
+/// Whether a (larger than 1x1) window covers the root point `x,y`.
+fn contains(connection: &RustConnection, root: Window, window: Window, x: i32, y: i32) -> bool {
+    let Some(geometry) = connection
+        .get_geometry(window)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+    else {
+        return false;
+    };
+    let Some(origin) = connection
+        .translate_coordinates(window, root, 0, 0)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+    else {
+        return false;
+    };
+    let (left, top) = (i32::from(origin.dst_x), i32::from(origin.dst_y));
+    let (w, h) = (i32::from(geometry.width), i32::from(geometry.height));
+    w > 1 && h > 1 && x >= left && y >= top && x < left + w && y < top + h
+}
+
 /// The window at or below `window` (at most `depth` levels) that the window
 /// manager marked with `WM_STATE`: the client inside a frame.
 fn managed(connection: &RustConnection, window: Window, atom: Atom, depth: u8) -> Option<Window> {
@@ -282,4 +363,21 @@ fn wm_class(connection: &RustConnection, window: Window) -> String {
         .filter(|part| !part.is_empty())
         .collect();
     parts.last().cloned().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::top_of;
+
+    /// Windows at a point, bottom first: the desktop, the calculator, a
+    /// KWrite dialog over it.
+    #[test]
+    fn the_highest_window_at_a_point_is_found() {
+        let at_point = [(1, 900), (2, 42), (3, 77), (4, 42)];
+        assert_eq!(top_of(&at_point, None), Some(4));
+        assert_eq!(top_of(&at_point, Some(42)), Some(4));
+        assert_eq!(top_of(&at_point, Some(77)), Some(3));
+        assert_eq!(top_of(&at_point, Some(5)), None);
+        assert_eq!(top_of(&[], None), None);
+    }
 }

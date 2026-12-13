@@ -137,6 +137,28 @@ pub(crate) fn center(node: &Node) -> Result<(i32, i32)> {
     Ok((bounds.x + bounds.w / 2, bounds.y + bounds.h / 2))
 }
 
+/// Before input lands on `node` at `x,y`: its window in front of whatever
+/// covers that point (`x11::raise_at`), else an error — the input would go to
+/// the window above and still look done.
+pub(crate) fn in_front(node: &Node, x: i32, y: i32) -> Result<()> {
+    let Some(pid) = node.pid else {
+        return Ok(());
+    };
+    if crate::x11::raise_at(pid, x, y, Session::detect() == Session::X11) == Some(false) {
+        return Err(Error::unsupported(format!(
+            "{} is not in front at {x},{y}: another window covers it, and input there \
+             would go to that window",
+            guiro_core::label(node.role, node.name.as_deref())
+        ))
+        .with_fix(
+            "close or move what covers it (answer a dialog of the application first), then \
+             run again; a semantic action (`guiro do invoke`, `do set_value`) needs no free \
+             point",
+        ));
+    }
+    Ok(())
+}
+
 /// `screenshot` for the processes `pids` (an application) or one element of
 /// them (`rect` in screen coordinates, else `window_rect` in its window).
 pub(crate) fn shoot_pids(
@@ -304,7 +326,10 @@ pub(crate) fn checks() -> Vec<Check> {
                 Ok(version) if version >= 2 => check(
                     "input",
                     CheckStatus::Ok,
-                    format!("RemoteDesktop portal, version {version} (consent is remembered)"),
+                    format!(
+                        "RemoteDesktop portal, version {version} (it remembers consent with \
+                         a restore token)"
+                    ),
                     None,
                 ),
                 Ok(version) => check(
@@ -335,11 +360,32 @@ pub(crate) fn checks() -> Vec<Check> {
             });
             let path = crate::portal::token_path()
                 .map_or_else(|| "(no HOME)".to_owned(), |p| p.display().to_string());
-            out.push(if crate::portal::read_token().is_some() {
+            let own = crate::portal::token_path()
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .is_some_and(|text| !text.trim().is_empty());
+            out.push(if own {
+                // Whether the portal still accepts it is only known when a
+                // session starts, and starting one could show the dialog.
                 check(
                     "portal_token",
                     CheckStatus::Ok,
-                    format!("saved in {path}"),
+                    format!(
+                        "saved in {path}; the portal asks again only if it no longer \
+                         accepts the token"
+                    ),
+                    None,
+                )
+            } else if crate::portal::read_token().is_some() {
+                let shared = crate::portal::shared_token_path()
+                    .map_or_else(String::new, |p| p.display().to_string());
+                check(
+                    "portal_token",
+                    CheckStatus::Warning,
+                    format!(
+                        "none for this desktop in {path}, only the shared {shared} of guiro \
+                         0.2.2 and older: if another desktop wrote it, the first input or \
+                         capture asks in a dialog"
+                    ),
                     None,
                 )
             } else {

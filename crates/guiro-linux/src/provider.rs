@@ -614,14 +614,20 @@ impl AtSpiProvider {
             return Err(Error::disabled(&node, &action.kind.to_string()));
         }
         if action.kind == ActionKind::Click {
-            desktop::input(action, Some(desktop::center(&node)?))?;
+            let (x, y) = desktop::center(&node)?;
+            desktop::in_front(&node, x, y)?;
+            desktop::input(action, Some((x, y)))?;
         } else {
             // A typo in the chord must not move the focus first.
             if action.kind == ActionKind::Key {
                 Chord::parse(action.chord.as_deref().unwrap_or_default())?;
             }
-            self.focus_for_input(handle, &node)?;
+            // Keys go to the active window: the element's, in front.
             let window_at = desktop::center(&node).ok();
+            if let Some((x, y)) = window_at {
+                desktop::in_front(&node, x, y)?;
+            }
+            self.focus_for_input(handle, &node)?;
             desktop::input_into(action, None, window_at)?;
         }
         self.outcome(handle, action.kind)
@@ -653,6 +659,7 @@ impl AtSpiProvider {
     fn fallback(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
         let node = self.node(handle)?;
         let (x, y) = desktop::center(&node)?;
+        desktop::in_front(&node, x, y)?;
         let input = Input::open()?;
         input.click(x, y, MouseButton::Left, 1)?;
         if action.kind == ActionKind::SetValue {

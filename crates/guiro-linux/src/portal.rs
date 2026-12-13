@@ -4,7 +4,8 @@
 //!
 //! Consent is asked once: `SelectDevices` carries `persist_mode = 2` and the
 //! last `restore_token`, and every `Start` hands out a new single-use token
-//! that is saved at once in `$XDG_STATE_HOME/guiro/portal-token` (ADR 0160).
+//! that is saved at once in `$XDG_STATE_HOME/guiro/portal-token-<desktop>` (ADR 0160;
+//! one per desktop, because each desktop's portal refuses another's token).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -408,21 +409,62 @@ fn call_error(err: ashpd::Error) -> Error {
     portal_error(err)
 }
 
-/// `$XDG_STATE_HOME/guiro/portal-token`, else `~/.local/state/guiro/…`.
+/// `$XDG_STATE_HOME/guiro/portal-token-<desktop>`, else
+/// `~/.local/state/guiro/…`. One per desktop: each desktop's portal backend
+/// issues its own restore tokens and refuses another's, so with one shared
+/// file the first input in GNOME after a KDE Plasma session asked again
+/// (debian, 2026-12-13: the token GNOME was handed had been written by
+/// xdg-desktop-portal-kde).
 pub(crate) fn token_path() -> Option<PathBuf> {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
+    Some(state_dir()?.join(token_file(desktop.as_deref())))
+}
+
+/// The one file guiro 0.2.2 and older kept for every desktop.
+pub(crate) fn shared_token_path() -> Option<PathBuf> {
+    Some(state_dir()?.join("portal-token"))
+}
+
+fn state_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
             std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
         })?;
-    Some(base.join("guiro").join("portal-token"))
+    Some(base.join("guiro"))
 }
 
+/// `portal-token-gnome` for `XDG_CURRENT_DESKTOP=GNOME` (the first entry of
+/// a list such as `ubuntu:GNOME`), `portal-token` without a desktop name.
+fn token_file(desktop: Option<&str>) -> String {
+    let name: String = desktop
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if name.is_empty() {
+        "portal-token".to_owned()
+    } else {
+        format!("portal-token-{name}")
+    }
+}
+
+/// This desktop's token, else the shared file of guiro 0.2.2 and older (a
+/// token of another desktop is only refused: the dialog appears, as it would
+/// without one).
 pub(crate) fn read_token() -> Option<String> {
-    let text = std::fs::read_to_string(token_path()?).ok()?;
-    let token = text.trim();
-    (!token.is_empty()).then(|| token.to_owned())
+    [token_path()?, shared_token_path()?]
+        .iter()
+        .find_map(|path| {
+            let text = std::fs::read_to_string(path).ok()?;
+            let token = text.trim();
+            (!token.is_empty()).then(|| token.to_owned())
+        })
 }
 
 /// Saved right after `Start`: the old token is already spent. Owner-only.
@@ -503,6 +545,23 @@ mod tests {
     #[test]
     fn the_token_lives_in_the_state_directory() {
         let path = token_path().unwrap();
-        assert!(path.ends_with("guiro/portal-token"), "{}", path.display());
+        assert!(
+            path.parent().unwrap().ends_with("guiro"),
+            "{}",
+            path.display()
+        );
+        assert!(shared_token_path().unwrap().ends_with("guiro/portal-token"));
+    }
+
+    /// GNOME refused the token xdg-desktop-portal-kde had handed out.
+    #[test]
+    fn every_desktop_keeps_its_own_token() {
+        assert_eq!(token_file(Some("GNOME")), "portal-token-gnome");
+        assert_eq!(token_file(Some("KDE")), "portal-token-kde");
+        assert_eq!(token_file(Some("ubuntu:GNOME")), "portal-token-ubuntu");
+        assert_eq!(token_file(Some("X-Cinnamon")), "portal-token-x-cinnamon");
+        assert_eq!(token_file(Some("../a b")), "portal-token-ab");
+        assert_eq!(token_file(Some("")), "portal-token");
+        assert_eq!(token_file(None), "portal-token");
     }
 }
