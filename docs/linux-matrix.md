@@ -104,13 +104,33 @@ VS Code, the batch's own check: `tree` shows the menu bar items (File, Edit,
 Selection, …) and the activity-bar tabs (Explorer, Search, Source Control, …);
 `invoke` of "Toggle Panel" opens the panel with its Problems/Output tabs.
 
+## GNOME 48 on Wayland (login, by hand)
+
+`scripts/matrix.sh` was not run on this desktop, so it has no rows in the
+table above. The session was entered through the login screen and checked by
+hand, answering the RemoteDesktop portal's consent dialog myself:
+
+- **2026-12-12, debug build:** `scripts/e2e-input.sh` ×3 PASS on
+  `tests/apps/gtk3-sample.py` under XWayland — a click by selector and by
+  coordinates, `key`, `type` — with input through the RemoteDesktop portal
+  (v2, the consent token saved). Cyrillic on the `us` layout → exit 5
+  `unsupported`.
+- **2026-12-13, the 0.2.2 release binary:** `doctor` — every check ok.
+  kwrite 25.04.3 (Qt6, KF6): `tree` 27 lines in 0.09 s, `invoke` of "New",
+  `type "guiro 022" --into` → the field reads back `guiro 022`.
+  gnome-calculator 48.1 (GTK4) under XWayland: `click` on 7 5 + 2 = →
+  "75+2 = 77" on screen; element screenshots without the shadow.
+  kesl-gui with the Qt probe: `scripts/e2e-http.sh` ×3 PASS.
+
+Not measured here: mousepad, gnome-text-editor, VLC, Electron, VS Code and
+Firefox; the node and named counts of the `read` column.
+
 ## Not checked
 
-I closed these two rows without a measurement on 2026-12-12.
+I closed this row without a measurement on 2026-12-12.
 
 | Shell | Why |
 |-------|-----|
-| GNOME 48 on Wayland | not run: a nested `gnome-shell --nested` was not tried, and logging the stand into it changes my session; input there goes through the RemoteDesktop portal, whose consent dialog needs a person — acceptance debt |
 | XFCE 4.20 on Wayland | the session does not stay up: labwc 0.8.3 crashed by itself about 6 s after login (SIGSEGV in `wl_event_loop_dispatch`, 2026-12-12 16:14:53), guiro was not running then |
 
 | Application | Why |
