@@ -71,6 +71,8 @@ const MSAA_PROPERTY_PAGE: u32 = 0x26;
 
 /// MSAA `STATE_SYSTEM_DEFAULT`: the button Enter presses.
 const MSAA_DEFAULT: u32 = 0x100;
+/// MSAA `STATE_SYSTEM_PROTECTED`: a password field of an old Win32 control.
+const MSAA_PROTECTED: u32 = 0x2000_0000;
 
 /// `ToggleState_On` / `ToggleState_Indeterminate`.
 const TOGGLE_ON: i32 = 1;
@@ -98,6 +100,8 @@ pub(crate) struct Props {
     pub has_focus: bool,
     pub is_dialog: bool,
     pub modal: bool,
+    /// `IsPassword`: an edit that hides what is typed.
+    pub password: bool,
     /// `HeadingLevel` is set and is not `HeadingLevel_None`.
     pub heading: bool,
     // Pattern availability (`Is*PatternAvailable`).
@@ -228,6 +232,13 @@ pub(crate) fn states(props: &Props) -> BTreeSet<State> {
             .legacy_state
             .is_some_and(|state| state & MSAA_DEFAULT != 0),
         State::Default,
+    );
+    set(
+        props.password
+            || props
+                .legacy_state
+                .is_some_and(|state| state & MSAA_PROTECTED != 0),
+        State::Protected,
     );
     out
 }
@@ -535,6 +546,21 @@ mod tests {
         };
         assert_eq!(actions(&read_only), []);
         assert!(states(&read_only).contains(&State::ReadOnly));
+    }
+
+    #[test]
+    fn a_password_edit_is_protected() {
+        let uia = Props {
+            password: true,
+            ..of(50004)
+        };
+        assert!(states(&uia).contains(&State::Protected));
+        let msaa = Props {
+            legacy_state: Some(0x2000_0000),
+            ..of(50004)
+        };
+        assert!(states(&msaa).contains(&State::Protected));
+        assert!(!states(&of(50004)).contains(&State::Protected));
     }
 
     #[test]
