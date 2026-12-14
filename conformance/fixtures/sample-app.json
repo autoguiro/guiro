@@ -138,6 +138,15 @@
                   "bounds": { "x": 310, "y": 480, "w": 80, "h": 24 },
                   "states": ["visible", "showing", "focusable"],
                   "actions": ["invoke", "focus"]
+                },
+                {
+                  "role": "edit",
+                  "native_role": "password text",
+                  "name": "Password",
+                  "native_id": "passwordInput",
+                  "bounds": { "x": 120, "y": 520, "w": 200, "h": 24 },
+                  "states": ["enabled", "visible", "showing", "focusable", "editable", "protected"],
+                  "actions": ["set_value", "focus"]
                 }
               ]
             }

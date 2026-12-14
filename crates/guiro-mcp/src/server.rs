@@ -102,14 +102,19 @@ impl Server {
         self.run(move |session| session.snapshot(&args)).await
     }
 
-    #[tool(description = "PNG of an application's window (`app`) or of one element (`ref`).")]
+    #[tool(
+        description = "PNG of an application's window (`app`) or of one element (`ref`). \
+                       `marks: true` draws guiro's last action on it (a red circle where it \
+                       clicked, a blue plaque with the keys)."
+    )]
     async fn screenshot(&self, Parameters(args): Parameters<ScreenshotArgs>) -> CallToolResult {
         self.run(move |session| session.screenshot(&args)).await
     }
 
     #[tool(
         description = "Click at x,y inside an application's window, as seen in its image. \
-                       Prefer `act` on a ref when the element is in the map."
+                       Prefer `act` on a ref when the element is in the map. `screenshot: true` \
+                       returns the window afterwards with the click drawn on it."
     )]
     async fn click_at(&self, Parameters(args): Parameters<ClickAtArgs>) -> CallToolResult {
         self.run(move |session| session.click_at(&args)).await
@@ -131,18 +136,25 @@ impl Server {
 
     #[tool(
         description = "Act on one element: ref=\"e12\" action=\"invoke\". Actions: invoke, focus, \
-                       set_value (with `value`), toggle, expand, collapse, select, scroll_into_view, click."
+                       set_value (with `value`), toggle, expand, collapse, select, scroll_into_view, click. \
+                       `screenshot: true` returns the window afterwards with the action drawn on it."
     )]
     async fn act(&self, Parameters(args): Parameters<ActArgs>) -> CallToolResult {
         self.run(move |session| session.act(&args)).await
     }
 
-    #[tool(description = "Type text into an element (`ref`) or into the focused one.")]
+    #[tool(
+        description = "Type text into an element (`ref`) or into the focused one. \
+                       `screenshot: true` returns the window afterwards with the typed text drawn."
+    )]
     async fn type_text(&self, Parameters(args): Parameters<TypeTextArgs>) -> CallToolResult {
         self.run(move |session| session.type_text(&args)).await
     }
 
-    #[tool(description = "Press a key or chord: chord=\"enter\", \"ctrl+a\", \"alt+f4\".")]
+    #[tool(
+        description = "Press a key or chord: chord=\"enter\", \"ctrl+a\", \"alt+f4\". \
+                       `screenshot: true` returns the window afterwards with the keys drawn."
+    )]
     async fn press_key(&self, Parameters(args): Parameters<PressKeyArgs>) -> CallToolResult {
         self.run(move |session| session.press_key(&args)).await
     }

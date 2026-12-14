@@ -58,6 +58,7 @@ fn tree_prints_the_format_of_section_five() {
         button "Scan" #scanButton [default] (invoke,focus)
         button "Scan now" #scanNowButton (invoke,focus)
         button "Reports" #reportsButton [disabled] (invoke,focus)
+        edit "Password" #passwordInput [editable,protected] (set_value,focus)
     status_bar
       text "Ready" #statusText
 "#

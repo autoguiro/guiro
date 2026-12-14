@@ -301,6 +301,14 @@ impl Provider for MergedProvider {
         }
         self.first_capable(|provider| provider.screenshot(shot))
     }
+
+    fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
+        if let Shot::Element(handle) = shot {
+            let (provider, inner) = self.route(handle)?;
+            return provider.screenshot_at(&Shot::Element(inner));
+        }
+        self.first_capable(|provider| provider.screenshot_at(shot))
+    }
 }
 
 impl MergedProvider {

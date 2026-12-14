@@ -162,6 +162,7 @@ fn act(session: &mut Session, reference: &str, action: &str) -> Result<String> {
                 selector: None,
                 action: action.to_owned(),
                 value: None,
+                ..Default::default()
             })
         })
         .map(|reply| reply.text)
@@ -192,7 +193,7 @@ fn snapshot_prefixes_every_line_with_a_ref() {
         "{text}"
     );
     // Hidden nodes stay out, as in `tree` without `--all`.
-    assert_eq!(lines.len(), 20, "{text}");
+    assert_eq!(lines.len(), 21, "{text}");
 }
 
 #[test]
@@ -220,6 +221,7 @@ fn act_by_ref_reaches_the_element_and_reports_section_four() {
                 selector: None,
                 action: "set_value".to_owned(),
                 value: Some("example.org".to_owned()),
+                ..Default::default()
             })
         })
         .unwrap();
@@ -242,6 +244,7 @@ fn act_by_selector_needs_exactly_one_match() {
                 selector: Some(r#"check_box[name="Enable proxy"]"#.to_owned()),
                 action: "toggle".to_owned(),
                 value: None,
+                ..Default::default()
             })
         })
         .unwrap();
@@ -254,6 +257,7 @@ fn act_by_selector_needs_exactly_one_match() {
             selector: Some("button".to_owned()),
             action: "invoke".to_owned(),
             value: None,
+            ..Default::default()
         })
     }));
     assert_eq!(err.code, ErrorCode::Ambiguous);
@@ -397,7 +401,7 @@ fn snapshot_of_a_part_and_of_a_source() {
         .unwrap()
         .text;
     assert!(text.starts_with(r#"[e1] group "Scan settings""#), "{text}");
-    assert_eq!(text.lines().count(), 7, "{text}");
+    assert_eq!(text.lines().count(), 8, "{text}");
 
     let err = fails(session.call(|s| {
         s.snapshot(&SnapshotArgs {
@@ -578,6 +582,7 @@ fn input_tools_go_through_the_desktop() {
                 app: "sample-app".to_owned(),
                 x: 10,
                 y: 20,
+                ..Default::default()
             })
         })
         .unwrap();
@@ -592,6 +597,7 @@ fn input_tools_go_through_the_desktop() {
             s.type_text(&TypeTextArgs {
                 text: "hello".to_owned(),
                 target: None,
+                ..Default::default()
             })
         })
         .unwrap();
@@ -599,12 +605,14 @@ fn input_tools_go_through_the_desktop() {
         .call(|s| {
             s.press_key(&PressKeyArgs {
                 chord: "ctrl+a".to_owned(),
+                ..Default::default()
             })
         })
         .unwrap();
     let err = fails(session.call(|s| {
         s.press_key(&PressKeyArgs {
             chord: "ctrl+nope".to_owned(),
+            ..Default::default()
         })
     }));
     assert_eq!(err.code, ErrorCode::Usage);
@@ -631,6 +639,7 @@ fn input_tools_go_through_the_desktop() {
             s.type_text(&TypeTextArgs {
                 text: "x".to_owned(),
                 target: Some(host.clone()),
+                ..Default::default()
             })
         })
         .unwrap();
@@ -687,6 +696,7 @@ fn screenshot_launch_and_doctor() {
             s.screenshot(&ScreenshotArgs {
                 app: Some("sample-app".to_owned()),
                 target: None,
+                ..Default::default()
             })
         })
         .unwrap();
@@ -877,4 +887,120 @@ fn close_stops_only_what_launch_started() {
             (4242, Duration::from_millis(200))
         ]
     );
+}
+
+/// Batch 22 task 6: an action with `screenshot: true` comes back with the
+/// PNG of its window, and the marks of that action are drawn on it.
+#[test]
+fn an_action_can_bring_its_window_with_the_marks() {
+    struct Painted(Desk);
+    impl Host for Painted {
+        fn open(&self) -> Result<Box<dyn Provider>> {
+            Ok(Box::new(Grey(self.0.clone())))
+        }
+        fn launch(&self, _request: &LaunchRequest) -> Result<Launched> {
+            unreachable!()
+        }
+        fn doctor(&self, _app: Option<&str>) -> Vec<Check> {
+            Vec::new()
+        }
+    }
+    let (_, desk) = sample();
+    let mut session = Session::new(Box::new(Painted(desk)));
+    let text = snapshot(&mut session, "sample-app");
+    let scan = ref_of(&text, "#scanButton");
+    let reply = session
+        .call(|s| {
+            s.act(&ActArgs {
+                target: Some(scan.clone()),
+                action: "click".to_owned(),
+                screenshot: true,
+                settle_ms: Some(0),
+                ..Default::default()
+            })
+        })
+        .unwrap();
+    assert!(
+        reply.text.contains("800x600 PNG of \"sample-app\""),
+        "{}",
+        reply.text
+    );
+    let png = reply.png.expect("a PNG");
+    let decoder = png::Decoder::new(std::io::Cursor::new(png));
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    // The window is at (100, 100), the button's centre at (160, 492).
+    let at = usize::try_from((392 * info.width + 60) * 4).unwrap();
+    assert!(
+        buf[at] > 0xd0 && buf[at + 1] < 0xa0,
+        "{:?}",
+        &buf[at..at + 4]
+    );
+
+    // Without `screenshot` there is no picture.
+    let reply = session
+        .call(|s| {
+            s.act(&ActArgs {
+                target: Some(scan.clone()),
+                action: "invoke".to_owned(),
+                ..Default::default()
+            })
+        })
+        .unwrap();
+    assert!(reply.png.is_none());
+
+    // `screenshot` with `marks` draws the last action.
+    let reply = session
+        .call(|s| {
+            s.screenshot(&ScreenshotArgs {
+                app: Some("sample-app".to_owned()),
+                marks: true,
+                ..Default::default()
+            })
+        })
+        .unwrap();
+    assert!(reply.png.is_some());
+}
+
+/// The desk with the fixture's own screenshot: a grey window of its size.
+struct Grey(Desk);
+
+impl Provider for Grey {
+    fn apps(&self) -> Result<Vec<(Handle, Node)>> {
+        self.0.apps()
+    }
+    fn children(&self, of: &Handle) -> Result<Vec<(Handle, Node)>> {
+        self.0.children(of)
+    }
+    fn node(&self, handle: &Handle) -> Result<Node> {
+        self.0.node(handle)
+    }
+    fn at_point(&self, x: i32, y: i32) -> Result<Option<(Handle, Node)>> {
+        self.0.at_point(x, y)
+    }
+    fn focused(&self) -> Result<Option<(Handle, Node)>> {
+        self.0.focused()
+    }
+    fn parent(&self, handle: &Handle) -> Result<Option<Handle>> {
+        self.0.parent(handle)
+    }
+    fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+        self.0.perform(handle, action)
+    }
+    fn subscribe(&self, kinds: &[EventKind]) -> Result<()> {
+        self.0.subscribe(kinds)
+    }
+    fn next_event(&self, timeout: Duration) -> Result<Option<Event>> {
+        self.0.next_event(timeout)
+    }
+    fn pointer(&self) -> Result<(i32, i32)> {
+        self.0.pointer()
+    }
+    fn doctor(&self) -> Vec<Check> {
+        self.0.doctor()
+    }
+    fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        self.0.fixture.screenshot(shot)
+    }
 }

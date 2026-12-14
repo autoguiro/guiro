@@ -16,4 +16,5 @@ tokio = { workspace = true, features = ["io-std", "rt"] }
 base64 = { workspace = true }
 
 [dev-dependencies]
+png = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "rt", "macros"] }

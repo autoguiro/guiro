@@ -959,6 +959,7 @@ dependencies = [
  "getrandom 0.4.3",
  "guiro-core",
  "libc",
+ "png",
  "serde",
  "serde_json",
  "tokio",
@@ -1002,6 +1003,7 @@ version = "0.2.2"
 dependencies = [
  "base64",
  "guiro-core",
+ "png",
  "rmcp",
  "serde",
  "serde_json",

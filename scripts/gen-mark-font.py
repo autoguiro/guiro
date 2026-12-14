@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Generate crates/guiro-core/src/marks/font.rs from the X11 misc-fixed
+8x13B font in ISO 8859-5 (ASCII + Cyrillic), batch 22 task 3.
+
+misc-fixed is public domain ("Public domain font. Share and enjoy."); the
+script prints the font's COPYRIGHT property so a regeneration shows it.
+Source: /usr/share/fonts/X11/misc/8x13B-ISO8859-5.pcf.gz (Debian package
+xfonts-base). Standard library only:
+
+    python3 scripts/gen-mark-font.py [font.pcf.gz] > crates/guiro-core/src/marks/font.rs
+"""
+
+import gzip
+import struct
+import sys
+
+PCF_PROPERTIES = 1 << 0
+PCF_ACCELERATORS = 1 << 1
+PCF_METRICS = 1 << 2
+PCF_BITMAPS = 1 << 3
+PCF_BDF_ENCODINGS = 1 << 5
+PCF_BDF_ACCELERATORS = 1 << 8
+
+WIDTH, HEIGHT = 8, 13
+
+
+class Table:
+    def __init__(self, data, offset):
+        self.data = data
+        self.pos = offset
+        (self.format,) = struct.unpack_from("<I", data, offset)
+        self.pos += 4
+        self.order = ">" if self.format & 4 else "<"
+
+    def read(self, fmt):
+        values = struct.unpack_from(self.order + fmt, self.data, self.pos)
+        self.pos += struct.calcsize(self.order + fmt)
+        return values if len(values) > 1 else values[0]
+
+
+def tables(data):
+    if data[:4] != b"\x01fcp":
+        sys.exit("not a PCF file")
+    (count,) = struct.unpack_from("<I", data, 4)
+    toc = {}
+    for i in range(count):
+        kind, _fmt, _size, offset = struct.unpack_from("<IIII", data, 8 + 16 * i)
+        toc[kind] = offset
+    return toc
+
+
+def properties(data, offset):
+    t = Table(data, offset)
+    n = t.read("i")
+    props = [t.read("ibi") for _ in range(n)]
+    t.pos += (4 - (n & 3)) & 3
+    size = t.read("i")
+    strings = data[t.pos : t.pos + size]
+
+    def text(at):
+        return strings[at : strings.index(b"\0", at)].decode("latin-1")
+
+    return {text(name): (text(value) if is_str else value) for name, is_str, value in props}
+
+
+def metrics(data, offset):
+    t = Table(data, offset)
+    if t.format & 0x100:
+        n = t.read("h")
+        out = []
+        for _ in range(n):
+            lsb, rsb, width, ascent, descent = (b - 0x80 for b in data[t.pos : t.pos + 5])
+            t.pos += 5
+            out.append((lsb, rsb, width, ascent, descent))
+        return out
+    n = t.read("i")
+    return [t.read("hhhhhH")[:5] for _ in range(n)]
+
+
+def bitmaps(data, offset, glyphs):
+    t = Table(data, offset)
+    n = t.read("i")
+    offsets = [t.read("i") for _ in range(n)]
+    sizes = [t.read("i") for _ in range(4)]
+    base = t.pos
+    pad = 1 << (t.format & 3)
+    msb_bit = bool(t.format & 8)
+    out = []
+    for index, (lsb, rsb, _width, ascent, descent) in enumerate(glyphs):
+        w = rsb - lsb
+        h = ascent + descent
+        stride = ((w + 7) // 8 + pad - 1) // pad * pad
+        rows = []
+        for y in range(h):
+            row = data[base + offsets[index] + y * stride : base + offsets[index] + (y + 1) * stride]
+            bits = []
+            for x in range(w):
+                byte = row[x // 8]
+                bit = (byte >> (7 - x % 8)) & 1 if msb_bit else (byte >> (x % 8)) & 1
+                bits.append(bit)
+            rows.append(bits)
+        out.append(rows)
+    del sizes
+    return out
+
+
+def encodings(data, offset):
+    t = Table(data, offset)
+    min2, max2, min1, max1, _default = t.read("hhhhh")
+    out = {}
+    for b1 in range(min1, max1 + 1):
+        for b2 in range(min2, max2 + 1):
+            index = t.read("H")
+            if index != 0xFFFF:
+                out[(b1 << 8) | b2] = index
+    return out
+
+
+def main():
+    path = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/X11/misc/8x13B-ISO8859-5.pcf.gz"
+    data = gzip.open(path).read()
+    toc = tables(data)
+    props = properties(data, toc[PCF_PROPERTIES])
+    glyph_metrics = metrics(data, toc[PCF_METRICS])
+    glyph_bits = bitmaps(data, toc[PCF_BITMAPS], glyph_metrics)
+    codes = encodings(data, toc[PCF_BDF_ENCODINGS])
+    font_ascent = props.get("FONT_ASCENT", 11)
+    print(f"font {props.get('FONT')}, copyright: {props.get('COPYRIGHT')}", file=sys.stderr)
+
+    chars = [chr(c) for c in range(0x20, 0x7F)]
+    chars += ["Ё"] + [chr(c) for c in range(ord("А"), ord("я") + 1)] + ["ё"]
+    cells = []
+    for ch in chars:
+        code = ch.encode("iso8859-5")[0]
+        index = codes[code]
+        lsb, _rsb, _width, ascent, _descent = glyph_metrics[index]
+        cell = [0] * HEIGHT
+        for y, bits in enumerate(glyph_bits[index]):
+            row = font_ascent - ascent + y
+            if not 0 <= row < HEIGHT:
+                continue
+            for x, bit in enumerate(bits):
+                col = lsb + x
+                if bit and 0 <= col < WIDTH:
+                    cell[row] |= 0x80 >> col
+        cells.append((ch, cell))
+    # U+2022 BULLET, not in ISO 8859-5: a 4x4 dot on the x-height middle,
+    # for the text of `protected` fields.
+    cells.append(("•", [0, 0, 0, 0, 0x3C, 0x7E, 0x7E, 0x7E, 0x3C, 0, 0, 0, 0]))
+
+    out = []
+    out.append("//! Generated by `scripts/gen-mark-font.py` from the X11 misc-fixed font")
+    out.append("//! 8x13B, ISO 8859-5 (public domain: \"Public domain font. Share and")
+    out.append("//! enjoy.\"), plus U+2022 BULLET. Do not edit by hand.")
+    out.append("")
+    out.append(f"pub const WIDTH: u32 = {WIDTH};")
+    out.append(f"pub const HEIGHT: u32 = {HEIGHT};")
+    out.append("")
+    out.append("/// Rows top to bottom, the most significant bit is the leftmost pixel.")
+    out.append(f"pub static GLYPHS: [[u8; {HEIGHT}]; {len(cells)}] = [")
+    for ch, cell in cells:
+        shown = {" ": "space", "\\": "backslash", "'": "quote"}.get(ch, ch)
+        out.append("    [" + ", ".join(f"0x{b:02x}" for b in cell) + f"], // {shown}")
+    out.append("];")
+    out.append("")
+    out.append("/// The glyph of `ch`; `None` outside the set (drawn as `?`).")
+    out.append("#[must_use]")
+    out.append("pub fn index(ch: char) -> Option<usize> {")
+    out.append("    let code = u32::from(ch);")
+    out.append("    let index = match code {")
+    out.append("        0x20..=0x7e => code - 0x20,")
+    out.append("        0x401 => 95,")
+    out.append("        0x410..=0x44f => 96 + (code - 0x410),")
+    out.append("        0x451 => 160,")
+    out.append("        0x2022 => 161,")
+    out.append("        _ => return None,")
+    out.append("    };")
+    out.append("    usize::try_from(index).ok()")
+    out.append("}")
+    print("\n".join(out))
+
+
+if __name__ == "__main__":
+    main()

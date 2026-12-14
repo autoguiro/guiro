@@ -8,6 +8,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
+use guiro_core::marks;
 use guiro_core::{
     Action, ActionKind, CheckStatus, Chord, Error, ErrorCode, Handle, Host, LaunchRequest, Node,
     Provider, Result, Role, Selector, Shot, Source, State, WaitOptions, find, find_one, is_app,
@@ -88,9 +89,13 @@ pub struct ScreenshotArgs {
     /// Element ref from the latest `snapshot`, e.g. `e12`.
     #[serde(default, rename = "ref")]
     pub target: Option<String>,
+    /// Draw guiro's last action on it: a red circle where it clicked, a
+    /// blue plaque with the keys it pressed. Default false: the screen as it is.
+    #[serde(default)]
+    pub marks: bool,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct ClickAtArgs {
     /// Application name: the point is inside its window.
@@ -99,6 +104,13 @@ pub struct ClickAtArgs {
     pub x: i32,
     /// Pixels from the window's top edge.
     pub y: i32,
+    /// Also return the PNG of the action's window with the marks of this
+    /// action (where it clicked, what it typed), after `settle_ms`.
+    #[serde(default)]
+    pub screenshot: bool,
+    /// How long to let the application redraw before that PNG. Default 300.
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -119,7 +131,7 @@ pub struct TargetArgs {
     pub selector: Option<String>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct ActArgs {
     /// Element ref from the latest `snapshot`, e.g. `e12`.
@@ -134,22 +146,43 @@ pub struct ActArgs {
     /// Text for `set_value`.
     #[serde(default)]
     pub value: Option<String>,
+    /// Also return the PNG of the action's window with the marks of this
+    /// action (where it clicked, what it typed), after `settle_ms`.
+    #[serde(default)]
+    pub screenshot: bool,
+    /// How long to let the application redraw before that PNG. Default 300.
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct TypeTextArgs {
     pub text: String,
     /// Element to type into; without it the text goes to the focused one.
     #[serde(default, rename = "ref")]
     pub target: Option<String>,
+    /// Also return the PNG of the action's window with the marks of this
+    /// action (where it clicked, what it typed), after `settle_ms`.
+    #[serde(default)]
+    pub screenshot: bool,
+    /// How long to let the application redraw before that PNG. Default 300.
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct PressKeyArgs {
     /// E.g. `enter`, `ctrl+s`, `alt+f4`.
     pub chord: String,
+    /// Also return the PNG of the action's window with the marks of this
+    /// action (where it clicked, what it typed), after `settle_ms`.
+    #[serde(default)]
+    pub screenshot: bool,
+    /// How long to let the application redraw before that PNG. Default 300.
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -570,7 +603,16 @@ impl Session {
             value: args.value.clone(),
             ..Action::new(kind)
         };
-        self.perform(&*provider, &handle, source, &action)
+        let before = marks::position();
+        let (reply, app) = self.perform(&*provider, &handle, source, &action)?;
+        settle(
+            reply,
+            &*provider,
+            app,
+            before,
+            args.screenshot,
+            args.settle_ms,
+        )
     }
 
     pub fn type_text(&mut self, args: &TypeTextArgs) -> Result<Reply> {
@@ -578,17 +620,33 @@ impl Session {
             text: Some(args.text.clone()),
             ..Action::new(ActionKind::Type)
         };
-        match &args.target {
+        let before = marks::position();
+        let (reply, provider, app) = match &args.target {
             Some(reference) => {
                 let (handle, source) = self.refs.get(reference)?;
                 let provider = self.provider_of(source)?;
-                self.perform(&*provider, &handle, source, &action)
+                let (reply, app) = self.perform(&*provider, &handle, source, &action)?;
+                (reply, provider, app)
             }
             None => {
-                self.provider()?.input(&action, None)?;
-                Ok(Reply::text("ok  type via input  ->  the focused element"))
+                let provider = self.provider()?;
+                marks::input(&*provider, &action, None)?;
+                let app = args.screenshot.then(|| focused_app(&*provider)).flatten();
+                (
+                    Reply::text("ok  type via input  ->  the focused element"),
+                    provider,
+                    app,
+                )
             }
-        }
+        };
+        settle(
+            reply,
+            &*provider,
+            app,
+            before,
+            args.screenshot,
+            args.settle_ms,
+        )
     }
 
     pub fn press_key(&mut self, args: &PressKeyArgs) -> Result<Reply> {
@@ -598,8 +656,18 @@ impl Session {
             chord: Some(args.chord.clone()),
             ..Action::new(ActionKind::Key)
         };
-        provider.input(&action, None)?;
-        Ok(Reply::text(format!("ok  key {} via input", args.chord)))
+        let before = marks::position();
+        marks::input(&*provider, &action, None)?;
+        let app = args.screenshot.then(|| focused_app(&*provider)).flatten();
+        let reply = Reply::text(format!("ok  key {} via input", args.chord));
+        settle(
+            reply,
+            &*provider,
+            app,
+            before,
+            args.screenshot,
+            args.settle_ms,
+        )
     }
 
     /// §7 `click_at`: `x`, `y` inside the application's window, so the model
@@ -632,11 +700,21 @@ impl Session {
             })?;
         let at = (window.x + args.x, window.y + args.y);
         let action = Action::new(ActionKind::Click);
-        provider.input(&action, Some(at))?;
-        Ok(Reply::text(format!(
+        let before = marks::position();
+        marks::input(&*provider, &action, Some(at))?;
+        let reply = Reply::text(format!(
             "ok  click via input  ->  {},{} in the window ({},{} on the screen)",
             args.x, args.y, at.0, at.1
-        )))
+        ));
+        let app = Some(args.app.clone());
+        settle(
+            reply,
+            &*provider,
+            app,
+            before,
+            args.screenshot,
+            args.settle_ms,
+        )
     }
 
     fn perform(
@@ -645,15 +723,16 @@ impl Session {
         handle: &Handle,
         source: Option<Source>,
         action: &Action,
-    ) -> Result<Reply> {
-        let outcome = provider.perform(handle, action)?;
+    ) -> Result<(Reply, Option<String>)> {
+        let outcome = marks::perform(provider, handle, action)?;
         let reference = self.refs.add(handle, source);
-        Ok(Reply::text(format!(
+        let reply = Reply::text(format!(
             "ok  {} via {}  ->  [{reference}] {}",
             outcome.action,
             outcome.via,
             node_line(&outcome.target, 0)
-        )))
+        ));
+        Ok((reply, app_name(provider, &outcome.target)))
     }
 
     // -- wait / screenshot / doctor --------------------------------------------
@@ -685,7 +764,13 @@ impl Session {
             }
             _ => return Err(Error::usage("pass either `app` or `ref` (one of them)")),
         };
-        let image = provider.screenshot(&shot)?;
+        let drawn = if args.marks {
+            let recent = marks::recent();
+            marks::last_action(&recent).to_vec()
+        } else {
+            Vec::new()
+        };
+        let image = marks::screenshot(&*provider, &shot, &drawn)?;
         Ok(Reply {
             text: format!("{}x{} PNG", image.width, image.height),
             png: Some(image.to_png()?),
@@ -826,6 +911,70 @@ impl Walk {
 }
 
 // ---- helpers ------------------------------------------------------------------
+
+/// How long an action's screenshot waits for the application to redraw
+/// (§7 `settle_ms`).
+pub const SETTLE_MS: u64 = 300;
+
+/// Task 6 of batch 22: after an action with `screenshot: true`, wait
+/// `settle_ms` and add the PNG of the action's window with the marks the
+/// action left (those recorded since `before`). An application whose window
+/// cannot be taken leaves the text saying why; the action itself succeeded.
+fn settle(
+    mut reply: Reply,
+    provider: &dyn Provider,
+    app: Option<String>,
+    before: u64,
+    wanted: bool,
+    settle_ms: Option<u64>,
+) -> Result<Reply> {
+    if !wanted {
+        return Ok(reply);
+    }
+    let Some(app) = app else {
+        reply
+            .text
+            .push_str("\n(no screenshot: which window got the action is not known)");
+        return Ok(reply);
+    };
+    std::thread::sleep(Duration::from_millis(settle_ms.unwrap_or(SETTLE_MS)));
+    let drawn = marks::since(before);
+    match marks::screenshot(provider, &Shot::App(app.clone()), &drawn) {
+        Ok(image) => {
+            reply.text.push_str(&format!(
+                "\n{}x{} PNG of {app:?} with the marks of this action",
+                image.width, image.height
+            ));
+            reply.png = Some(image.to_png()?);
+        }
+        Err(err) => reply.text.push_str(&format!(
+            "\n(no screenshot of {app:?}: {}: {})",
+            err.code, err.message
+        )),
+    }
+    Ok(reply)
+}
+
+/// The application a node belongs to, by the name `Shot::App` takes: the
+/// application node with its pid, else the node's `app`.
+fn app_name(provider: &dyn Provider, node: &Node) -> Option<String> {
+    node.pid
+        .and_then(|pid| {
+            provider
+                .apps()
+                .ok()?
+                .into_iter()
+                .find(|(_, app)| app.pid == Some(pid))
+                .and_then(|(_, app)| app.name)
+        })
+        .or_else(|| node.app.clone())
+}
+
+/// The application of the focused element: where typed keys went.
+fn focused_app(provider: &dyn Provider) -> Option<String> {
+    let (_, node) = provider.focused().ok().flatten()?;
+    app_name(provider, &node)
+}
 
 /// Task 3: an error tells the model how to get unstuck.
 fn with_recovery(err: Error) -> Error {

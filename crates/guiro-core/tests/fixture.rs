@@ -37,7 +37,7 @@ fn child_count_comes_from_the_file_and_children_are_not_leaked() {
     let group = provider
         .node(&handle(&provider, r#"group[name="Scan settings"]"#))
         .unwrap();
-    assert_eq!(group.child_count, 6);
+    assert_eq!(group.child_count, 7);
     assert_eq!(group.app.as_deref(), Some("sample-app"));
     assert_eq!(group.pid, Some(4242));
 }

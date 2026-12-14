@@ -86,6 +86,8 @@ pub enum State {
     Modal,
     Busy,
     Default,
+    /// A password field: what is typed into it is not kept (batch 22).
+    Protected,
 }
 
 /// Screen coordinates: physical pixels on Windows and X11, points on macOS.

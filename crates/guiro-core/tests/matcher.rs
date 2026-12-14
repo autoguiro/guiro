@@ -97,7 +97,7 @@ fn filters_read_every_attribute_of_the_node() {
     assert_eq!(count(&provider, r#"*[value="localhost"]"#), 1);
     assert_eq!(count(&provider, r#"*[app="sample-app"]"#), 1);
     assert_eq!(count(&provider, r#"*[pid="4242"]"#), 1);
-    assert_eq!(count(&provider, r#"edit[source="a11y"]"#), 1);
+    assert_eq!(count(&provider, r#"edit[source="a11y"]"#), 2);
     assert_eq!(count(&provider, r#"edit[source="probe"]"#), 0);
     // A node without the attribute never matches.
     assert_eq!(count(&provider, r#"button[id="hostInput"]"#), 0);
@@ -123,9 +123,9 @@ fn pseudo_classes_read_states() {
 fn the_head_step_addresses_applications_when_it_names_one() {
     let provider = sample();
     assert_eq!(count(&provider, r#"application[name="sample-app"]"#), 1);
-    assert_eq!(count(&provider, r#"application[pid="4242"] >> edit"#), 1);
+    assert_eq!(count(&provider, r#"application[pid="4242"] >> edit"#), 2);
     // Without an app-scoped head the search still covers every application.
-    assert_eq!(count(&provider, "edit"), 1);
+    assert_eq!(count(&provider, "edit"), 2);
     assert_eq!(count(&provider, r#"application[name="other"] >> edit"#), 0);
 }
 

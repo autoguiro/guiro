@@ -437,8 +437,12 @@ impl Provider for AtSpiProvider {
     }
 
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        self.screenshot_at(shot).map(|(image, _)| image)
+    }
+
+    fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
         match shot {
-            Shot::Screen => desktop::shoot_screen(),
+            Shot::Screen => Ok((desktop::shoot_screen()?, Some((0, 0)))),
             Shot::App(name) => {
                 let mut pids: Vec<u32> = self
                     .apps()?

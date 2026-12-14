@@ -351,3 +351,50 @@ fn source_reads_that_sources_tree() {
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Usage);
 }
+
+/// Batch 22: `screenshot` with `marks: true` draws guiro's last action — a
+/// click on the fixture's Scan button is a red circle on the button — and
+/// without it the picture is the screen as it is.
+#[test]
+fn screenshot_with_marks_shows_the_last_click() {
+    let (test_host, _) = host(false);
+    let mut service = Service::new(Box::new(test_host), None);
+    let none = BTreeMap::new();
+    let body = json!({ "action": "click", "selector": r#"button[name="Scan"]"# });
+    service.dispatch("POST", "/v1/act", &none, body).unwrap();
+
+    let shot = |service: &mut Service, marks: bool| {
+        let body = json!({ "app": "sample-app", "marks": marks });
+        let Reply::Png(bytes) = service
+            .dispatch("POST", "/v1/screenshot", &none, body)
+            .unwrap()
+        else {
+            panic!("not a PNG");
+        };
+        let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+        let mut reader = decoder.read_info().unwrap();
+        let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut buf).unwrap();
+        (info.width, buf)
+    };
+    // The window is at (100, 100), the button's centre at (160, 492).
+    let (width, marked) = shot(&mut service, true);
+    let at = usize::try_from((392 * width + 60) * 4).unwrap();
+    let pixel = &marked[at..at + 3];
+    assert!(pixel[0] > 0xd0 && pixel[1] < 0xa0, "{pixel:?}");
+    let (_, plain) = shot(&mut service, false);
+    assert_eq!(&plain[at..at + 3], [0xc0, 0xc0, 0xc0]);
+
+    // Typing into the password field: a blue plaque of dots at the bottom,
+    // and the click is no longer the last action.
+    let body =
+        json!({ "action": "type", "text": "hunter2", "selector": r#"edit[name="Password"]"# });
+    service.dispatch("POST", "/v1/act", &none, body).unwrap();
+    let (width, typed) = shot(&mut service, true);
+    assert_eq!(&typed[at..at + 3], [0xc0, 0xc0, 0xc0]);
+    let blue = typed
+        .chunks(4)
+        .filter(|p| p[2] > 0xd0 && p[0] < 0x90)
+        .count();
+    assert!(blue > 1000, "{blue} blue pixels in a {width}-wide picture");
+}

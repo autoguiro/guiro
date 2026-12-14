@@ -759,7 +759,7 @@ impl Inspector {
         let Some(row) = self.selected_row() else {
             return;
         };
-        match provider.perform(&row.handle, action) {
+        match guiro_core::marks::perform(provider, &row.handle, action) {
             Ok(outcome) => {
                 self.status = format!(
                     "ok  {} via {}  ->  {}",
@@ -1266,7 +1266,7 @@ mod tests {
         let provider = fixture("sample-app.json");
         let mut inspector = Inspector::new(&provider).unwrap();
         inspector
-            .reveal(&provider, &handle_of(&provider, "edit"))
+            .reveal(&provider, &handle_of(&provider, r#"edit[id="hostInput"]"#))
             .unwrap();
         keys(&mut inspector, &provider, &[Key::Char('a'), Key::Enter]);
         // The field starts with the current value, to be edited.

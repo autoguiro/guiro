@@ -154,6 +154,7 @@ fn a_disabled_node_says_so_in_the_text_tree() {
   button "Scan" #scanButton [default] (invoke,focus)
   button "Scan now" #scanNowButton (invoke,focus)
   button "Reports" #reportsButton [disabled] (invoke,focus)
+  edit "Password" #passwordInput [editable,protected] (set_value,focus)
 "#
     );
 }

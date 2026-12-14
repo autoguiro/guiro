@@ -688,7 +688,7 @@ fn perform(
         return Ok(());
     }
 
-    let outcome = provider.perform(&matched.handle, &request)?;
+    let outcome = guiro_core::marks::perform(provider, &matched.handle, &request)?;
     println!(
         "ok  {} via {}  ->  {}",
         outcome.action,
@@ -715,7 +715,7 @@ fn click(
         (Some(selector), None) => act_on(provider, selector, &action),
         (None, Some(at)) => {
             let (x, y) = parse_point(at)?;
-            provider.input(&action, Some((x, y)))?;
+            guiro_core::marks::input(provider, &action, Some((x, y)))?;
             println!("ok  click via input  ->  {x},{y}");
             Ok(())
         }
@@ -734,7 +734,7 @@ fn type_cmd(provider: &dyn Provider, text: &str, into: Option<&str>) -> Result<(
     match into {
         Some(selector) => act_on(provider, selector, &action),
         None => {
-            provider.input(&action, None)?;
+            guiro_core::marks::input(provider, &action, None)?;
             println!("ok  type via input");
             Ok(())
         }
@@ -748,7 +748,7 @@ fn key_cmd(provider: &dyn Provider, chord: &str) -> Result<()> {
         chord: Some(chord.to_owned()),
         ..Action::new(ActionKind::Key)
     };
-    provider.input(&action, None)?;
+    guiro_core::marks::input(provider, &action, None)?;
     println!("ok  key {chord} via input");
     Ok(())
 }
@@ -756,7 +756,7 @@ fn key_cmd(provider: &dyn Provider, chord: &str) -> Result<()> {
 /// Input aimed at the one element a selector matches (§4).
 fn act_on(provider: &dyn Provider, selector: &str, action: &Action) -> Result<()> {
     let matched = find_one(provider, &parse_selector(selector)?)?;
-    let outcome = provider.perform(&matched.handle, action)?;
+    let outcome = guiro_core::marks::perform(provider, &matched.handle, action)?;
     println!(
         "ok  {} via {}  ->  {}",
         outcome.action,

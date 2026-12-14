@@ -388,7 +388,7 @@ impl Service {
         }
         let provider = self.provider_of(request.source.as_deref())?;
         let input_only = |at: Option<(i32, i32)>| -> Result<Reply> {
-            provider.input(&action, at)?;
+            guiro_core::marks::input(&*provider, &action, at)?;
             Ok(Reply::Json(json!({
                 "ok": true,
                 "action": action.kind,
@@ -404,7 +404,9 @@ impl Service {
                     Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
                     || one(&*provider, &selector, true, &name),
                 )?;
-                Ok(Reply::Json(json!(provider.perform(&handle, &action)?)))
+                Ok(Reply::Json(json!(guiro_core::marks::perform(
+                    &*provider, &handle, &action
+                )?)))
             }
             (None, Some(point)) if action.kind == ActionKind::Click => {
                 input_only(Some((point.x, point.y)))
@@ -468,7 +470,15 @@ impl Service {
                 ));
             }
         };
-        Ok(Reply::Png(provider.screenshot(&shot)?.to_png()?))
+        let marks = if request.marks {
+            let recent = guiro_core::marks::recent();
+            guiro_core::marks::last_action(&recent).to_vec()
+        } else {
+            Vec::new()
+        };
+        Ok(Reply::Png(
+            guiro_core::marks::screenshot(&*provider, &shot, &marks)?.to_png()?,
+        ))
     }
 
     fn reset(&mut self) -> Result<Reply> {
@@ -658,4 +668,8 @@ struct ScreenshotBody {
     screen: bool,
     #[serde(default)]
     timeout_ms: Option<u64>,
+    /// Draw the marks of guiro's last action (§12); off by default, the
+    /// picture stays the truth of the screen.
+    #[serde(default)]
+    marks: bool,
 }

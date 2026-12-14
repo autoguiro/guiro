@@ -9,6 +9,7 @@ mod error;
 mod fixture;
 mod image;
 mod keys;
+pub mod marks;
 mod merge;
 mod node;
 mod ops;

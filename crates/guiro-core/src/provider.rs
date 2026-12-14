@@ -163,6 +163,13 @@ pub trait Provider: Send + Sync {
         let _ = shot;
         Err(Error::unsupported("this provider cannot capture pixels"))
     }
+    /// `screenshot`, plus where its top-left pixel is on the screen when the
+    /// capture knows it (batch 22): marks are placed from it, since the
+    /// accessibility rectangle of a window need not be the captured one
+    /// (GTK under XWayland). `None` — the caller works it out from the tree.
+    fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
+        Ok((self.screenshot(shot)?, None))
+    }
 }
 
 /// What `screenshot` captures (§5).

@@ -160,13 +160,14 @@ pub(crate) fn in_front(node: &Node, x: i32, y: i32) -> Result<()> {
 }
 
 /// `screenshot` for the processes `pids` (an application) or one element of
-/// them (`rect` in screen coordinates, else `window_rect` in its window).
+/// them (`rect` in screen coordinates, else `window_rect` in its window),
+/// with the screen position of the picture's top-left pixel (batch 22).
 pub(crate) fn shoot_pids(
     pids: &[u32],
     rect: Option<Bounds>,
     window_rect: Option<Bounds>,
     what: &str,
-) -> Result<Image> {
+) -> Result<(Image, Option<(i32, i32)>)> {
     let x11 = X11Capture::connect()?;
     let windows = x11.windows();
     let window = match rect {
@@ -184,22 +185,30 @@ pub(crate) fn shoot_pids(
     };
     let image = x11.window(window.id)?;
     match (rect, window_rect) {
-        (Some(rect), _) => image.crop(Bounds {
-            x: rect.x - window.rect.x,
-            y: rect.y - window.rect.y,
-            ..rect
-        }),
+        (Some(rect), _) => Ok((
+            image.crop(Bounds {
+                x: rect.x - window.rect.x,
+                y: rect.y - window.rect.y,
+                ..rect
+            })?,
+            Some((rect.x.max(window.rect.x), rect.y.max(window.rect.y))),
+        )),
         // Window coordinates count from the content, inside the shadow a
         // client-side decorated window (GTK) draws around it.
         (None, Some(inner)) => {
             let [left, _, top, _] = x11.frame_extents(window.id);
-            image.crop(Bounds {
-                x: inner.x + left,
-                y: inner.y + top,
-                ..inner
-            })
+            let x = (inner.x + left).max(0);
+            let y = (inner.y + top).max(0);
+            Ok((
+                image.crop(Bounds {
+                    x: inner.x + left,
+                    y: inner.y + top,
+                    ..inner
+                })?,
+                Some((window.rect.x + x, window.rect.y + y)),
+            ))
         }
-        (None, None) => Ok(image),
+        (None, None) => Ok((image, Some((window.rect.x, window.rect.y)))),
     }
 }
 
@@ -276,8 +285,11 @@ impl Provider for Desktop {
         input(action, at)
     }
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        self.screenshot_at(shot).map(|(image, _)| image)
+    }
+    fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
         match shot {
-            Shot::Screen => shoot_screen(),
+            Shot::Screen => Ok((shoot_screen()?, Some((0, 0)))),
             Shot::App(name) => {
                 let pids = x11_pids_named(name);
                 if pids.is_empty() {
