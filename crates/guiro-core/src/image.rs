@@ -66,6 +66,48 @@ impl Image {
         )
     }
 
+    /// The image scaled down to `width`×`height`, each pixel the average of
+    /// the source pixels it covers: text stays readable when a HiDPI or 4K
+    /// picture is halved. A side is never enlarged.
+    ///
+    /// # Errors
+    /// `internal` for a side of zero.
+    pub fn shrink(&self, width: u32, height: u32) -> Result<Self> {
+        let (width, height) = (width.min(self.width), height.min(self.height));
+        if (width, height) == (self.width, self.height) {
+            return Ok(self.clone());
+        }
+        let (iw, ih) = (u64::from(self.width), u64::from(self.height));
+        let stride = self.width as usize * 4;
+        // The source pixels [from, to) that the pixel `at` of `len` covers.
+        let span = |at: u32, len: u32, source: u64| {
+            let from = u64::from(at) * source / u64::from(len);
+            let to = (u64::from(at + 1) * source).div_ceil(u64::from(len));
+            from as usize..to.min(source).max(from + 1) as usize
+        };
+        let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+        for y in 0..height {
+            let rows = span(y, height, ih);
+            for x in 0..width {
+                let columns = span(x, width, iw);
+                let mut sum = [0u32; 3];
+                let mut count = 0u32;
+                for row in rows.clone() {
+                    for column in columns.clone() {
+                        let at = row * stride + column * 4;
+                        sum[0] += u32::from(self.rgba[at]);
+                        sum[1] += u32::from(self.rgba[at + 1]);
+                        sum[2] += u32::from(self.rgba[at + 2]);
+                        count += 1;
+                    }
+                }
+                let average = |total: u32| u8::try_from(total / count).unwrap_or(u8::MAX);
+                rgba.extend_from_slice(&[average(sum[0]), average(sum[1]), average(sum[2]), 255]);
+            }
+        }
+        Self::new(width, height, rgba)
+    }
+
     /// How many different colours the image has, up to `limit`: batch 00
     /// told a real picture from a black one by this (47 in a sample of
     /// kesl-gui), and so do the tests.
@@ -136,6 +178,17 @@ mod tests {
             h: 2,
         });
         assert_eq!(outside.unwrap_err().code, crate::ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn shrinking_averages_what_each_pixel_covers() {
+        let image = checker();
+        // 3x2 into 1x1: the mean of all six.
+        assert_eq!(image.shrink(1, 1).unwrap().rgba, [127, 85, 85, 255]);
+        assert_eq!(image.shrink(3, 2).unwrap(), image);
+        // Never enlarged.
+        assert_eq!(image.shrink(30, 20).unwrap(), image);
+        assert!(image.shrink(0, 1).is_err());
     }
 
     #[test]

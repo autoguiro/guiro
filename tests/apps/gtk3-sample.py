@@ -9,7 +9,7 @@ GTK3 normally loads the AT-SPI bridge as `gtk-3.0/modules/libatk-bridge.so`,
 which is not installed everywhere (WSL, minimal images). Calling
 `atk_bridge_adaptor_init` is what that module does, so no package is needed.
 
-Usage: gtk3-sample.py [--backend wayland|x11]
+Usage: gtk3-sample.py [--backend wayland|x11] [--password]
 """
 
 import argparse
@@ -65,6 +65,11 @@ def main():
         default=None,
         help="put the pointer on the button with this label, to exercise `watch --hover`",
     )
+    parser.add_argument(
+        "--password",
+        action="store_true",
+        help="add a password entry under the calculator",
+    )
     args = parser.parse_args()
     if args.backend:
         os.environ["GDK_BACKEND"] = args.backend
@@ -78,7 +83,7 @@ def main():
     GLib.set_application_name("guiro-sample")
     if not args.no_a11y:
         enable_atspi()
-    sample = Sample(args.rows)
+    sample = Sample(args.rows, args.password)
     sample.window.show_all()
     if args.cycle_focus:
         sample.start_focus_cycle()
@@ -92,8 +97,9 @@ def main():
 class Sample:
     """Everything a selector, an action and a state check need to see."""
 
-    def __init__(self, rows=3):
+    def __init__(self, rows=3, password=False):
         self.rows = rows
+        self.password = password
         self.focus_cycle = []
         self.focus_index = 0
         self.window = Gtk.Window(title="guiro sample")
@@ -160,6 +166,12 @@ class Sample:
             keys.pack_start(button, False, True, 0)
             self.focus_cycle.append(button)
         box.pack_start(keys, False, True, 0)
+        if self.password:
+            secret = Gtk.Entry()
+            secret.set_name("password")
+            secret.set_visibility(False)
+            secret.get_accessible().set_name("password")
+            box.pack_start(secret, False, True, 0)
         return box
 
     def start_focus_cycle(self):

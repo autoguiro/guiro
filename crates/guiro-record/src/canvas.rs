@@ -56,49 +56,16 @@ pub fn fit(image: &Image, width: u32, height: u32) -> Vec<u8> {
         scaled(ih, scale).clamp(1, height) as usize,
     );
     let (ox, oy) = ((cw - dw) / 2, (ch - dh) / 2);
-    let src = &image.rgba;
-    let stride = iw as usize * 4;
-    if (scale - 1.0).abs() < f64::EPSILON {
-        for y in 0..dh {
-            let from = y * stride;
-            let to = ((oy + y) * cw + ox) * 4;
-            canvas[to..to + dw * 4].copy_from_slice(&src[from..from + dw * 4]);
-        }
-        return canvas;
-    }
-    // Area average over the source pixels each canvas pixel covers: text
-    // stays readable when a 4K screen is halved.
-    let step_x = f64::from(iw) / dw as f64;
-    let step_y = f64::from(ih) / dh as f64;
+    // Both sides fit in a `u32`: they were clamped to the canvas.
+    let shrunk = (scale < 1.0)
+        .then(|| image.shrink(dw as u32, dh as u32).ok())
+        .flatten();
+    let picture = shrunk.as_ref().unwrap_or(image);
+    let stride = picture.width as usize * 4;
     for y in 0..dh {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let (y0, y1) = (
-            (y as f64 * step_y) as usize,
-            (((y + 1) as f64 * step_y).ceil() as usize).min(ih as usize),
-        );
-        for x in 0..dw {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let (x0, x1) = (
-                (x as f64 * step_x) as usize,
-                (((x + 1) as f64 * step_x).ceil() as usize).min(iw as usize),
-            );
-            let mut sum = [0u32; 3];
-            let mut count = 0u32;
-            for sy in y0..y1.max(y0 + 1) {
-                let row = sy * stride;
-                for sx in x0..x1.max(x0 + 1) {
-                    let at = row + sx * 4;
-                    sum[0] += u32::from(src[at]);
-                    sum[1] += u32::from(src[at + 1]);
-                    sum[2] += u32::from(src[at + 2]);
-                    count += 1;
-                }
-            }
-            let to = ((oy + y) * cw + ox + x) * 4;
-            for channel in 0..3 {
-                canvas[to + channel] = u8::try_from(sum[channel] / count.max(1)).unwrap_or(255);
-            }
-        }
+        let from = y * stride;
+        let to = ((oy + y) * cw + ox) * 4;
+        canvas[to..to + dw * 4].copy_from_slice(&picture.rgba[from..from + dw * 4]);
     }
     canvas
 }

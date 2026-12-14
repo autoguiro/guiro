@@ -21,6 +21,7 @@ use guiro_core::{Chord, Error, ErrorCode, Image, MouseButton, Result};
 use tokio::runtime::{Builder, Runtime};
 
 use crate::keysym;
+use crate::pipewire::Live;
 
 /// How long `Start` may wait for the person to answer the consent dialog.
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -62,7 +63,12 @@ impl Portal {
             .enable_all()
             .build()
             .map_err(|err| Error::internal(format!("cannot start the runtime: {err}")))?;
+        // A restore token is spent by the session that reads it: two guiro
+        // processes starting at once (a recording and a click) would leave
+        // the second one to the consent dialog.
+        let turn = token_lock();
         let (remote, screencast, session, streams, devices) = runtime.block_on(start())?;
+        drop(turn);
         Ok(Self {
             runtime,
             remote,
@@ -172,6 +178,14 @@ impl Portal {
     /// One frame of the first granted monitor, with the stream's position so
     /// the caller can place it.
     pub(crate) fn frame(&self) -> Result<(Stream, Image)> {
+        let (stream, mut live) = self.live()?;
+        let image = live.frame(Duration::from_secs(5))?;
+        Ok((stream, logical(stream, image)?))
+    }
+
+    /// The first granted monitor as a PipeWire stream, which a recording
+    /// keeps open. The session (`self`) must outlive it.
+    pub(crate) fn live(&self) -> Result<(Stream, Live)> {
         let stream = *self.streams.first().ok_or_else(|| {
             Error::unsupported("the portal granted no monitor to capture")
                 .with_fix("run again and choose a monitor in the dialog")
@@ -183,8 +197,21 @@ impl Portal {
                 ashpd::desktop::screencast::OpenPipeWireRemoteOptions::default(),
             ))
             .map_err(call_error)?;
-        let image = crate::pipewire::grab(Some(fd), stream.node, Duration::from_secs(5))?;
-        Ok((stream, image))
+        Ok((stream, Live::connect(Some(fd), stream.node)?))
+    }
+}
+
+/// A monitor's picture at the size of its screen coordinates. A scaled GNOME
+/// streams physical pixels while the stream's size, accessibility `bounds`
+/// and input marks are logical (measured at 200 %, batch 25).
+pub(crate) fn logical(stream: Stream, image: Image) -> Result<Image> {
+    match (u32::try_from(stream.width), u32::try_from(stream.height)) {
+        (Ok(width), Ok(height))
+            if width > 0 && height > 0 && (width < image.width || height < image.height) =>
+        {
+            image.shrink(width, height)
+        }
+        _ => Ok(image),
     }
 }
 
@@ -407,6 +434,44 @@ fn service_unknown(err: &ashpd::Error) -> bool {
 
 fn call_error(err: ashpd::Error) -> Error {
     portal_error(err)
+}
+
+/// Held while a session starts, from reading the token to saving the next
+/// one. Without a state directory there is no token to protect.
+fn token_lock() -> Option<std::fs::File> {
+    let dir = state_dir()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = std::fs::File::create(dir.join("portal-token.lock")).ok()?;
+    file.lock().ok()?;
+    Some(file)
+}
+
+/// Whether the session bus offers a ScreenCast portal that shares monitors,
+/// for `doctor`; nothing is asked of the person.
+pub(crate) fn screencast_probe() -> Result<()> {
+    let runtime = Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|err| Error::internal(format!("cannot start the runtime: {err}")))?;
+    runtime.block_on(async {
+        let connection = ashpd::zbus::Connection::session()
+            .await
+            .map_err(|err| Error::internal(format!("no session bus: {err}")))?;
+        let screencast = Screencast::with_connection(connection)
+            .await
+            .map_err(portal_error)?;
+        let sources = screencast
+            .available_source_types()
+            .await
+            .map_err(portal_error)?;
+        if sources.contains(SourceType::Monitor) {
+            Ok(())
+        } else {
+            Err(Error::unsupported(
+                "the ScreenCast portal shares no monitor",
+            ))
+        }
+    })
 }
 
 /// `$XDG_STATE_HOME/guiro/portal-token-<desktop>`, else

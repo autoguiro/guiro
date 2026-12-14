@@ -292,6 +292,7 @@ void states(Json &j, const QAccessible::State &s)
     if (s.busy) j.str(QStringLiteral("busy"));
     if (s.defaultButton) j.str(QStringLiteral("default"));
     if (s.pressed) j.str(QStringLiteral("pressed"));
+    if (s.passwordEdit) j.str(QStringLiteral("protected"));
     j.endArray();
 }
 
@@ -326,7 +327,8 @@ void writeAccessible(Json &j, QObject *o)
 
 const char *const kProps[] = {"text",   "title",        "windowTitle", "placeholderText",
                               "checked", "checkable",   "currentText", "currentIndex",
-                              "value",   "readOnly",    "source"};
+                              "value",   "readOnly",    "source",
+                              "echoMode"};
 const char *const kWritable[] = {"text", "value", "checked"};
 const char *const kMethods[][2] = {{"click", "click()"},
                                    {"clicked", "clicked()"},

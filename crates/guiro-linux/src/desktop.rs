@@ -11,12 +11,13 @@ use std::time::Duration;
 
 use guiro_core::{
     Action, ActionKind, Bounds, Check, CheckStatus, Chord, Error, ErrorCode, Event, EventKind,
-    Handle, Image, MouseButton, Node, Provider, Result, Shot,
+    Frame, FrameSource, Handle, Image, MouseButton, Node, Provider, Result, Shot, Ticker, marks,
 };
 
 use crate::bus::Session;
 use crate::capture::{self, X11Capture};
-use crate::portal::Portal;
+use crate::pipewire::Live;
+use crate::portal::{self, Portal, Stream};
 use crate::xtest::XTest;
 
 pub(crate) enum Input {
@@ -221,11 +222,54 @@ pub(crate) fn x11_pids_named(name: &str) -> Vec<u32> {
 }
 
 /// `screenshot --screen`: the root window on X11, the portal's monitor on
-/// Wayland.
-pub(crate) fn shoot_screen() -> Result<Image> {
+/// Wayland, with the screen position of its top-left pixel.
+pub(crate) fn shoot_screen() -> Result<(Image, Option<(i32, i32)>)> {
     match Session::detect() {
-        Session::X11 => X11Capture::connect()?.screen(),
-        Session::Wayland | Session::Unknown => Ok(Portal::open()?.frame()?.1),
+        Session::X11 => Ok((X11Capture::connect()?.screen()?, Some((0, 0)))),
+        Session::Wayland | Session::Unknown => {
+            let (monitor, image) = Portal::open()?.frame()?;
+            Ok((image, Some((monitor.x, monitor.y))))
+        }
+    }
+}
+
+/// `Provider::frames`: only the Wayland screen has a stream of its own
+/// (batch 25). Each `screenshot --screen` there is a portal session, so a
+/// recording that polled it would open ten a second; it keeps one session
+/// and one PipeWire stream instead. Windows and X11 screens are polled
+/// (measured: 10 fps kept, `act` 15 ms slower).
+pub(crate) fn frames(shot: &Shot, fps: u32) -> Result<Option<Box<dyn FrameSource>>> {
+    if !matches!(shot, Shot::Screen) || Session::detect() == Session::X11 {
+        return Ok(None);
+    }
+    let portal = Portal::open()?;
+    let (monitor, live) = portal.live()?;
+    Ok(Some(Box::new(ScreenStream {
+        live,
+        _portal: portal,
+        monitor,
+        ticker: Ticker::new(fps),
+    })))
+}
+
+struct ScreenStream {
+    // Declared first: the stream ends before the session it belongs to.
+    live: Live,
+    _portal: Portal,
+    monitor: Stream,
+    ticker: Ticker,
+}
+
+impl FrameSource for ScreenStream {
+    fn next_frame(&mut self) -> Result<Frame> {
+        self.ticker.wait();
+        let image = self.live.frame(Duration::from_secs(5))?;
+        Ok(Frame {
+            image: portal::logical(self.monitor, image)?,
+            // Nothing newer came: this is what the screen shows now.
+            t: marks::now_ms(),
+            origin: Some((self.monitor.x, self.monitor.y)),
+        })
     }
 }
 
@@ -287,9 +331,12 @@ impl Provider for Desktop {
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
         self.screenshot_at(shot).map(|(image, _)| image)
     }
+    fn frames(&self, shot: &Shot, fps: u32) -> Result<Option<Box<dyn FrameSource + '_>>> {
+        Ok(frames(shot, fps)?.map(|source| source as Box<dyn FrameSource + '_>))
+    }
     fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
         match shot {
-            Shot::Screen => Ok((shoot_screen()?, Some((0, 0)))),
+            Shot::Screen => shoot_screen(),
             Shot::App(name) => {
                 let pids = x11_pids_named(name);
                 if pids.is_empty() {
@@ -425,21 +472,30 @@ pub(crate) fn checks() -> Vec<Check> {
         ),
     });
     if Session::detect() != Session::X11 {
-        out.push(match crate::pipewire::available() {
-            Ok(()) => check(
-                "capture_screen",
-                CheckStatus::Ok,
-                "libpipewire loads: `screenshot --screen` goes through the ScreenCast portal"
-                    .to_owned(),
-                None,
-            ),
-            Err(message) => check(
-                "capture_screen",
-                CheckStatus::Warning,
-                message,
-                Some("install libpipewire-0.3-0 for `screenshot --screen` on Wayland"),
-            ),
-        });
+        out.push(
+            match (crate::pipewire::available(), portal::screencast_probe()) {
+                (Ok(()), Ok(())) => check(
+                    "capture_screen",
+                    CheckStatus::Ok,
+                    "the ScreenCast portal shares monitors and libpipewire loads: `screenshot \
+                 --screen` and `record --screen` work (consent: see portal_token)"
+                        .to_owned(),
+                    None,
+                ),
+                (Err(message), _) => check(
+                    "capture_screen",
+                    CheckStatus::Warning,
+                    message,
+                    Some("install libpipewire-0.3-0 for `screenshot --screen` on Wayland"),
+                ),
+                (Ok(()), Err(err)) => check(
+                    "capture_screen",
+                    CheckStatus::Warning,
+                    err.message,
+                    err.fix.as_deref(),
+                ),
+            },
+        );
     }
     out
 }

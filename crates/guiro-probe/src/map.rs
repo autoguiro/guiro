@@ -238,6 +238,14 @@ fn is_writable(item: &Item, name: &str) -> bool {
     item.writable.iter().any(|property| property == name)
 }
 
+/// A password field: what is typed into it is shown as something else
+/// (`echoMode` of `QLineEdit` and QML `TextInput`, or what the widget tells
+/// accessibility).
+fn protected(item: &Item) -> bool {
+    acc_state(item, "protected")
+        || prop(item, "echoMode").is_some_and(|mode| mode != "Normal" && mode != "0")
+}
+
 fn checkable(item: &Item) -> bool {
     acc_state(item, "checkable") || prop(item, "checkable") == Some("true")
 }
@@ -279,7 +287,11 @@ pub fn item_node(item: &Item, origin: &Origin, app: &str, pid: u32) -> Node {
         .and_then(|acc| acc.value.clone())
         .filter(|text| !text.is_empty())
         .or_else(|| {
-            if editable || matches!(role, Role::Slider | Role::ProgressBar) {
+            // The `text` property of a password field is the password itself:
+            // only the masked accessibility value may be shown.
+            if protected(item) {
+                None
+            } else if editable || matches!(role, Role::Slider | Role::ProgressBar) {
                 prop(item, "currentText")
                     .or_else(|| prop(item, "text"))
                     .or_else(|| prop(item, "value"))
@@ -316,6 +328,9 @@ fn states(item: &Item, role: Role, origin: &Origin) -> std::collections::BTreeSe
     }
     if item.focused {
         out.insert(State::Focused);
+    }
+    if protected(item) {
+        out.insert(State::Protected);
     }
     if checkable(item) {
         out.insert(State::Checkable);
@@ -494,6 +509,27 @@ mod tests {
                 "{role} is never produced"
             );
         }
+    }
+
+    #[test]
+    fn a_password_field_is_protected_and_never_shows_its_text() {
+        let item: Item = serde_json::from_value(serde_json::json!({
+            "id": "q1", "class": "QLineEdit", "visible": true, "enabled": true,
+            "rect": {"x": 0, "y": 0, "w": 100, "h": 20},
+            "props": {"text": "not-a-real-secret", "echoMode": "Password"},
+            "acc": {"role": 42, "value": ""}
+        }))
+        .unwrap();
+        let origin = Origin {
+            x: 0,
+            y: 0,
+            w: 800,
+            h: 600,
+            global: true,
+        };
+        let node = item_node(&item, &origin, "app", 1);
+        assert!(node.has_state(State::Protected));
+        assert_eq!(node.value, None);
     }
 
     #[test]

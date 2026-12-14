@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use atspi::proxy::accessible::ObjectRefExt;
 use atspi::{AtspiError, CoordType, ObjectRefOwned};
 use guiro_core::{
-    Action, ActionKind, ActionOutcome, Check, Chord, Error, ErrorCode, Event, EventKind, Handle,
-    Image, MouseButton, Node, Provider, Result, Shot, State, Via, label,
+    Action, ActionKind, ActionOutcome, Check, Chord, Error, ErrorCode, Event, EventKind,
+    FrameSource, Handle, Image, MouseButton, Node, Provider, Result, Shot, State, Via, label,
 };
 use tokio::task::JoinSet;
 
@@ -440,9 +440,13 @@ impl Provider for AtSpiProvider {
         self.screenshot_at(shot).map(|(image, _)| image)
     }
 
+    fn frames(&self, shot: &Shot, fps: u32) -> Result<Option<Box<dyn FrameSource + '_>>> {
+        Ok(desktop::frames(shot, fps)?.map(|source| source as Box<dyn FrameSource + '_>))
+    }
+
     fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
         match shot {
-            Shot::Screen => Ok((desktop::shoot_screen()?, Some((0, 0)))),
+            Shot::Screen => desktop::shoot_screen(),
             Shot::App(name) => {
                 let mut pids: Vec<u32> = self
                     .apps()?

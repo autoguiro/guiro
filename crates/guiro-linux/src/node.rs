@@ -151,7 +151,7 @@ pub(crate) async fn read(conn: &zbus::Connection, obj: &Obj, session: Session) -
     let native_role = native_role.map_err(|err| zbus_error("role", err))?;
     let state = state.map_err(|err| zbus_error("state", err))?;
     let role = map::role_of(native_role, state);
-    let states = map::states(state);
+    let states = map::states_of(native_role, state);
     let attributes = attributes.unwrap_or_default();
     // An element that does not answer `GetInterfaces` is still readable; the
     // per-interface reads below simply do not happen.

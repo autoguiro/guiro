@@ -134,6 +134,16 @@ pub(crate) fn role(native: AtspiRole) -> Role {
     }
 }
 
+/// [`states`], plus `protected` for a password field: GTK and Qt give it
+/// the role `password text`.
+pub(crate) fn states_of(native: AtspiRole, set: StateSet) -> BTreeSet<State> {
+    let mut states = states(set);
+    if native == AtspiRole::PasswordText {
+        states.insert(State::Protected);
+    }
+    states
+}
+
 /// AT-SPI `StateSet` → §1 states. AT-SPI has no `offscreen`: `visible` and
 /// `showing` carry that distinction (`visible` = part of a shown hierarchy,
 /// `showing` = actually on screen), so the Linux provider never sets it.
@@ -334,6 +344,13 @@ mod tests {
         // `BTreeSet` keeps §1 declaration order: enabled, showing, mixed, default.
         let got: Vec<_> = states.iter().map(ToString::to_string).collect();
         assert_eq!(got, ["enabled", "showing", "mixed", "default"]);
+    }
+
+    #[test]
+    fn a_password_field_is_protected() {
+        let set = StateSet::new(AtspiState::Editable | AtspiState::Showing);
+        assert!(states_of(AtspiRole::PasswordText, set).contains(&State::Protected));
+        assert!(!states_of(AtspiRole::Entry, set).contains(&State::Protected));
     }
 
     #[test]

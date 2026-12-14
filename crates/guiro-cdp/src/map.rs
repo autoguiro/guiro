@@ -134,6 +134,8 @@ pub struct Layout {
     pub tags: HashMap<i64, String>,
     /// The `id` attribute.
     pub ids: HashMap<i64, String>,
+    /// `<input type=password>` elements.
+    pub passwords: HashSet<i64>,
 }
 
 impl Layout {
@@ -178,11 +180,21 @@ impl Layout {
                         continue;
                     };
                     for pair in pairs.chunks(2) {
-                        if pair.len() == 2 && string(&pair[0]) == "id" {
-                            let value = string(&pair[1]);
-                            if let (Some(id), false) = (backend.get(index), value.is_empty()) {
-                                layout.ids.insert(*id, value.to_owned());
-                            }
+                        if pair.len() != 2 {
+                            continue;
+                        }
+                        let (name, value) = (string(&pair[0]), string(&pair[1]));
+                        let Some(id) = backend.get(index) else {
+                            continue;
+                        };
+                        if name == "id" && !value.is_empty() {
+                            layout.ids.insert(*id, value.to_owned());
+                        }
+                        if name == "type"
+                            && value.eq_ignore_ascii_case("password")
+                            && layout.tags.get(id).is_some_and(|tag| tag == "input")
+                        {
+                            layout.passwords.insert(*id);
                         }
                     }
                 }
@@ -592,6 +604,9 @@ impl<'a> Builder<'a> {
             node.bounds = screen;
         }
         node.states = states(&props, rect.map(|r| self.view.shows(r)));
+        if backend.is_some_and(|id| self.layout.passwords.contains(&id)) {
+            node.states.insert(State::Protected);
+        }
         node.actions = actions(role, &props, &node.states);
         node
     }
@@ -978,6 +993,21 @@ mod tests {
         assert!(!layout.ids.contains_key(&12));
         assert_eq!(layout.rects[&11], [0.0, 0.0, 50.0, 50.0]);
         assert_eq!(layout.rects[&12], [5.0, 50.0, 10.0, 10.0]);
+    }
+
+    #[test]
+    fn a_password_input_is_protected() {
+        let snapshot = json!({
+            "strings": ["INPUT", "type", "password", "text"],
+            "documents": [{"nodes": {
+                "backendNodeId": [11, 12],
+                "nodeName": [0, 0],
+                "attributes": [[1, 2], [1, 3]]
+            }}]
+        });
+        let layout = Layout::from_snapshot(&snapshot);
+        assert!(layout.passwords.contains(&11));
+        assert!(!layout.passwords.contains(&12));
     }
 
     #[test]

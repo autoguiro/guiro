@@ -1,18 +1,18 @@
-//! One frame of a PipeWire video stream — the ScreenCast portal's monitor —
+//! A PipeWire video stream — the ScreenCast portal's monitor —
 //! with libpipewire loaded by `dlopen` at the first call (D18: the binary
 //! links glibc only; without the library the rest of guiro works and this
 //! answers `unsupported` with a `fix`).
 //!
-//! Only the handful of calls one frame needs are bound: a thread loop, a
+//! Only the handful of calls a capture needs are bound: a thread loop, a
 //! context on the portal's fd, an input stream that accepts raw 8-bit RGB
 //! formats in shared memory (no DMA-BUF modifiers are offered, so the
-//! compositor falls back to memfd buffers), and `process` copying the first
+//! compositor falls back to memfd buffers), and `process` copying every
 //! buffer that has data. The SPA POD for the format is built by hand: it is
 //! a few dozen bytes of a stable, documented binary layout.
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::os::fd::{IntoRawFd, OwnedFd};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use guiro_core::{Error, Image, Result};
@@ -56,6 +56,7 @@ const PW_DIRECTION_INPUT: c_int = 0;
 const PW_STREAM_FLAG_AUTOCONNECT: c_int = 1 << 0;
 const PW_STREAM_FLAG_MAP_BUFFERS: c_int = 1 << 2;
 const PW_STREAM_STATE_ERROR: c_int = -1;
+const PW_STREAM_STATE_UNCONNECTED: c_int = 0;
 const PW_VERSION_STREAM_EVENTS: u32 = 2;
 const PW_ID_ANY: u32 = 0xffff_ffff;
 
@@ -229,10 +230,15 @@ pub(crate) struct Format {
     pub(crate) height: u32,
 }
 
+/// The newest picture as `process` copied it, converted when asked for.
 #[derive(Default)]
 struct Shared {
     format: Format,
-    frame: Option<Image>,
+    raw: Vec<u8>,
+    stride: Option<usize>,
+    /// `raw` holds a picture that was not converted yet.
+    fresh: bool,
+    /// The stream failed or ended; it stays that way.
     error: Option<String>,
 }
 
@@ -245,193 +251,260 @@ struct Context {
     shared: Mutex<Shared>,
 }
 
-/// Waits for the first frame of node `node` on the PipeWire remote `fd` (the
-/// portal's `OpenPipeWireRemote`), or on the user's own PipeWire daemon when
-/// `fd` is `None` (tests).
-pub(crate) fn grab(fd: Option<OwnedFd>, node: u32, timeout: Duration) -> Result<Image> {
-    let api = api()?;
-    // SAFETY: every pointer below comes from libpipewire and is used only
-    // between its constructor and destructor; callbacks run on the loop
-    // thread with the loop lock held, and this thread touches the stream
-    // only while holding the same lock.
-    unsafe {
-        let thread_loop = (api.thread_loop_new)(c"guiro-capture".as_ptr(), std::ptr::null());
-        if thread_loop.is_null() {
-            return Err(Error::internal("pw_thread_loop_new failed"));
-        }
-        let context = (api.context_new)(
-            (api.thread_loop_get_loop)(thread_loop),
-            std::ptr::null_mut(),
-            0,
-        );
-        if context.is_null() {
-            (api.thread_loop_destroy)(thread_loop);
-            return Err(Error::internal("pw_context_new failed"));
-        }
-        if (api.thread_loop_start)(thread_loop) < 0 {
-            (api.context_destroy)(context);
-            (api.thread_loop_destroy)(thread_loop);
-            return Err(Error::internal("pw_thread_loop_start failed"));
-        }
-        (api.thread_loop_lock)(thread_loop);
-        let result = run(api, thread_loop, context, fd, node, timeout);
-        (api.thread_loop_unlock)(thread_loop);
-        (api.thread_loop_stop)(thread_loop);
-        (api.context_destroy)(context);
-        (api.thread_loop_destroy)(thread_loop);
-        result
+impl Context {
+    fn shared(&self) -> MutexGuard<'_, Shared> {
+        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-/// The part of [`grab`] that runs with the loop lock held.
-unsafe fn run(
+/// A connected stream of node `node` on the PipeWire remote `fd` (the
+/// portal's `OpenPipeWireRemote`), or on the user's own PipeWire daemon when
+/// `fd` is `None` (tests). It runs on a loop thread of its own until dropped
+/// and keeps the newest picture.
+pub(crate) struct Live {
     api: &'static Api,
     thread_loop: *mut c_void,
     context: *mut c_void,
-    fd: Option<OwnedFd>,
-    node: u32,
-    timeout: Duration,
-) -> Result<Image> {
-    // SAFETY: see `grab`.
-    unsafe {
-        let core = match fd {
-            // `pw_context_connect_fd` owns the fd from here on.
-            Some(fd) => {
-                (api.context_connect_fd)(context, fd.into_raw_fd(), std::ptr::null_mut(), 0)
-            }
-            None => (api.context_connect)(context, std::ptr::null_mut(), 0),
-        };
-        if core.is_null() {
-            return Err(Error::unsupported(
-                "cannot connect to PipeWire: the portal's remote refused the connection",
-            ));
-        }
-        let props = (api.properties_new_string)(
-            c"media.type=Video media.category=Capture media.role=Screen".as_ptr(),
-        );
-        let stream = (api.stream_new)(core, c"guiro-screenshot".as_ptr(), props);
-        if stream.is_null() {
-            (api.core_disconnect)(core);
-            return Err(Error::internal("pw_stream_new failed"));
-        }
-        let state = Box::new(Context {
-            api,
-            thread_loop,
-            stream,
-            shared: Mutex::new(Shared::default()),
-        });
-        let state_ptr = std::ptr::from_ref(state.as_ref())
-            .cast_mut()
-            .cast::<c_void>();
-        let events = Box::new(StreamEvents {
-            version: PW_VERSION_STREAM_EVENTS,
-            destroy: None,
-            state_changed: Some(on_state_changed),
-            control_info: None,
-            io_changed: None,
-            param_changed: Some(on_param_changed),
-            add_buffer: None,
-            remove_buffer: None,
-            process: Some(on_process),
-            drained: None,
-            command: None,
-            trigger_done: None,
-        });
-        let mut hook = Box::new(SpaHook { words: [0; 6] });
-        (api.stream_add_listener)(stream, hook.as_mut(), events.as_ref(), state_ptr);
-
-        let pod = enum_format_pod();
-        let mut params = [pod.as_ptr().cast::<SpaPod>()];
-        let target = if node == 0 { PW_ID_ANY } else { node };
-        let connected = (api.stream_connect)(
-            stream,
-            PW_DIRECTION_INPUT,
-            target,
-            PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS,
-            params.as_mut_ptr(),
-            1,
-        );
-
-        let result = if connected < 0 {
-            Err(Error::internal(format!(
-                "pw_stream_connect failed ({connected})"
-            )))
-        } else {
-            wait(api, thread_loop, &state, timeout)
-        };
-
-        (api.stream_disconnect)(stream);
-        (api.stream_destroy)(stream);
-        (api.core_disconnect)(core);
-        drop(hook);
-        drop(events);
-        drop(state);
-        result
-    }
+    core: *mut c_void,
+    stream: *mut c_void,
+    // PipeWire keeps pointers into these three until the stream is gone.
+    state: Box<Context>,
+    events: Box<StreamEvents>,
+    hook: Box<SpaHook>,
+    /// The picture converted last: a compositor sends frames only when the
+    /// screen changes.
+    last: Option<Image>,
 }
 
-/// Waits on the loop until `process` delivered a frame, the stream failed,
-/// or `timeout` passed.
-unsafe fn wait(
-    api: &Api,
-    thread_loop: *mut c_void,
-    state: &Context,
-    timeout: Duration,
-) -> Result<Image> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        {
-            let mut shared = state
-                .shared
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(frame) = shared.frame.take() {
-                return Ok(frame);
+// SAFETY: libpipewire's thread loop may be locked and stopped from any
+// thread, and every call that touches the stream is made under that lock or
+// after the loop stopped. The callbacks run on the loop's own thread and
+// share only `Context::shared`, which a mutex guards.
+unsafe impl Send for Live {}
+
+impl Live {
+    /// # Errors
+    /// `unsupported` without libpipewire or when the remote refuses the
+    /// connection; `internal` when PipeWire cannot set the stream up.
+    pub(crate) fn connect(fd: Option<OwnedFd>, node: u32) -> Result<Self> {
+        let api = api()?;
+        // SAFETY: every pointer below comes from libpipewire and is used only
+        // between its constructor and destructor (`Drop`, which also cleans
+        // up after a failure half way).
+        unsafe {
+            let thread_loop = (api.thread_loop_new)(c"guiro-capture".as_ptr(), std::ptr::null());
+            if thread_loop.is_null() {
+                return Err(Error::internal("pw_thread_loop_new failed"));
             }
-            if let Some(error) = shared.error.take() {
-                return Err(Error::unsupported(format!(
-                    "the PipeWire stream failed: {error}"
+            let mut live = Self {
+                api,
+                thread_loop,
+                context: std::ptr::null_mut(),
+                core: std::ptr::null_mut(),
+                stream: std::ptr::null_mut(),
+                state: Box::new(Context {
+                    api,
+                    thread_loop,
+                    stream: std::ptr::null_mut(),
+                    shared: Mutex::new(Shared::default()),
+                }),
+                events: Box::new(StreamEvents {
+                    version: PW_VERSION_STREAM_EVENTS,
+                    destroy: None,
+                    state_changed: Some(on_state_changed),
+                    control_info: None,
+                    io_changed: None,
+                    param_changed: Some(on_param_changed),
+                    add_buffer: None,
+                    remove_buffer: None,
+                    process: Some(on_process),
+                    drained: None,
+                    command: None,
+                    trigger_done: None,
+                }),
+                hook: Box::new(SpaHook { words: [0; 6] }),
+                last: None,
+            };
+            live.context = (api.context_new)(
+                (api.thread_loop_get_loop)(thread_loop),
+                std::ptr::null_mut(),
+                0,
+            );
+            if live.context.is_null() {
+                return Err(Error::internal("pw_context_new failed"));
+            }
+            if (api.thread_loop_start)(thread_loop) < 0 {
+                return Err(Error::internal("pw_thread_loop_start failed"));
+            }
+            (api.thread_loop_lock)(thread_loop);
+            let joined = live.join(fd, node);
+            (api.thread_loop_unlock)(thread_loop);
+            joined?;
+            Ok(live)
+        }
+    }
+
+    /// The part of [`Live::connect`] that runs with the loop lock held.
+    unsafe fn join(&mut self, fd: Option<OwnedFd>, node: u32) -> Result<()> {
+        let api = self.api;
+        // SAFETY: see `connect`.
+        unsafe {
+            self.core = match fd {
+                // `pw_context_connect_fd` owns the fd from here on.
+                Some(fd) => (api.context_connect_fd)(
+                    self.context,
+                    fd.into_raw_fd(),
+                    std::ptr::null_mut(),
+                    0,
+                ),
+                None => (api.context_connect)(self.context, std::ptr::null_mut(), 0),
+            };
+            if self.core.is_null() {
+                return Err(Error::unsupported(
+                    "cannot connect to PipeWire: the portal's remote refused the connection",
+                ));
+            }
+            let props = (api.properties_new_string)(
+                c"media.type=Video media.category=Capture media.role=Screen".as_ptr(),
+            );
+            self.stream = (api.stream_new)(self.core, c"guiro-capture".as_ptr(), props);
+            if self.stream.is_null() {
+                return Err(Error::internal("pw_stream_new failed"));
+            }
+            self.state.stream = self.stream;
+            let state = std::ptr::from_ref(self.state.as_ref())
+                .cast_mut()
+                .cast::<c_void>();
+            (api.stream_add_listener)(self.stream, self.hook.as_mut(), self.events.as_ref(), state);
+
+            let pod = enum_format_pod();
+            let mut params = [pod.as_ptr().cast::<SpaPod>()];
+            let target = if node == 0 { PW_ID_ANY } else { node };
+            let connected = (api.stream_connect)(
+                self.stream,
+                PW_DIRECTION_INPUT,
+                target,
+                PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS,
+                params.as_mut_ptr(),
+                1,
+            );
+            if connected < 0 {
+                return Err(Error::internal(format!(
+                    "pw_stream_connect failed ({connected})"
                 )));
             }
         }
-        if Instant::now() >= deadline {
-            return Err(Error::new(
-                guiro_core::ErrorCode::Timeout,
-                format!(
-                    "no frame from the screen-cast stream in {} ms",
-                    timeout.as_millis()
-                ),
-            ));
+        Ok(())
+    }
+
+    /// The picture the stream shows now. The first one is waited for, up to
+    /// `timeout`; later calls answer at once with the newest.
+    ///
+    /// # Errors
+    /// `unsupported` once the stream failed or ended, `timeout` when no first
+    /// picture came.
+    pub(crate) fn frame(&mut self, timeout: Duration) -> Result<Image> {
+        let deadline = Instant::now() + timeout;
+        // SAFETY: the loop is running; `timed_wait` needs its lock held.
+        unsafe { (self.api.thread_loop_lock)(self.thread_loop) };
+        let taken = loop {
+            {
+                let mut shared = self.state.shared();
+                if let Some(error) = &shared.error {
+                    break Err(Error::unsupported(format!(
+                        "the PipeWire stream failed: {error}"
+                    )));
+                }
+                if shared.fresh {
+                    shared.fresh = false;
+                    let raw = std::mem::take(&mut shared.raw);
+                    break Ok(Some((raw, shared.format, shared.stride)));
+                }
+                if self.last.is_some() {
+                    break Ok(None);
+                }
+            }
+            if Instant::now() >= deadline {
+                break Err(Error::new(
+                    guiro_core::ErrorCode::Timeout,
+                    format!(
+                        "no frame from the screen-cast stream in {} ms",
+                        timeout.as_millis()
+                    ),
+                ));
+            }
+            // SAFETY: called with the loop lock held, as the API requires.
+            unsafe { (self.api.thread_loop_timed_wait)(self.thread_loop, 1) };
+        };
+        // SAFETY: locked above.
+        unsafe { (self.api.thread_loop_unlock)(self.thread_loop) };
+        if let Some((raw, format, stride)) = taken? {
+            let image = convert(&raw, format, stride)
+                .map_err(|err| Error::unsupported(format!("the PipeWire stream failed: {err}")))?;
+            self.last = Some(image);
+            // Hand the allocation back for the next picture.
+            let mut shared = self.state.shared();
+            if !shared.fresh {
+                shared.raw = raw;
+            }
         }
-        // SAFETY: called with the loop lock held, as the API requires.
-        unsafe { (api.thread_loop_timed_wait)(thread_loop, 1) };
+        self.last
+            .clone()
+            .ok_or_else(|| Error::internal("the screen-cast stream gave no picture"))
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        let api = self.api;
+        // SAFETY: each object is destroyed once, children first, with the
+        // loop locked while the stream is touched; after `thread_loop_stop`
+        // no callback runs.
+        unsafe {
+            (api.thread_loop_lock)(self.thread_loop);
+            if !self.stream.is_null() {
+                (api.stream_disconnect)(self.stream);
+                (api.stream_destroy)(self.stream);
+            }
+            if !self.core.is_null() {
+                (api.core_disconnect)(self.core);
+            }
+            (api.thread_loop_unlock)(self.thread_loop);
+            (api.thread_loop_stop)(self.thread_loop);
+            if !self.context.is_null() {
+                (api.context_destroy)(self.context);
+            }
+            (api.thread_loop_destroy)(self.thread_loop);
+        }
     }
 }
 
 unsafe extern "C" fn on_state_changed(
     data: *mut c_void,
-    _old: c_int,
+    old: c_int,
     new: c_int,
     error: *const c_char,
 ) {
     // SAFETY: `data` is the `Context` registered with the listener, alive
     // until the stream is destroyed.
     let state = unsafe { &*data.cast::<Context>() };
-    if new == PW_STREAM_STATE_ERROR {
-        let text = if error.is_null() {
-            "unknown error".to_owned()
-        } else {
-            // SAFETY: PipeWire passes a NUL-terminated message.
-            unsafe { CStr::from_ptr(error) }
-                .to_string_lossy()
-                .into_owned()
-        };
-        if let Ok(mut shared) = state.shared.lock() {
-            shared.error = Some(text);
-        }
-        // SAFETY: callbacks run on the loop thread with the lock held.
-        unsafe { (state.api.thread_loop_signal)(state.thread_loop, false) };
+    let ended = new == PW_STREAM_STATE_UNCONNECTED && old > PW_STREAM_STATE_UNCONNECTED;
+    if new != PW_STREAM_STATE_ERROR && !ended {
+        return;
     }
+    let text = if !error.is_null() {
+        // SAFETY: PipeWire passes a NUL-terminated message.
+        unsafe { CStr::from_ptr(error) }
+            .to_string_lossy()
+            .into_owned()
+    } else if ended {
+        "the stream ended (was screen sharing stopped?)".to_owned()
+    } else {
+        "unknown error".to_owned()
+    };
+    state.shared().error = Some(text);
+    // SAFETY: callbacks run on the loop thread with the lock held.
+    unsafe { (state.api.thread_loop_signal)(state.thread_loop, false) };
 }
 
 unsafe extern "C" fn on_param_changed(data: *mut c_void, id: u32, param: *const SpaPod) {
@@ -445,10 +518,8 @@ unsafe extern "C" fn on_param_changed(data: *mut c_void, id: u32, param: *const 
         let size = (*param).size as usize + 8;
         std::slice::from_raw_parts(param.cast::<u8>(), size)
     };
-    if let Some(format) = parse_format(bytes)
-        && let Ok(mut shared) = state.shared.lock()
-    {
-        shared.format = format;
+    if let Some(format) = parse_format(bytes) {
+        state.shared().format = format;
     }
 }
 
@@ -460,51 +531,43 @@ unsafe extern "C" fn on_process(data: *mut c_void) {
     if buffer.is_null() {
         return;
     }
-    let frame = unsafe { read_buffer(buffer, &state.shared) };
+    let news = unsafe { read_buffer(buffer, &mut state.shared()) };
     unsafe { (state.api.stream_queue_buffer)(state.stream, buffer) };
-    if let Some(result) = frame
-        && let Ok(mut shared) = state.shared.lock()
-        && shared.frame.is_none()
-    {
-        match result {
-            Ok(image) => shared.frame = Some(image),
-            Err(error) => shared.error = Some(error),
-        }
+    if news {
         // SAFETY: on the loop thread with the lock held.
         unsafe { (state.api.thread_loop_signal)(state.thread_loop, false) };
     }
 }
 
-/// The frame in a dequeued buffer, `None` for an empty one (compositors send
-/// a few before the first picture).
-unsafe fn read_buffer(
-    buffer: *mut PwBuffer,
-    shared: &Mutex<Shared>,
-) -> Option<std::result::Result<Image, String>> {
+/// Copies the picture of a dequeued buffer into `shared`; `false` for an
+/// empty one (compositors send a few before the first picture).
+unsafe fn read_buffer(buffer: *mut PwBuffer, shared: &mut Shared) -> bool {
     // SAFETY: see `on_process`.
     unsafe {
         let spa = (*buffer).buffer;
         if spa.is_null() || (*spa).n_datas == 0 || (*spa).datas.is_null() {
-            return None;
+            return false;
         }
         let first = &*(*spa).datas;
         if first.chunk.is_null() || (*first.chunk).size == 0 {
-            return None;
+            return false;
         }
         if first.data.is_null() {
-            return Some(Err(
-                "the compositor sent GPU (DMA-BUF) buffers that cannot be mapped".to_owned(),
-            ));
+            shared.error =
+                Some("the compositor sent GPU (DMA-BUF) buffers that cannot be mapped".to_owned());
+            return true;
         }
-        let format = shared.lock().ok()?.format;
         let chunk = &*first.chunk;
         let start = first
             .data
             .cast::<u8>()
             .add(chunk.offset as usize % first.maxsize.max(1) as usize);
         let bytes = std::slice::from_raw_parts(start, chunk.size as usize);
-        let stride = usize::try_from(chunk.stride).ok().filter(|s| *s > 0);
-        Some(convert(bytes, format, stride))
+        shared.raw.clear();
+        shared.raw.extend_from_slice(bytes);
+        shared.stride = usize::try_from(chunk.stride).ok().filter(|s| *s > 0);
+        shared.fresh = true;
+        true
     }
 }
 
@@ -720,7 +783,8 @@ mod tests {
             .expect("GUIRO_TEST_PW_NODE")
             .parse()
             .unwrap();
-        let image = grab(None, node, Duration::from_secs(5)).unwrap();
+        let mut live = Live::connect(None, node).unwrap();
+        let image = live.frame(Duration::from_secs(5)).unwrap();
         assert!(image.width > 0 && image.height > 0);
         assert!(image.distinct_colors(64) > 4, "{image:?}");
         eprintln!(
