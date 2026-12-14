@@ -31,7 +31,14 @@ folder (`guiro-conformance-<version>/…`).
 
 ## Running a case
 
-`cases` is a list of `{ "name", "steps": [ { "request", "expect" } ] }`.
+`cases` is a list of `{ "name", "needs"?, "steps": [ { "request", "expect" } ] }`.
+A case with `needs` runs only where the server has what it names, else it is
+skipped (reported, not failed):
+
+| `needs` | Present when |
+|---|---|
+| `video_encoder` | `GUIRO_DOWNLOAD` is not `0`/`false` (the server downloads Cisco's OpenH264 at the first recording), or `<guiro> doctor --format json` has a check `video_encoder` with `status` `ok` (already in the cache) |
+
 Before each case, send `POST /v1/fixture/reset` (with the token); it must
 answer 200. Then run the steps in order; stop the case at the first step that
 fails.
@@ -58,6 +65,8 @@ Always send `Host: 127.0.0.1:<port>` unless `headers` replaces it. Without a
 | `status` | the HTTP status, exactly |
 | `content_type` | the `Content-Type` starts with this |
 | `json` | the body parses as JSON and matches by the rule below |
+| `prefix_hex` | the body starts with these bytes, two hex digits each; `??` is any byte (`????????66747970`: an MP4, `ftyp` at offset 4) |
+| `headers` | each named response header (name case-insensitive) is present and: a string equals it (`"$any"`: any value); `{"min": N}` — it is a number ≥ N |
 | `png` | the body starts with the PNG signature; `{"width","height"}` are read from the IHDR chunk (big-endian `u32` at bytes 16..20 and 20..24) and matched by the rule below |
 
 ### Matching rule for `json`
@@ -112,3 +121,11 @@ Facts the cases pin down that a client relies on:
 - The fixture server has no screen or keyboard: `at`, `screen` and input
   without an element are `501 unsupported`; `screenshot` of an element or an
   application is a plain grey PNG of its `bounds`.
+- Recording works on the fixture server: the frames are that grey PNG with
+  the marks of the actions drawn in. Ids are `r1`, `r2`, … per server;
+  `fixture/reset` stops a running recording and numbers them from `r1` again,
+  so the cases can name them. `record/stop` answers `video/mp4` with
+  `X-Guiro-Frames`, `X-Guiro-Dropped`, `X-Guiro-Duration-Ms` and
+  `X-Guiro-Truncated` (`true` when `max_seconds` ended the capture).
+- `health.features` lists what the server has beyond protocol 1
+  (`marks`, `record`); an SDK tells an older server from an error by it.

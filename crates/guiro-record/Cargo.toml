@@ -1,0 +1,17 @@
+[package]
+name = "guiro-record"
+description = "Screen recording of guiro: frames with input marks, OpenH264 from Cisco, fragmented MP4"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+guiro-core = { workspace = true }
+guiro-fetch = { workspace = true }
+openh264 = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

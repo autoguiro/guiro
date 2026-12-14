@@ -112,11 +112,12 @@ class Server:
         response = connection.getresponse()
         data = response.read()
         content_type = response.getheader("Content-Type", "")
+        headers = {key.lower(): value for key, value in response.getheaders()}
         connection.close()
-        return response.status, content_type, data
+        return response.status, content_type, data, headers
 
     def stop(self):
-        status, _, _ = self.send({"method": "POST", "path": "/v1/shutdown"})
+        status, _, _, _ = self.send({"method": "POST", "path": "/v1/shutdown"})
         try:
             code = self.process.wait(10)
         except subprocess.TimeoutExpired:
@@ -131,7 +132,7 @@ class Server:
 
 
 def check_step(server, step):
-    status, content_type, data = server.send(step["request"])
+    status, content_type, data, headers = server.send(step["request"])
     expect = step["expect"]
     problems = []
     if status != expect["status"]:
@@ -150,7 +151,47 @@ def check_step(server, step):
         width = int.from_bytes(data[16:20], "big")
         height = int.from_bytes(data[20:24], "big")
         problems += matches(expect["png"], {"width": width, "height": height}, "png")
+    if "prefix_hex" in expect:
+        want = expect["prefix_hex"]
+        pairs = [want[i : i + 2] for i in range(0, len(want), 2)]
+        fits = len(data) >= len(pairs) and all(
+            pair == "??" or int(pair, 16) == byte for pair, byte in zip(pairs, data)
+        )
+        if not fits:
+            problems.append(f"body does not start with {want}")
+    for name, want in expect.get("headers", {}).items():
+        got = headers.get(name.lower())
+        if got is None:
+            fits = False
+        elif want == "$any":
+            fits = True
+        elif isinstance(want, dict):
+            try:
+                fits = float(got) >= want.get("min", float("-inf"))
+            except ValueError:
+                fits = False
+        else:
+            fits = got == want
+        if not fits:
+            problems.append(f"header {name}: expected {json.dumps(want)}, got {got!r}")
     return problems
+
+
+def has(binary, need):
+    """`needs` of a case: the codec is there when it may be downloaded or
+    `guiro doctor` finds it in the cache."""
+    if need != "video_encoder":
+        return False
+    if os.environ.get("GUIRO_DOWNLOAD") not in ("0", "false"):
+        return True
+    done = subprocess.run(
+        [binary, "doctor", "--format", "json"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL
+    )
+    try:
+        checks = json.loads(done.stdout)["checks"]
+    except (ValueError, KeyError):
+        return False
+    return any(check.get("name") == need and check.get("status") == "ok" for check in checks)
 
 
 def check_process(binary, check, port, fixture):
@@ -193,13 +234,17 @@ def main():
     total = 0
     started = time.monotonic()
     try:
-        _, _, health = server.send({"method": "GET", "path": "/v1/health", "auth": False})
+        _, _, health, _ = server.send({"method": "GET", "path": "/v1/health", "auth": False})
         protocol = json.loads(health)["protocol"]
         if protocol != suite["protocol"]:
             raise SystemExit(f"server protocol {protocol}, suite protocol {suite['protocol']}")
         for case in suite["cases"]:
+            missing = [need for need in case.get("needs", []) if not has(options.bin, need)]
+            if missing:
+                print(f"SKIP  {case['name']} (needs {', '.join(missing)})")
+                continue
             total += 1
-            status, _, data = server.send({"method": "POST", "path": "/v1/fixture/reset"})
+            status, _, data, _ = server.send({"method": "POST", "path": "/v1/fixture/reset"})
             problems = [] if status == 200 else [f"reset answered {status}: {data!r}"]
             for index, step in enumerate(case["steps"]):
                 if problems:

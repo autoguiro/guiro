@@ -13,9 +13,7 @@ ocrs = { workspace = true }
 rten = { workspace = true }
 rten-imageproc = { workspace = true }
 rten-tensor = { workspace = true }
-ureq = { workspace = true }
-rustls = { workspace = true }
-sha2 = { workspace = true }
+guiro-fetch = { workspace = true }
 
 [dev-dependencies]
 png = { workspace = true }

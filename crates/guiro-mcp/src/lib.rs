@@ -9,6 +9,6 @@ pub use server::{INSTRUCTIONS, Server, serve_stdio};
 pub use guiro_core::{Host, LaunchRequest, Launched};
 pub use session::{
     ActArgs, ClickAtArgs, CloseArgs, DoctorArgs, FindArgs, LaunchArgs, PressKeyArgs, RefArgs,
-    Reply, SNAPSHOT_BUDGET, ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs,
-    WaitForArgs,
+    Reply, SNAPSHOT_BUDGET, ScreenshotArgs, Session, SnapshotArgs, StartRecordingArgs,
+    StopRecordingArgs, TargetArgs, TypeTextArgs, WaitForArgs,
 };

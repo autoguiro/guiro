@@ -15,7 +15,8 @@ use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 
 use crate::session::{
     ActArgs, ClickAtArgs, CloseArgs, DoctorArgs, FindArgs, LaunchArgs, PressKeyArgs, RefArgs,
-    Reply, ScreenshotArgs, Session, SnapshotArgs, TargetArgs, TypeTextArgs, WaitForArgs,
+    Reply, ScreenshotArgs, Session, SnapshotArgs, StartRecordingArgs, StopRecordingArgs,
+    TargetArgs, TypeTextArgs, WaitForArgs,
 };
 
 /// What the model is told once, at `initialize`.
@@ -173,6 +174,30 @@ impl Server {
     )]
     async fn doctor(&self, Parameters(args): Parameters<DoctorArgs>) -> CallToolResult {
         self.run(move |session| session.doctor(&args)).await
+    }
+
+    #[tool(
+        description = "Start recording an application's window (`app`), one element (`ref`) \
+                       or the screen (`screen: true`) to MP4, with guiro's clicks and keys drawn \
+                       in. Other tools keep working; end with `stop_recording`."
+    )]
+    async fn start_recording(
+        &self,
+        Parameters(args): Parameters<StartRecordingArgs>,
+    ) -> CallToolResult {
+        self.run(move |session| session.start_recording(&args))
+            .await
+    }
+
+    #[tool(
+        description = "Stop a recording: returns the MP4's path, its length and the last \
+                       frame as PNG (to see where the clicks landed). `path` saves it there."
+    )]
+    async fn stop_recording(
+        &self,
+        Parameters(args): Parameters<StopRecordingArgs>,
+    ) -> CallToolResult {
+        self.run(move |session| session.stop_recording(&args)).await
     }
 
     #[tool(description = "The stable selector for a ref, to put in a test.")]

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::action::{Action, ActionOutcome};
 use crate::error::{Error, ErrorCode, Result};
+use crate::frames::FrameSource;
 use crate::image::Image;
 use crate::node::{Node, Source};
 use crate::provider::{Check, Event, EventKind, Handle, Provider, Shot};
@@ -308,6 +309,21 @@ impl Provider for MergedProvider {
             return provider.screenshot_at(&Shot::Element(inner));
         }
         self.first_capable(|provider| provider.screenshot_at(shot))
+    }
+
+    /// An element's stream from its source; an application or the screen
+    /// from the first source with a stream of its own. A source that fails
+    /// to open one is passed over: polling `screenshot_at` then answers with
+    /// the same error a screenshot would.
+    fn frames(&self, shot: &Shot, fps: u32) -> Result<Option<Box<dyn FrameSource + '_>>> {
+        if let Shot::Element(handle) = shot {
+            let (provider, inner) = self.route(handle)?;
+            return provider.frames(&Shot::Element(inner), fps);
+        }
+        Ok(self
+            .providers
+            .iter()
+            .find_map(|provider| provider.frames(shot, fps).ok().flatten()))
     }
 }
 

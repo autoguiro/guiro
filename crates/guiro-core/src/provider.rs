@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::action::{Action, ActionOutcome};
 use crate::error::{Error, Result};
+use crate::frames::FrameSource;
 use crate::image::Image;
 use crate::node::{Node, Source};
 use crate::wire::wire_enum;
@@ -169,6 +170,13 @@ pub trait Provider: Send + Sync {
     /// (GTK under XWayland). `None` — the caller works it out from the tree.
     fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
         Ok((self.screenshot(shot)?, None))
+    }
+    /// A native stream of frames of `shot` for recording (batch 23; the OS
+    /// streams of batches 25–27). `None`, the default, has
+    /// [`crate::frames`] poll [`Provider::screenshot_at`] instead.
+    fn frames(&self, shot: &Shot, fps: u32) -> Result<Option<Box<dyn FrameSource + '_>>> {
+        let _ = (shot, fps);
+        Ok(None)
     }
 }
 

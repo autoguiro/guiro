@@ -184,6 +184,47 @@ pub enum Command {
         output: PathBuf,
     },
 
+    /// Record an element, an application's window or the screen to MP4,
+    /// with guiro's clicks and keys drawn in, until Ctrl+C or `--duration`
+    #[command(after_help = guiro_record::NOTICE)]
+    Record {
+        /// The element to record; omit it with `--app` or `--screen`
+        selector: Option<String>,
+        /// The main window of this application
+        #[arg(long, value_name = "A")]
+        app: Option<String>,
+        /// The whole screen (on Wayland through the ScreenCast portal)
+        #[arg(long)]
+        screen: bool,
+        /// Where to write the MP4
+        #[arg(short = 'o', long = "output", value_name = "FILE")]
+        output: PathBuf,
+        /// Frames per second, 1–30
+        #[arg(long, value_name = "N", default_value_t = guiro_record::DEFAULT_FPS)]
+        fps: u32,
+        /// Stop after this many seconds
+        #[arg(long, value_name = "S")]
+        duration: Option<f64>,
+        /// Leave guiro's input marks out of the frames
+        #[arg(long)]
+        no_marks: bool,
+        #[arg(long, value_enum, default_value = "text")]
+        format: Format,
+    },
+
+    /// Write the frame shown at a time of a guiro MP4 as PNG (acceptance
+    /// scripts; hidden)
+    #[command(hide = true)]
+    Frame {
+        /// The MP4 written by `guiro record`
+        video: PathBuf,
+        /// Milliseconds from the start
+        #[arg(long, value_name = "MS")]
+        at: u64,
+        #[arg(short = 'o', long = "output", value_name = "FILE")]
+        output: PathBuf,
+    },
+
     /// Wait for a selector to match, to go away, or to reach a state
     Wait {
         selector: String,
@@ -204,7 +245,8 @@ pub enum Command {
 
     /// Download what guiro fetches at first use, ahead of time (§5)
     Fetch {
-        /// `ocr`: the models of the vision rung (batch 07)
+        /// `ocr`: the models of the vision rung (batch 07); `video`: the
+        /// codec of `record` (batch 23)
         #[arg(value_enum)]
         what: FetchArg,
         #[arg(long, value_enum, default_value = "text")]
@@ -254,6 +296,7 @@ impl Command {
             | Command::Inspect { format, .. }
             | Command::Launch { format, .. }
             | Command::Fetch { format, .. }
+            | Command::Record { format, .. }
             | Command::Version { format } => *format,
             // An SDK starts `serve` and parses why it failed (§10.1, §11.2).
             Command::Serve { .. } => Format::Json,
@@ -266,6 +309,7 @@ impl Command {
             | Command::Key { .. }
             | Command::Mcp
             | Command::Screenshot { .. }
+            | Command::Frame { .. }
             | Command::Tui => Format::Text,
         }
     }
@@ -275,9 +319,9 @@ impl Command {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn needs_tree(&self) -> bool {
         match self {
-            Command::Click { selector, .. } | Command::Screenshot { selector, .. } => {
-                selector.is_some()
-            }
+            Command::Click { selector, .. }
+            | Command::Screenshot { selector, .. }
+            | Command::Record { selector, .. } => selector.is_some(),
             Command::Type { into, .. } => into.is_some(),
             Command::Key { .. } => false,
             _ => true,
@@ -320,6 +364,8 @@ pub enum Format {
 pub enum FetchArg {
     /// The OCR models of `tree --source vision`
     Ocr,
+    /// Cisco's OpenH264 codec of `record`
+    Video,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

@@ -12,8 +12,8 @@ use guiro_core::{
 };
 use guiro_mcp::{
     ActArgs, ClickAtArgs, CloseArgs, DoctorArgs, FindArgs, Host, LaunchArgs, LaunchRequest,
-    Launched, PressKeyArgs, RefArgs, ScreenshotArgs, Session, SnapshotArgs, TargetArgs,
-    TypeTextArgs, WaitForArgs,
+    Launched, PressKeyArgs, RefArgs, ScreenshotArgs, Session, SnapshotArgs, StartRecordingArgs,
+    StopRecordingArgs, TargetArgs, TypeTextArgs, WaitForArgs,
 };
 
 type Inputs = Arc<Mutex<Vec<(ActionKind, Option<String>, Option<(i32, i32)>)>>>;
@@ -1003,4 +1003,63 @@ impl Provider for Grey {
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
         self.0.fixture.screenshot(shot)
     }
+}
+
+// ---- recording (batch 24) -------------------------------------------------------
+
+#[test]
+fn recording_errors_need_no_codec() {
+    let (mut session, _) = sample();
+    let err = fails(session.stop_recording(&StopRecordingArgs {
+        id: "r1".into(),
+        path: None,
+    }));
+    assert_eq!(err.code, ErrorCode::NotFound);
+    let err = fails(session.start_recording(&StartRecordingArgs::default()));
+    assert_eq!(err.code, ErrorCode::Usage);
+    let err = fails(session.start_recording(&StartRecordingArgs {
+        app: Some("sample-app".into()),
+        fps: Some(60),
+        ..StartRecordingArgs::default()
+    }));
+    assert_eq!(err.code, ErrorCode::Usage);
+}
+
+#[test]
+#[ignore = "downloads Cisco's OpenH264 at the first run"]
+fn a_recording_ends_with_its_path_and_last_frame() {
+    let (mut session, _) = sample();
+    let started = session
+        .start_recording(&StartRecordingArgs {
+            app: Some("sample-app".into()),
+            ..StartRecordingArgs::default()
+        })
+        .unwrap();
+    assert!(
+        started.text.starts_with("recording r1: 16x16 at 10 fps"),
+        "{}",
+        started.text
+    );
+    let err = fails(session.start_recording(&StartRecordingArgs {
+        screen: true,
+        ..StartRecordingArgs::default()
+    }));
+    assert_eq!(err.code, ErrorCode::Usage);
+    std::thread::sleep(Duration::from_millis(300));
+    let path = std::env::temp_dir().join(format!("guiro-mcp-{}.mp4", std::process::id()));
+    let stopped = session
+        .stop_recording(&StopRecordingArgs {
+            id: "r1".into(),
+            path: Some(path.display().to_string()),
+        })
+        .unwrap();
+    assert!(
+        stopped.text.starts_with(&path.display().to_string()),
+        "{}",
+        stopped.text
+    );
+    assert!(stopped.text.contains("the last frame"), "{}", stopped.text);
+    assert!(stopped.png.is_some());
+    assert!(std::fs::metadata(&path).unwrap().len() > 0);
+    std::fs::remove_file(&path).unwrap();
 }

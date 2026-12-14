@@ -23,6 +23,19 @@ use serde_json::{Value, json};
 pub enum Reply {
     Json(Value),
     Png(Vec<u8>),
+    /// `record/stop`: the MP4 and what the `X-Guiro-*` headers say of it.
+    Video(Video),
+}
+
+/// A finished recording as `record/stop` sends it (§10.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Video {
+    pub bytes: Vec<u8>,
+    pub frames: u64,
+    pub dropped: u64,
+    pub duration_ms: u64,
+    /// `max_seconds` ended it before `stop`.
+    pub truncated: bool,
 }
 
 /// The state behind the endpoints: the provider, opened at the first request
@@ -35,6 +48,9 @@ pub struct Service {
     /// next one that names the same.
     sourced: Option<(guiro_core::Source, Arc<dyn Provider>)>,
     launched: Vec<u32>,
+    /// The one recording of this server (batch 24); it captures on its own
+    /// thread, outside the request lock.
+    recording: guiro_record::Slot,
 }
 
 impl Service {
@@ -46,6 +62,7 @@ impl Service {
             provider: None,
             sourced: None,
             launched: Vec::new(),
+            recording: guiro_record::Slot::new(),
         }
     }
 
@@ -63,6 +80,17 @@ impl Service {
     /// `--keep-apps`), then drops the provider: a provider may own a tokio
     /// runtime of its own (D6), so this runs outside the server's runtime.
     pub fn close(&mut self, close_apps: bool) {
+        // A recording still running: its file is closed, and — with no
+        // `out` given yet — removed (batch 24 task 2).
+        if let Some((id, stopped)) = self.recording.stop_all() {
+            match stopped {
+                Ok(summary) => {
+                    let _ = std::fs::remove_file(&summary.path);
+                    eprintln!("guiro: recording {id} stopped with the server");
+                }
+                Err(err) => eprintln!("guiro: recording {id} failed: {err}"),
+            }
+        }
         if close_apps {
             for pid in std::mem::take(&mut self.launched) {
                 if let Err(err) = self.host.close(pid, Duration::from_millis(5000)) {
@@ -174,6 +202,14 @@ impl Service {
             "/v1/selector" => {
                 post(path)?;
                 self.selector(parse(body)?)
+            }
+            "/v1/record/start" => {
+                post(path)?;
+                self.record_start(parse(body)?)
+            }
+            "/v1/record/stop" => {
+                post(path)?;
+                self.record_stop(parse(body)?)
             }
             "/v1/fixture/reset" => {
                 post(path)?;
@@ -452,24 +488,14 @@ impl Service {
 
     fn screenshot(&mut self, request: ScreenshotBody) -> Result<Reply> {
         let provider = self.provider()?;
-        let shot = match (request.selector.as_deref(), request.app, request.screen) {
-            (Some(text), None, false) => {
-                let selector = Selector::parse(text)?;
-                let (handle, _) = auto_wait(
-                    &format!("one match of `{}`", selector.input),
-                    Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
-                    || one(&*provider, &selector, false, "screenshot"),
-                )?;
-                Shot::Element(handle)
-            }
-            (None, Some(app), false) => Shot::App(app),
-            (None, None, true) => Shot::Screen,
-            _ => {
-                return Err(Error::usage(
-                    "`screenshot` needs one of: `selector`, `app`, `screen: true`",
-                ));
-            }
-        };
+        let shot = shot_of(
+            &*provider,
+            request.selector.as_deref(),
+            request.app,
+            request.screen,
+            request.timeout_ms,
+            "screenshot",
+        )?;
         let marks = if request.marks {
             let recent = guiro_core::marks::recent();
             guiro_core::marks::last_action(&recent).to_vec()
@@ -479,6 +505,63 @@ impl Service {
         Ok(Reply::Png(
             guiro_core::marks::screenshot(&*provider, &shot, &marks)?.to_png()?,
         ))
+    }
+
+    // -- record/start, record/stop (batch 24) ------------------------------------
+
+    fn record_start(&mut self, request: RecordStartBody) -> Result<Reply> {
+        let options = guiro_record::Options {
+            fps: request.fps.unwrap_or(guiro_record::DEFAULT_FPS),
+            marks: request.marks.unwrap_or(true),
+            max: Some(Duration::from_secs_f64(
+                request.max_seconds.unwrap_or(600.0).max(0.0),
+            )),
+        };
+        guiro_record::validate(&options)?;
+        let provider = self.provider()?;
+        let shot = shot_of(
+            &*provider,
+            request.selector.as_deref(),
+            request.app,
+            request.screen,
+            request.timeout_ms,
+            "record/start",
+        )?;
+        // The server's own file until `stop` says where it goes.
+        let next = std::env::temp_dir().join(format!(
+            "guiro-record-{}-{}.mp4",
+            std::process::id(),
+            guiro_core::marks::now_ms()
+        ));
+        let (id, started) = self.recording.start(provider, shot, next, options)?;
+        Ok(Reply::Json(json!({
+            "id": id,
+            "width": started.width,
+            "height": started.height,
+            "fps": started.fps,
+        })))
+    }
+
+    fn record_stop(&mut self, request: RecordStopBody) -> Result<Reply> {
+        let summary = self.recording.stop(&request.id)?;
+        let bytes = std::fs::read(&summary.path).map_err(|err| {
+            Error::internal(format!("cannot read {}: {err}", summary.path.display()))
+        });
+        let kept = match (&bytes, &request.out) {
+            (Ok(_), Some(out)) => move_file(&summary.path, out),
+            _ => Ok(()),
+        };
+        if request.out.is_none() || kept.is_err() {
+            let _ = std::fs::remove_file(&summary.path);
+        }
+        kept?;
+        Ok(Reply::Video(Video {
+            bytes: bytes?,
+            frames: summary.frames,
+            dropped: summary.dropped,
+            duration_ms: summary.duration_ms,
+            truncated: summary.truncated,
+        }))
     }
 
     fn reset(&mut self) -> Result<Reply> {
@@ -491,9 +574,50 @@ impl Service {
         // Loaded before the old one is dropped: a broken file keeps the
         // server on the tree it had.
         let fresh: Arc<dyn Provider> = Arc::new(FixtureProvider::from_file(path)?);
+        self.recording.reset();
         self.provider = Some(fresh);
         Ok(Reply::Json(json!({ "ok": true })))
     }
+}
+
+/// What `screenshot` and `record/start` capture: one of `selector` (waiting
+/// for exactly one match, §10.4), `app`, `screen: true`.
+fn shot_of(
+    provider: &dyn Provider,
+    selector: Option<&str>,
+    app: Option<String>,
+    screen: bool,
+    timeout_ms: Option<u64>,
+    name: &str,
+) -> Result<Shot> {
+    match (selector, app, screen) {
+        (Some(text), None, false) => {
+            let selector = Selector::parse(text)?;
+            let (handle, _) = auto_wait(
+                &format!("one match of `{}`", selector.input),
+                Duration::from_millis(timeout_ms.unwrap_or(5000)),
+                || one(provider, &selector, false, name),
+            )?;
+            Ok(Shot::Element(handle))
+        }
+        (None, Some(app), false) => Ok(Shot::App(app)),
+        (None, None, true) => Ok(Shot::Screen),
+        _ => Err(Error::usage(format!(
+            "`{name}` needs one of: `selector`, `app`, `screen: true`"
+        ))),
+    }
+}
+
+/// `out` of `record/stop`: a path on the server's machine.
+fn move_file(from: &std::path::Path, to: &std::path::Path) -> Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    // Another file system: copy, then remove the original.
+    std::fs::copy(from, to)
+        .map_err(|err| Error::usage(format!("cannot write {}: {err}", to.display())))?;
+    let _ = std::fs::remove_file(from);
+    Ok(())
 }
 
 /// `selector` matching only `source`'s nodes when the request names one.
@@ -656,6 +780,31 @@ struct WaitBody {
     state: Option<String>,
     #[serde(default)]
     timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RecordStartBody {
+    #[serde(default)]
+    selector: Option<String>,
+    #[serde(default)]
+    app: Option<String>,
+    #[serde(default)]
+    screen: bool,
+    #[serde(default)]
+    fps: Option<u32>,
+    #[serde(default)]
+    marks: Option<bool>,
+    #[serde(default)]
+    max_seconds: Option<f64>,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RecordStopBody {
+    id: String,
+    #[serde(default)]
+    out: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, Deserialize)]

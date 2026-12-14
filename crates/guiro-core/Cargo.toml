@@ -11,3 +11,7 @@ repository.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
 png = { workspace = true }
+
+# `run_dir`: the owner's uid names the directory without XDG_RUNTIME_DIR.
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }

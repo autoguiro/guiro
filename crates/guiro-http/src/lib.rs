@@ -4,5 +4,5 @@
 mod server;
 mod service;
 
-pub use server::{DEFAULT_PORT, Options, serve, state_dir, status_of};
-pub use service::{Reply, Service};
+pub use server::{DEFAULT_PORT, FEATURES, Options, serve, state_dir, status_of};
+pub use service::{Reply, Service, Video};

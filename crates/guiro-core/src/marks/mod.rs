@@ -9,6 +9,7 @@
 
 mod draw;
 mod font;
+mod shared;
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -27,6 +28,7 @@ pub use draw::{
     CLICK_ALPHA, CLICK_COLOR, CLICK_MS, CLICK_RADIUS, FRAME_WIDTH, KEYS_ALPHA, KEYS_COLOR,
     KEYS_GLUE_MS, KEYS_MS, KEYS_TAIL, RING_ALPHA, draw, keys_text, last_action, pretty_chord,
 };
+pub use shared::{RecordingFlag, SharedMarks};
 
 /// Marks the journal keeps in memory (§12).
 pub const JOURNAL_LEN: usize = 256;
@@ -209,8 +211,10 @@ fn journal() -> &'static Mutex<Journal> {
     })
 }
 
-/// Adds a mark to the process's journal (the last [`JOURNAL_LEN`] stay).
+/// Adds a mark to the process's journal (the last [`JOURNAL_LEN`] stay)
+/// and, while another process records video, to the shared file.
 pub fn record(mark: Mark) {
+    shared::publish(&mark);
     let mut journal = journal().lock().unwrap_or_else(PoisonError::into_inner);
     if journal.marks.len() == JOURNAL_LEN {
         journal.marks.pop_front();

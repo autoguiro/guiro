@@ -3,11 +3,13 @@ resolver = "3"
 members = [
     "crates/guiro-cdp",
     "crates/guiro-core",
+    "crates/guiro-fetch",
     "crates/guiro-http",
     "crates/guiro-linux",
     "crates/guiro-macos",
     "crates/guiro-mcp",
     "crates/guiro-probe",
+    "crates/guiro-record",
     "crates/guiro-vision",
     "crates/guiro-windows",
     "apps/guiro",
@@ -26,11 +28,13 @@ repository = "https://github.com/autoguiro/guiro"
 [workspace.dependencies]
 guiro-cdp = { path = "crates/guiro-cdp", version = "0.2.2" }
 guiro-core ={ path = "crates/guiro-core", version = "0.2.2" }
+guiro-fetch = { path = "crates/guiro-fetch", version = "0.2.2" }
 guiro-http = { path = "crates/guiro-http", version = "0.2.2" }
 guiro-linux = { path = "crates/guiro-linux", version = "0.2.2" }
 guiro-macos = { path = "crates/guiro-macos", version = "0.2.2" }
 guiro-mcp = { path = "crates/guiro-mcp", version = "0.2.2" }
 guiro-probe = { path = "crates/guiro-probe", version = "0.2.2" }
+guiro-record = { path = "crates/guiro-record", version = "0.2.2" }
 guiro-vision = { path = "crates/guiro-vision", version = "0.2.2" }
 guiro-windows = { path = "crates/guiro-windows", version = "0.2.2" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
@@ -222,6 +226,13 @@ ureq = { version = "3.6", default-features = false, features = [
 ] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = { version = "0.11", default-features = false }
+# Batch 23: the OpenH264 library comes from Cisco as `.bz2`; the default
+# backend is `libbz2-rs-sys`, pure Rust (no C to build or link).
+bzip2 = { version = "0.6" }
+# Batch 23 (D21): bindings to Cisco's OpenH264, loaded with `dlopen` from
+# the downloaded library; `libloading` only — `source` would build the
+# codec into the binary.
+openh264 = { version = "0.9.10", default-features = false, features = ["libloading"] }
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 
 # D18 / architecture.md «Поставка»: budget is 10 MB per binary.

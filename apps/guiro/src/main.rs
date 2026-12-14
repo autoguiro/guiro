@@ -3,6 +3,7 @@ mod host;
 mod mcp;
 mod probe;
 mod process;
+mod record;
 mod tui;
 mod vision;
 
@@ -81,6 +82,11 @@ fn run(cli: &Cli) -> Result<()> {
             what: FetchArg::Ocr,
             format,
         } => return vision::fetch(*format),
+        Command::Fetch {
+            what: FetchArg::Video,
+            format,
+        } => return record::fetch(*format),
+        Command::Frame { video, at, output } => return record::frame(video, *at, output),
         Command::Serve {
             port,
             host,
@@ -206,6 +212,26 @@ fn run(cli: &Cli) -> Result<()> {
             *screen,
             output,
         ),
+        Command::Record {
+            selector,
+            app,
+            screen,
+            output,
+            fps,
+            duration,
+            no_marks,
+            format,
+        } => {
+            let shot = shot_of(
+                provider,
+                selector.as_deref(),
+                app.as_deref(),
+                *screen,
+                "record",
+            )?;
+            let options = record::options(*fps, *duration, !*no_marks)?;
+            record::run(provider, &shot, output, &options, *format)
+        }
         Command::Tui => tui::run(provider),
         Command::Version { format } => version(*format),
         // Answered before a provider is opened: they work without a tree.
@@ -213,6 +239,7 @@ fn run(cli: &Cli) -> Result<()> {
         | Command::A11y { .. }
         | Command::Launch { .. }
         | Command::Fetch { .. }
+        | Command::Frame { .. }
         | Command::Mcp
         | Command::Serve { .. } => Ok(()),
     }
@@ -292,6 +319,7 @@ fn checks(app: Option<&str>) -> Vec<Check> {
     checks.extend(guiro_cdp::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
+    checks.push(guiro_record::codec::check());
     checks
 }
 
@@ -301,6 +329,7 @@ fn checks(app: Option<&str>) -> Vec<Check> {
     checks.extend(guiro_probe::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
+    checks.push(guiro_record::codec::check());
     checks
 }
 
@@ -310,6 +339,7 @@ fn checks(app: Option<&str>) -> Vec<Check> {
     checks.extend(guiro_probe::doctor(app));
     let vision = vision::checks(app, &checks);
     checks.extend(vision);
+    checks.push(guiro_record::codec::check());
     checks
 }
 
@@ -774,23 +804,33 @@ fn screenshot(
     screen: bool,
     output: &std::path::Path,
 ) -> Result<()> {
-    let shot = match (selector, app, screen) {
-        (Some(selector), None, false) => {
-            Shot::Element(find_one(provider, &parse_selector(selector)?)?.handle)
-        }
-        (None, Some(app), false) => Shot::App(app.to_owned()),
-        (None, None, true) => Shot::Screen,
-        _ => {
-            return Err(Error::usage(
-                "`screenshot` needs one of: a selector, `--app A`, `--screen`",
-            ));
-        }
-    };
+    let shot = shot_of(provider, selector, app, screen, "screenshot")?;
     let image = provider.screenshot(&shot)?;
     std::fs::write(output, image.to_png()?)
         .map_err(|err| Error::usage(format!("cannot write {}: {err}", output.display())))?;
     println!("{}  {}x{}", output.display(), image.width, image.height);
     Ok(())
+}
+
+/// What `screenshot` and `record` capture: one of a selector (exactly one
+/// match), `--app A`, `--screen`.
+fn shot_of(
+    provider: &dyn Provider,
+    selector: Option<&str>,
+    app: Option<&str>,
+    screen: bool,
+    command: &str,
+) -> Result<Shot> {
+    match (selector, app, screen) {
+        (Some(selector), None, false) => Ok(Shot::Element(
+            find_one(provider, &parse_selector(selector)?)?.handle,
+        )),
+        (None, Some(app), false) => Ok(Shot::App(app.to_owned())),
+        (None, None, true) => Ok(Shot::Screen),
+        _ => Err(Error::usage(format!(
+            "`{command}` needs one of: a selector, `--app A`, `--screen`"
+        ))),
+    }
 }
 
 /// §5 `wait <selector> [--gone] [--state S] [--timeout MS]`.
@@ -841,9 +881,15 @@ fn version(format: Format) -> Result<()> {
         arch: arch(),
     };
     match format {
+        // Cisco's licence asks for the notice wherever its codec is offered.
         Format::Text => println!(
-            "{} {} (protocol {}, {} {})",
-            info.name, info.version, info.protocol, info.os, info.arch
+            "{} {} (protocol {}, {} {})\n{}",
+            info.name,
+            info.version,
+            info.protocol,
+            info.os,
+            info.arch,
+            guiro_record::NOTICE
         ),
         Format::Json => println!("{}", to_json(&info)?),
     }

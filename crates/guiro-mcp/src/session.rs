@@ -97,6 +97,36 @@ pub struct ScreenshotArgs {
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
+pub struct StartRecordingArgs {
+    /// Application name: record its window.
+    #[serde(default)]
+    pub app: Option<String>,
+    /// Element ref from the latest `snapshot`: record that element.
+    #[serde(default, rename = "ref")]
+    pub target: Option<String>,
+    /// Record the whole screen.
+    #[serde(default)]
+    pub screen: bool,
+    /// Frames per second, 1–30. Default 10.
+    #[serde(default)]
+    pub fps: Option<u32>,
+    /// Draw guiro's clicks and keys into the video. Default true.
+    #[serde(default)]
+    pub marks: Option<bool>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct StopRecordingArgs {
+    /// The id `start_recording` returned, e.g. `r1`.
+    pub id: String,
+    /// Where to save the MP4. Default: guiro's cache, `recordings/`.
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
 pub struct ClickAtArgs {
     /// Application name: the point is inside its window.
     pub app: String,
@@ -278,6 +308,9 @@ pub struct Session {
     /// The pids `launch` started and `close` has not stopped: the only ones
     /// `close` touches.
     launched: Vec<u32>,
+    /// `start_recording` … `stop_recording` (batch 24): capture runs on its
+    /// own thread, so the other tools go on meanwhile.
+    recording: guiro_record::Slot,
 }
 
 impl Session {
@@ -289,6 +322,7 @@ impl Session {
             refs: Refs::default(),
             budget: SNAPSHOT_BUDGET,
             launched: Vec::new(),
+            recording: guiro_record::Slot::new(),
         }
     }
 
@@ -302,6 +336,14 @@ impl Session {
     /// Drops the provider and every handle the refs hold; the next tool
     /// opens the provider again.
     pub fn close(&mut self) {
+        // A client gone with a recording running: the file is closed and
+        // kept where `stop_recording` would have put it.
+        if let Some((id, Ok(summary))) = self.recording.stop_all() {
+            let to = guiro_record::recordings_dir().join(guiro_record::file_name(&id));
+            if guiro_record::move_video(&summary.path, &to).is_ok() {
+                eprintln!("guiro: recording {id} saved to {}", to.display());
+            }
+        }
         self.refs.clear();
         self.provider = None;
         self.sourced = None;
@@ -775,6 +817,88 @@ impl Session {
             text: format!("{}x{} PNG", image.width, image.height),
             png: Some(image.to_png()?),
         })
+    }
+
+    // -- recording (batch 24) ---------------------------------------------------
+
+    pub fn start_recording(&mut self, args: &StartRecordingArgs) -> Result<Reply> {
+        let options = guiro_record::Options {
+            fps: args.fps.unwrap_or(guiro_record::DEFAULT_FPS),
+            marks: args.marks.unwrap_or(true),
+            // A session left recording ends on its own after ten minutes.
+            max: Some(Duration::from_secs(600)),
+        };
+        guiro_record::validate(&options)?;
+        let (provider, shot) = match (&args.app, &args.target, args.screen) {
+            (Some(app), None, false) => (self.provider()?, Shot::App(app.clone())),
+            (None, Some(reference), false) => {
+                let (handle, source) = self.refs.get(reference)?;
+                (self.provider_of(source)?, Shot::Element(handle))
+            }
+            (None, None, true) => (self.provider()?, Shot::Screen),
+            _ => {
+                return Err(Error::usage("pass one of `app`, `ref` or `screen: true`"));
+            }
+        };
+        let dir = guiro_record::recordings_dir();
+        std::fs::create_dir_all(&dir)
+            .map_err(|err| Error::internal(format!("cannot create {}: {err}", dir.display())))?;
+        let out = dir.join(format!(
+            ".recording-{}-{}.mp4",
+            std::process::id(),
+            marks::now_ms()
+        ));
+        let (id, started) = self.recording.start(provider, shot, out, options)?;
+        Ok(Reply::text(format!(
+            "recording {id}: {}x{} at {} fps (at most 10 min); stop it with \
+             `stop_recording` id=\"{id}\"",
+            started.width, started.height, started.fps
+        )))
+    }
+
+    pub fn stop_recording(&mut self, args: &StopRecordingArgs) -> Result<Reply> {
+        let summary = self.recording.stop(&args.id)?;
+        let to = match &args.path {
+            Some(path) => std::path::PathBuf::from(path),
+            None => guiro_record::recordings_dir().join(guiro_record::file_name(&args.id)),
+        };
+        if let Err(err) = guiro_record::move_video(&summary.path, &to) {
+            let _ = std::fs::remove_file(&summary.path);
+            return Err(err);
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let seconds = summary.duration_ms as f64 / 1000.0;
+        let mut text = format!(
+            "{}\n{} frames, {seconds:.1} s, {}x{}{}{}",
+            to.display(),
+            summary.frames,
+            summary.width,
+            summary.height,
+            if summary.dropped > 0 {
+                format!(", {} dropped", summary.dropped)
+            } else {
+                String::new()
+            },
+            if summary.truncated {
+                ", stopped at the 10 min limit"
+            } else {
+                ""
+            },
+        );
+        // MCP carries no video: the last frame is the model's look at it.
+        let png = match guiro_record::frame_at(&to, summary.duration_ms.saturating_sub(1))
+            .and_then(|image| image.to_png())
+        {
+            Ok(png) => {
+                text.push_str("\nthe last frame:");
+                Some(png)
+            }
+            Err(err) => {
+                text.push_str(&format!("\n(no last frame: {})", err.message));
+                None
+            }
+        };
+        Ok(Reply { text, png })
     }
 
     pub fn doctor(&mut self, args: &DoctorArgs) -> Result<Reply> {

@@ -10,7 +10,7 @@
           "request": { "method": "GET", "path": "/v1/health", "auth": false },
           "expect": {
             "status": 200,
-            "json": { "name": "guiro", "version": "$any", "protocol": 1, "pid": "$any", "fixture": true }
+            "json": { "name": "guiro", "version": "$any", "protocol": 1, "pid": "$any", "fixture": true, "features": ["marks", "record"] }
           }
         }
       ]
@@ -474,6 +474,112 @@
         {
           "request": { "method": "POST", "path": "/v1/screenshot", "body": { "selector": "button[name=\"Nope\"]", "timeout_ms": 0 } },
           "expect": { "status": 404, "json": { "error": "not_found" } }
+        }
+      ]
+    },
+    {
+      "name": "screenshot with the marks of the last action",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "invoke", "selector": "button[name=\"Scan\"]" } },
+          "expect": { "status": 200, "json": { "ok": true } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/screenshot", "body": { "app": "sample-app", "marks": true } },
+          "expect": { "status": 200, "content_type": "image/png", "png": { "width": 800, "height": 600 } }
+        }
+      ]
+    },
+    {
+      "name": "record: start, act, stop answers the MP4",
+      "needs": ["video_encoder"],
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/record/start", "body": { "app": "sample-app", "fps": 10 } },
+          "expect": { "status": 200, "json": { "id": "r1", "width": 800, "height": 600, "fps": 10 } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/act", "body": { "action": "invoke", "selector": "button[name=\"Scan\"]" } },
+          "expect": { "status": 200, "json": { "ok": true } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/record/stop", "body": { "id": "r1" } },
+          "expect": {
+            "status": 200,
+            "content_type": "video/mp4",
+            "prefix_hex": "????????66747970",
+            "headers": {
+              "X-Guiro-Frames": { "min": 1 },
+              "X-Guiro-Dropped": "$any",
+              "X-Guiro-Duration-Ms": "$any",
+              "X-Guiro-Truncated": "false"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "record: one recording at a time; an unknown id is not_found",
+      "needs": ["video_encoder"],
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/record/start", "body": { "selector": "button[name=\"Scan\"]" } },
+          "expect": { "status": 200, "json": { "id": "r1", "width": 80, "height": 24, "fps": 10 } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/record/start", "body": { "app": "sample-app" } },
+          "expect": { "status": 400, "json": { "error": "usage", "message": "$any", "fix": "$any" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/record/stop", "body": { "id": "r9" } },
+          "expect": { "status": 404, "json": { "error": "not_found" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/record/stop", "body": { "id": "r1" } },
+          "expect": { "status": 200, "content_type": "video/mp4" }
+        }
+      ]
+    },
+    {
+      "name": "record: max_seconds ends the capture, stop says it was truncated",
+      "needs": ["video_encoder"],
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/record/start", "body": { "app": "sample-app", "max_seconds": 0.3 } },
+          "expect": { "status": 200, "json": { "id": "r1" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/wait", "body": { "selector": "button[name=\"Nope\"]", "timeout_ms": 500 } },
+          "expect": { "status": 408, "json": { "error": "timeout" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/record/stop", "body": { "id": "r1" } },
+          "expect": { "status": 200, "content_type": "video/mp4", "headers": { "X-Guiro-Truncated": "true" } }
+        }
+      ]
+    },
+    {
+      "name": "record errors that need no codec",
+      "steps": [
+        {
+          "request": { "method": "POST", "path": "/v1/record/stop", "body": { "id": "r1" } },
+          "expect": { "status": 404, "json": { "error": "not_found" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/record/stop", "body": {} },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/record/start", "body": { "app": "sample-app", "fps": 0 } },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "POST", "path": "/v1/record/start", "body": {} },
+          "expect": { "status": 400, "json": { "error": "usage" } }
+        },
+        {
+          "request": { "method": "GET", "path": "/v1/record/start" },
+          "expect": { "status": 400, "json": { "error": "usage" } }
         }
       ]
     },

@@ -16,11 +16,14 @@ guiro-core = { workspace = true }
 guiro-http = { workspace = true }
 guiro-mcp = { workspace = true }
 guiro-probe = { workspace = true }
+guiro-record = { workspace = true }
 guiro-vision = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 ratatui = { workspace = true }
+# `record`: Ctrl+C and SIGTERM close the video instead of cutting it.
+tokio = { workspace = true, features = ["rt", "signal"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }

@@ -31,8 +31,20 @@ jobs:
         run: cargo fmt --all --check
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # OpenH264 from Cisco (D21), kept between runs: the recording cases of
+      # the conformance test and the ignored codec tests below need it.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/guiro-cache/guiro/codecs
+          key: openh264-2.7.0-${{ runner.os }}-${{ runner.arch }}
       - name: test
+        env:
+          GUIRO_CACHE_DIR: ${{ runner.temp }}/guiro-cache
         run: cargo test --workspace --locked
+      - name: recording with the codec (batch 23)
+        env:
+          GUIRO_CACHE_DIR: ${{ runner.temp }}/guiro-cache
+        run: cargo test -p guiro-record -p guiro-mcp --locked -- --include-ignored
 
   # The conformance suite against a release build, from a folder with no
   # guiro sources (batch 16 task 12), as the SDK repositories run it.

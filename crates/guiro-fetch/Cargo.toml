@@ -1,0 +1,16 @@
+[package]
+name = "guiro-fetch"
+description = "Downloads of guiro's heavy data at first use: OCR models, the video codec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+guiro-core = { workspace = true }
+ureq = { workspace = true }
+rustls = { workspace = true }
+sha2 = { workspace = true }
+bzip2 = { workspace = true }
+

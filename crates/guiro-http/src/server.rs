@@ -79,7 +79,13 @@ struct Health {
     protocol: u32,
     pid: u32,
     fixture: bool,
+    /// What this server can do beyond protocol 1 (batch 24): SDKs tell an
+    /// older server from an error by it.
+    features: &'static [&'static str],
 }
+
+/// `health.features`: fields and paths are only ever added.
+pub const FEATURES: &[&str] = &["marks", "record"];
 
 struct Shared {
     service: Arc<Mutex<Service>>,
@@ -156,6 +162,7 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
             protocol: PROTOCOL,
             pid,
             fixture: options.fixture.is_some(),
+            features: FEATURES,
         }),
         state_file: state_file.clone(),
         stop: stop.clone(),
@@ -260,29 +267,8 @@ fn random_token() -> Result<String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// §10.1: `$XDG_RUNTIME_DIR/guiro/` (else `$TMPDIR/guiro-<uid>/`) on
-/// Linux and macOS, `%LOCALAPPDATA%\guiro\run\` on Windows.
 pub fn state_dir() -> Result<PathBuf> {
-    #[cfg(windows)]
-    let dir = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("guiro")
-        .join("run");
-    #[cfg(unix)]
-    let dir = match std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()) {
-        Some(runtime) => PathBuf::from(runtime).join("guiro"),
-        // SAFETY: `getuid` has no preconditions and cannot fail.
-        None => std::env::temp_dir().join(format!("guiro-{}", unsafe { libc::getuid() })),
-    };
-    std::fs::create_dir_all(&dir)
-        .map_err(|err| Error::internal(format!("cannot create {}: {err}", dir.display())))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-    }
-    Ok(dir)
+    guiro_core::run_dir()
 }
 
 /// Owner-only (§10.1): the file holds the token.
@@ -360,6 +346,18 @@ async fn handle(
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "image/png")
             .body(Body::from(bytes))
+            .unwrap_or_default(),
+        Ok(Reply::Video(video)) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "video/mp4")
+            .header("X-Guiro-Frames", video.frames)
+            .header("X-Guiro-Dropped", video.dropped)
+            .header("X-Guiro-Duration-Ms", video.duration_ms)
+            .header(
+                "X-Guiro-Truncated",
+                if video.truncated { "true" } else { "false" },
+            )
+            .body(Body::from(video.bytes))
             .unwrap_or_default(),
         Err(err) => {
             let value = serde_json::to_value(&err).unwrap_or_else(|_| json!({}));

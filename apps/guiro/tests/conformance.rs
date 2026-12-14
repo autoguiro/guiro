@@ -62,6 +62,8 @@ struct Server {
 struct Answer {
     status: u16,
     content_type: String,
+    /// Header names lowercased.
+    headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
 
@@ -188,8 +190,10 @@ fn parse_answer(raw: &[u8]) -> Answer {
         .expect("a status line");
     let mut content_type = String::new();
     let mut chunked = false;
+    let mut headers = Vec::new();
     for line in lines {
         if let Some((key, value)) = line.split_once(':') {
+            headers.push((key.trim().to_ascii_lowercase(), value.trim().to_owned()));
             match key.trim().to_ascii_lowercase().as_str() {
                 "content-type" => value.trim().clone_into(&mut content_type),
                 "transfer-encoding" => chunked = value.trim().eq_ignore_ascii_case("chunked"),
@@ -204,6 +208,7 @@ fn parse_answer(raw: &[u8]) -> Answer {
     Answer {
         status,
         content_type,
+        headers,
         body,
     }
 }
@@ -269,7 +274,71 @@ fn check_step(server: &Server, step: &Value) -> Vec<String> {
             mismatches(want, Some(&got), "png", &mut problems);
         }
     }
+    if let Some(want) = expect["prefix_hex"].as_str() {
+        let pairs: Vec<&str> = want
+            .as_bytes()
+            .chunks(2)
+            .map(|pair| std::str::from_utf8(pair).unwrap_or("??"))
+            .collect();
+        let fits = answer.body.len() >= pairs.len()
+            && pairs.iter().zip(&answer.body).all(|(pair, byte)| {
+                *pair == "??" || u8::from_str_radix(pair, 16).ok() == Some(*byte)
+            });
+        if !fits {
+            problems.push(format!("body does not start with {want}"));
+        }
+    }
+    for (name, want) in expect["headers"].as_object().into_iter().flatten() {
+        let got = answer
+            .headers
+            .iter()
+            .find(|(key, _)| *key == name.to_ascii_lowercase())
+            .map(|(_, value)| value.as_str());
+        let fits = match (want, got) {
+            (_, None) => false,
+            (Value::String(any), Some(_)) if any == "$any" => true,
+            (Value::String(exact), Some(got)) => exact == got,
+            (Value::Object(bound), Some(got)) => {
+                let number = got.parse::<f64>().ok();
+                bound["min"]
+                    .as_f64()
+                    .is_none_or(|min| number.is_some_and(|n| n >= min))
+            }
+            _ => false,
+        };
+        if !fits {
+            problems.push(format!("header {name}: expected {want}, got {got:?}"));
+        }
+    }
     problems
+}
+
+/// `needs` of a case: `video_encoder` is there when the codec is in the
+/// cache, or may be downloaded (contracts.md §11.5, batch 24).
+fn has(need: &str) -> bool {
+    match need {
+        "video_encoder" => {
+            let forbidden = matches!(
+                std::env::var("GUIRO_DOWNLOAD").as_deref(),
+                Ok("0" | "false")
+            );
+            if !forbidden {
+                return true;
+            }
+            let output = Command::new(binary())
+                .args(["doctor", "--format", "json"])
+                .stdin(Stdio::null())
+                .output()
+                .expect("guiro doctor");
+            let doctor: Value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+            doctor["checks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|check| check["name"] == "video_encoder" && check["status"] == "ok")
+        }
+        _ => false,
+    }
 }
 
 fn check_process(check: &Value, port: u16, fixture: &Path) -> Vec<String> {
@@ -347,6 +416,11 @@ fn guiro_serve_passes_the_conformance_suite() {
     let mut failures = Vec::new();
     let mut total = 0;
     for case in suite["cases"].as_array().expect("cases") {
+        let needs = case["needs"].as_array().into_iter().flatten();
+        if let Some(missing) = needs.filter_map(Value::as_str).find(|need| !has(need)) {
+            eprintln!("skip  {} (needs {missing})", case["name"]);
+            continue;
+        }
         total += 1;
         let reset = server.send(&json!({ "method": "POST", "path": "/v1/fixture/reset" }));
         let mut problems = if reset.status == 200 {
