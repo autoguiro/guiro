@@ -1,5 +1,6 @@
 //! Reading one element: AT-SPI object → `guiro_core::Node` (§1).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use atspi::proxy::accessible::{AccessibleProxy, ObjectRefExt};
@@ -14,6 +15,7 @@ use guiro_core::{Bounds, Error, Node, Result, Role, Source};
 
 use crate::bus::{Bus, Session, zbus_error};
 use crate::map;
+use crate::scale::{self, Units};
 
 /// Which application an element belongs to: inherited downwards while the tree
 /// is walked, so `app` and `pid` cost no extra D-Bus call per node.
@@ -27,6 +29,22 @@ pub(crate) struct AppInfo {
     /// Where the window content of a GTK4 X11 client starts on the screen:
     /// its `GetExtents(Window)` shifted by this are its `bounds`.
     pub(crate) origin: Option<(i32, i32)>,
+    /// What its extents count in, on a scaled Wayland session.
+    pub(crate) units: Units,
+    /// The same for the elements of a web page it shows, which a Chromium
+    /// application counts apart from its own.
+    pub(crate) page_units: Units,
+}
+
+impl AppInfo {
+    /// The units of one element of the application, told by its attributes.
+    fn units_of(&self, attributes: &HashMap<String, String>) -> Units {
+        if scale::chromium_page(attributes) {
+            self.page_units
+        } else {
+            self.units
+        }
+    }
 }
 
 /// The platform object behind a `Handle` (§8): AT-SPI is bus name + object
@@ -182,13 +200,28 @@ pub(crate) async fn read(conn: &zbus::Connection, obj: &Obj, session: Session) -
             .app
             .as_ref()
             .map_or(session == Session::X11, |app| app.screen_coords);
-        node.window_bounds = sized(window.ok());
-        node.bounds = screen_bounds(screen.ok(), screen_coords).or_else(|| {
-            shifted(
-                node.window_bounds,
-                obj.app.as_ref().and_then(|app| app.origin),
-            )
-        });
+        let units = obj
+            .app
+            .as_ref()
+            .map_or(Units::SAME, |app| app.units_of(&attributes));
+        let (screen, window) = (screen.ok(), window.ok());
+        node.window_bounds = sized(window).map(|bounds| units.rect(bounds));
+        node.bounds = screen_bounds(screen, screen_coords)
+            .map(|bounds| units.rect(bounds))
+            .or_else(|| {
+                shifted(
+                    node.window_bounds,
+                    obj.app.as_ref().and_then(|app| app.origin),
+                )
+            });
+        // In a page the toolkit's own window coordinates are off too.
+        if let Some(app) = &obj.app
+            && units != app.units
+            && let (Some(at), Some(screen), Some(window)) = (node.bounds, screen, window)
+            && node.window_bounds.is_some()
+        {
+            node.window_bounds = Some(app.units.page_window(at, screen, window));
+        }
     }
 
     node.value = read_value(conn, obj, &interfaces, role).await;
@@ -327,8 +360,24 @@ pub(crate) async fn app_info(
         None => process_id(conn, &object).await.unwrap_or(0),
     };
     let x11_client = bus.has_screen_coords(pid);
-    let gtk4 = x11_client && gtk4(conn, self_ref).await;
+    let (toolkit, version) = if x11_client {
+        toolkit(conn, self_ref).await
+    } else {
+        Default::default()
+    };
+    let gtk4 = is_gtk4(&toolkit, &version);
+    let units = if x11_client {
+        units(conn, self_ref, pid).await
+    } else {
+        Units::SAME
+    };
     AppInfo {
+        units,
+        page_units: if toolkit.eq_ignore_ascii_case("chromium") {
+            units.page()
+        } else {
+            units
+        },
         name,
         pid,
         screen_coords: x11_client && !gtk4,
@@ -340,31 +389,84 @@ pub(crate) async fn app_info(
     }
 }
 
+/// The units an X11 application answers in. Asked for only where toolkits are
+/// told to scale themselves: its windows' widths here and on the X server say
+/// whether this one did.
+async fn units(conn: &zbus::Connection, element: &ObjectRefOwned, pid: u32) -> Units {
+    let factors = scale::factors();
+    if factors.toolkit == 1 {
+        return Units::SAME;
+    }
+    Units::of(
+        factors,
+        &window_widths(conn, element).await,
+        &crate::x11::window_widths(pid),
+    )
+}
+
+/// Widths of the windows of the element's application, as AT-SPI has them.
+async fn window_widths(conn: &zbus::Connection, element: &ObjectRefOwned) -> Vec<i32> {
+    let Some(name) = element.name() else {
+        return Vec::new();
+    };
+    let destination: zbus::names::BusName = name.clone().into();
+    let Ok(builder) = AccessibleProxy::builder(conn)
+        .destination(destination)
+        .and_then(|builder| builder.path(DESKTOP_ROOT))
+        .map(|builder| builder.cache_properties(zbus::proxy::CacheProperties::No))
+    else {
+        return Vec::new();
+    };
+    let Ok(root) = builder.build().await else {
+        return Vec::new();
+    };
+    let mut widths = Vec::new();
+    // A handful of windows tells the units; an application may have many.
+    for window in root
+        .get_children()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .take(5)
+    {
+        let obj = Obj {
+            object: window,
+            app: None,
+        };
+        if let Ok(component) = component(conn, &obj).await
+            && let Ok((_, _, width, _)) = component.get_extents(CoordType::Screen).await
+        {
+            widths.push(width);
+        }
+    }
+    widths
+}
+
+/// The toolkit of the element's application and its version, both empty where
+/// it does not say. The application object sits at the AT-SPI root path of the
+/// element's own connection (GTK 4.18 answers `GetApplication` with the
+/// registry's root).
+///
 /// GTK4 does not know where its windows are, on X11 either: its
 /// `GetExtents(Screen)` is `0,0` plus the size for every element (GTK 4.18
 /// under XWayland, Debian 13), so its `bounds` are never screen coordinates.
-/// The application object sits at the AT-SPI root path of the element's own
-/// connection (GTK 4.18 answers `GetApplication` with the registry's root).
-async fn gtk4(conn: &zbus::Connection, element: &ObjectRefOwned) -> bool {
+async fn toolkit(conn: &zbus::Connection, element: &ObjectRefOwned) -> (String, String) {
     let Some(name) = element.name() else {
-        return false;
+        return Default::default();
     };
     let destination: zbus::names::BusName = name.clone().into();
     let Ok(builder) = ApplicationProxy::builder(conn)
         .destination(destination)
-        .and_then(|builder| builder.path("/org/a11y/atspi/accessible/root"))
+        .and_then(|builder| builder.path(DESKTOP_ROOT))
         .map(|builder| builder.cache_properties(zbus::proxy::CacheProperties::No))
     else {
-        return false;
+        return Default::default();
     };
     let Ok(application) = builder.build().await else {
-        return false;
+        return Default::default();
     };
     let (toolkit, version) = tokio::join!(application.toolkit_name(), application.version());
-    match (toolkit, version) {
-        (Ok(toolkit), Ok(version)) => is_gtk4(&toolkit, &version),
-        _ => false,
-    }
+    (toolkit.unwrap_or_default(), version.unwrap_or_default())
 }
 
 fn is_gtk4(toolkit: &str, version: &str) -> bool {

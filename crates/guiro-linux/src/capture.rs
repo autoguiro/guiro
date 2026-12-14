@@ -1,16 +1,17 @@
 //! Pixels of X11 and XWayland windows: `GetImage` by window id (batch 06
 //! task 2). Needs no consent, also on a Wayland session (batch 00: the
 //! kesl-gui window). Which window belongs to which application is decided
-//! by `_NET_WM_PID`.
+//! by `_NET_WM_PID`. Places and pictures come out in screen coordinates
+//! (`scale`), whatever unit the X server counts in.
 
 use guiro_core::{Bounds, Error, Image, Result};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, Window};
 use x11rb::rust_connection::RustConnection;
 
-use crate::x11;
+use crate::{scale, x11};
 
-/// A top-level window with where it is, in root (X) coordinates.
+/// A top-level window with where it is, in screen coordinates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Placed {
     pub(crate) id: Window,
@@ -23,6 +24,8 @@ pub(crate) struct Placed {
 pub(crate) struct X11Capture {
     connection: RustConnection,
     root: Window,
+    /// X11 pixels per screen unit.
+    scale: i32,
 }
 
 impl X11Capture {
@@ -41,7 +44,11 @@ impl X11Capture {
             .get(screen)
             .map(|screen| screen.root)
             .ok_or_else(|| Error::internal("the X server reported no screen"))?;
-        Ok(Self { connection, root })
+        Ok(Self {
+            connection,
+            root,
+            scale: scale::x11(),
+        })
     }
 
     /// Top-level windows that carry a pid, with their place on the screen.
@@ -64,7 +71,7 @@ impl X11Capture {
             .collect()
     }
 
-    /// Where a window is, in root coordinates.
+    /// Where a window is, in screen coordinates.
     fn rect(&self, window: Window) -> Option<Bounds> {
         let geometry = self.connection.get_geometry(window).ok()?.reply().ok()?;
         let origin = self
@@ -73,19 +80,20 @@ impl X11Capture {
             .ok()?
             .reply()
             .ok()?;
-        Some(Bounds {
+        let rect = Bounds {
             x: i32::from(origin.dst_x),
             y: i32::from(origin.dst_y),
             w: i32::from(geometry.width),
             h: i32::from(geometry.height),
-        })
+        };
+        Some(scale::from_x11(rect, self.scale))
     }
 
     /// The client-side shadow around a window's content (`_GTK_FRAME_EXTENTS`),
     /// `[left, right, top, bottom]`; zero for a window without one.
     pub(crate) fn frame_extents(&self, window: Window) -> [i32; 4] {
         x11::frame_extents(&self.connection, window).map_or([0; 4], |extents| {
-            extents.map(|v| i32::try_from(v).unwrap_or(0))
+            extents.map(|v| i32::try_from(v).unwrap_or(0) / self.scale)
         })
     }
 
@@ -94,7 +102,9 @@ impl X11Capture {
         self.window(self.root)
     }
 
-    /// The pixels of one window, as the X server has them.
+    /// The pixels of one window, one for each screen unit: a picture the X
+    /// server holds at 200 % is halved, so that positions in it are screen
+    /// positions.
     pub(crate) fn window(&self, window: Window) -> Result<Image> {
         let geometry = self
             .connection
@@ -143,7 +153,12 @@ impl X11Capture {
             setup.image_byte_order == ImageOrder::MSB_FIRST,
             masks,
         )?;
-        Image::new(u32::from(geometry.width), u32::from(geometry.height), rgba)
+        let image = Image::new(u32::from(geometry.width), u32::from(geometry.height), rgba)?;
+        let factor = u32::try_from(self.scale).unwrap_or(1).max(1);
+        image.shrink(
+            (image.width / factor).max(1),
+            (image.height / factor).max(1),
+        )
     }
 }
 
@@ -224,7 +239,7 @@ pub(crate) fn main_window(windows: &[Placed], pids: &[u32]) -> Option<Placed> {
         .cloned()
 }
 
-/// The window of `pids` that contains `rect` (root coordinates), else the
+/// The window of `pids` that contains `rect` (screen coordinates), else the
 /// main one.
 pub(crate) fn window_with(windows: &[Placed], pids: &[u32], rect: Bounds) -> Option<Placed> {
     let (cx, cy) = (rect.x + rect.w / 2, rect.y + rect.h / 2);

@@ -18,6 +18,8 @@ mod node;
 mod pipewire;
 mod portal;
 mod provider;
+mod rescale;
+mod scale;
 mod screen;
 mod x11;
 mod xtest;
@@ -26,6 +28,7 @@ pub use a11y::{enable as enable_accessibility, status as accessibility_status};
 pub use desktop::Desktop;
 pub use doctor::checks as doctor;
 pub use provider::AtSpiProvider;
+pub use rescale::{Boxes, in_screen_units};
 pub use screen::{TopWindow, capture_window, input_backend, send_input, top_windows};
 
 /// The OS provider. When the accessibility bus cannot be reached and the

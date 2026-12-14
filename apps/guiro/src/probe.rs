@@ -45,8 +45,11 @@ pub fn linux_provider(
     let desktop = guiro_linux::connect(
         needs_tree && !probe.has_apps() && !cdp.has_apps() && !pixels_will_do,
     )?;
+    // CDP and the probe count in their own units on a scaled session.
+    let cdp = guiro_linux::in_screen_units(Box::new(cdp), guiro_linux::Boxes::X11Pixels);
+    let probe = guiro_linux::in_screen_units(Box::new(probe), guiro_linux::Boxes::Toolkit);
     Ok(guiro_core::MergedProvider::new(
-        vec![Box::new(cdp), desktop, Box::new(probe), Box::new(vision)],
+        vec![cdp, desktop, probe, Box::new(vision)],
         prefer,
     ))
 }

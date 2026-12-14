@@ -1,12 +1,15 @@
 //! X11 top-level windows, for the `doctor` check «the window is there, the
 //! accessibility tree is not». libxcb is loaded at runtime (`dl-libxcb`), so
-//! a machine without X11 simply gets `None` (D18).
+//! a machine without X11 simply gets `None` (D18). Points go in and come out
+//! in screen coordinates (`scale`).
 
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
     Atom, AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, Window,
 };
 use x11rb::rust_connection::RustConnection;
+
+use crate::scale;
 
 pub(crate) struct XWindow {
     pub(crate) id: Window,
@@ -85,8 +88,27 @@ pub(crate) fn client_pids() -> Option<std::collections::HashSet<u32>> {
     Some(windows()?.into_iter().map(|window| window.pid).collect())
 }
 
-/// Where the content of the only window of `pid` starts on the screen, in X
-/// coordinates. GTK4 answers `GetExtents(Screen)` with `0,0` on X11 too, but
+/// Widths of the content of the top-level windows of `pid`, in X11 pixels:
+/// without the client-side shadow, which is not part of what AT-SPI measures.
+pub(crate) fn window_widths(pid: u32) -> Vec<i32> {
+    let Ok((connection, _)) = RustConnection::connect(None) else {
+        return Vec::new();
+    };
+    windows()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|window| window.pid == pid)
+        .filter_map(|window| {
+            let geometry = connection.get_geometry(window.id).ok()?.reply().ok()?;
+            let [left, right, ..] = frame_extents(&connection, window.id).unwrap_or_default();
+            let shadow = i32::try_from(left.saturating_add(right)).ok()?;
+            Some(i32::from(geometry.width) - shadow)
+        })
+        .filter(|width| *width > 1)
+        .collect()
+}
+
+/// Where the content of the only window of `pid` starts on the screen. GTK4 answers `GetExtents(Screen)` with `0,0` on X11 too, but
 /// its `GetExtents(Window)` is right and counts from the window's content —
 /// inside the client-side shadow that `_GTK_FRAME_EXTENTS` declares (measured:
 /// gnome-calculator 48 under Cinnamon X11, button «7» at `24,428` in its
@@ -113,9 +135,10 @@ pub(crate) fn content_origin(pid: u32) -> Option<(i32, i32)> {
         .reply()
         .ok()?;
     let [left, _, top, _] = frame_extents(&connection, window).unwrap_or_default();
+    let factor = scale::x11();
     Some((
-        i32::from(origin.dst_x) + i32::try_from(left).ok()?,
-        i32::from(origin.dst_y) + i32::try_from(top).ok()?,
+        (i32::from(origin.dst_x) + i32::try_from(left).ok()?).div_euclid(factor),
+        (i32::from(origin.dst_y) + i32::try_from(top).ok()?).div_euclid(factor),
     ))
 }
 
@@ -132,13 +155,17 @@ pub(crate) fn frame_extents(connection: &RustConnection, window: Window) -> Opti
     <[u32; 4]>::try_from(values).ok()
 }
 
-/// Where the pointer is, in X coordinates (`QueryPointer` on the root window).
-/// `watch --hover` polls this five times a second (batch 03 task 5).
+/// Where the pointer is (`QueryPointer` on the root window). `watch --hover`
+/// polls this five times a second (batch 03 task 5).
 pub(crate) fn pointer() -> Option<(i32, i32)> {
     let (connection, screen) = RustConnection::connect(None).ok()?;
     let root = connection.setup().roots.get(screen)?.root;
     let reply = connection.query_pointer(root).ok()?.reply().ok()?;
-    Some((i32::from(reply.root_x), i32::from(reply.root_y)))
+    let factor = scale::x11();
+    Some((
+        i32::from(reply.root_x).div_euclid(factor),
+        i32::from(reply.root_y).div_euclid(factor),
+    ))
 }
 
 /// The owner of the active window, if a window manager publishes
@@ -163,6 +190,8 @@ pub(crate) fn stacking_at(x: i32, y: i32) -> Option<std::collections::HashMap<u3
     let root = connection.setup().roots.get(screen)?.root;
     let stacking = intern(&connection, b"_NET_CLIENT_LIST_STACKING")?;
     let pid_atom = intern(&connection, b"_NET_WM_PID")?;
+    let factor = scale::x11();
+    let (x, y) = (x * factor, y * factor);
     let windows = window_list(&connection, root, stacking);
     if windows.is_empty() {
         return None;
@@ -218,6 +247,8 @@ pub(crate) fn raise_at(pid: u32, x: i32, y: i32, x11_session: bool) -> Option<bo
     let active = intern(&connection, b"_NET_ACTIVE_WINDOW")?;
     let stacking = intern(&connection, b"_NET_CLIENT_LIST_STACKING")?;
     let pid_atom = intern(&connection, b"_NET_WM_PID")?;
+    let factor = scale::x11();
+    let (x, y) = (x * factor, y * factor);
     let at_point = || -> Vec<(Window, u32)> {
         window_list(&connection, root, stacking)
             .into_iter()

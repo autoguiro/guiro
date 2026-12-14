@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use ashpd::desktop::remote_desktop::{
     DeviceType, KeyState, NotifyKeyboardKeycodeOptions, NotifyKeyboardKeysymOptions,
-    NotifyPointerButtonOptions, NotifyPointerMotionAbsoluteOptions, RemoteDesktop,
-    SelectDevicesOptions, StartOptions,
+    NotifyPointerButtonOptions, NotifyPointerMotionAbsoluteOptions, NotifyPointerMotionOptions,
+    RemoteDesktop, SelectDevicesOptions, StartOptions,
 };
 use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 use ashpd::desktop::{PersistMode, Session};
@@ -22,6 +22,7 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::keysym;
 use crate::pipewire::Live;
+use crate::scale;
 
 /// How long `Start` may wait for the person to answer the consent dialog.
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -84,7 +85,10 @@ impl Portal {
         if !self.pointer {
             return Err(not_granted("the pointer"));
         }
-        let (node, sx, sy) = to_stream(&self.streams, x, y)?;
+        let (at, sx, sy) = to_stream(&self.streams, x, y)?;
+        // The portal takes stream pixels, which are not screen units on a
+        // scaled monitor.
+        let ((ax, ay), (dx, dy)) = reach(at, sx, sy, scale::stream(at.x, at.y));
         let code = match button {
             MouseButton::Left => BTN_LEFT,
             MouseButton::Right => BTN_RIGHT,
@@ -94,13 +98,24 @@ impl Portal {
             self.remote
                 .notify_pointer_motion_absolute(
                     &self.session,
-                    node,
-                    sx,
-                    sy,
+                    at.node,
+                    ax,
+                    ay,
                     NotifyPointerMotionAbsoluteOptions::default(),
                 )
                 .await
                 .map_err(call_error)?;
+            if dx != 0.0 || dy != 0.0 {
+                self.remote
+                    .notify_pointer_motion(
+                        &self.session,
+                        dx,
+                        dy,
+                        NotifyPointerMotionOptions::default(),
+                    )
+                    .await
+                    .map_err(call_error)?;
+            }
             for _ in 0..count.max(1) {
                 for state in [KeyState::Pressed, KeyState::Released] {
                     self.remote
@@ -331,11 +346,10 @@ async fn start() -> Result<Started> {
     Ok((remote, screencast, session, streams, devices))
 }
 
-/// X coordinates to (stream, stream coordinates). On a session with one
-/// monitor and scale 1 the XWayland root and the compositor's logical space
-/// coincide; a monitor's stream starts at its `position` (unverified on a
-/// scaled or multi-monitor GNOME — PROGRESS «Долг приёмки на VM»).
-pub(crate) fn to_stream(streams: &[Stream], x: i32, y: i32) -> Result<(u32, f64, f64)> {
+/// Screen coordinates to (stream, offset in the stream), still in screen
+/// units. A monitor's stream starts at its `position` (unverified on a GNOME
+/// with several monitors).
+pub(crate) fn to_stream(streams: &[Stream], x: i32, y: i32) -> Result<(Stream, f64, f64)> {
     let inside = streams.iter().find(|stream| {
         stream.width > 0
             && stream.height > 0
@@ -361,11 +375,28 @@ pub(crate) fn to_stream(streams: &[Stream], x: i32, y: i32) -> Result<(u32, f64,
             .with_fix("revoke the remote-desktop grant and choose the monitor the window is on"));
         }
     };
-    Ok((
-        stream.node,
-        f64::from(x - stream.x),
-        f64::from(y - stream.y),
-    ))
+    Ok((*stream, f64::from(x - stream.x), f64::from(y - stream.y)))
+}
+
+/// The absolute position to ask for, in stream pixels, and the movement left
+/// from there, in screen units, to reach a point of a stream.
+///
+/// xdg-desktop-portal refuses a position beyond the stream's size, which it
+/// has in screen units, while Mutter reads stream pixels: on a scaled monitor
+/// only the top-left part can be named. Relative motion covers the rest.
+fn reach(at: Stream, x: f64, y: f64, scale: f64) -> ((f64, f64), (f64, f64)) {
+    let axis = |offset: f64, size: i32| {
+        let wanted = offset * scale;
+        if size <= 0 || wanted < f64::from(size) {
+            (wanted, 0.0)
+        } else {
+            let named = f64::from(size - 1);
+            (named, offset - named / scale)
+        }
+    };
+    let (ax, dx) = axis(x, at.width);
+    let (ay, dy) = axis(y, at.height);
+    ((ax, ay), (dx, dy))
 }
 
 fn not_granted(what: &str) -> Error {
@@ -598,13 +629,43 @@ mod tests {
     #[test]
     fn points_map_into_the_stream_that_contains_them() {
         let streams = [stream(40, 0, 1920), stream(41, 1920, 2560)];
-        assert_eq!(to_stream(&streams, 100, 50).unwrap(), (40, 100.0, 50.0));
-        assert_eq!(to_stream(&streams, 2000, 50).unwrap(), (41, 80.0, 50.0));
+        assert_eq!(
+            to_stream(&streams, 100, 50).unwrap(),
+            (streams[0], 100.0, 50.0)
+        );
+        assert_eq!(
+            to_stream(&streams, 2000, 50).unwrap(),
+            (streams[1], 80.0, 50.0)
+        );
         let err = to_stream(&streams, 9000, 50).unwrap_err();
         assert_eq!(err.code, ErrorCode::NotFound);
         // A stream without a size is the whole screen.
-        assert_eq!(to_stream(&[stream(7, 0, 0)], 5, 6).unwrap(), (7, 5.0, 6.0));
+        let unsized_stream = stream(7, 0, 0);
+        assert_eq!(
+            to_stream(&[unsized_stream], 5, 6).unwrap(),
+            (unsized_stream, 5.0, 6.0)
+        );
         assert!(to_stream(&[], 1, 1).is_err());
+    }
+
+    #[test]
+    fn a_point_the_portal_refuses_is_reached_by_relative_motion() {
+        // 1718x920 pixels at 200 %: a stream of 859x460 screen units.
+        let at = Stream {
+            height: 460,
+            ..stream(1, 0, 859)
+        };
+        // Unscaled, every point of the stream can be named.
+        assert_eq!(reach(at, 858.0, 459.0, 1.0), ((858.0, 459.0), (0.0, 0.0)));
+        assert_eq!(reach(at, 400.0, 200.0, 2.0), ((800.0, 400.0), (0.0, 0.0)));
+        // Each axis on its own: the last nameable pixel, then the rest.
+        assert_eq!(reach(at, 600.0, 100.0, 2.0), ((858.0, 200.0), (171.0, 0.0)));
+        assert_eq!(
+            reach(at, 700.0, 300.0, 2.0),
+            ((858.0, 459.0), (271.0, 70.5))
+        );
+        // No size from the portal: nothing to refuse by.
+        assert_eq!(reach(stream(7, 0, 0), 5.0, 6.0, 2.0).0.0, 10.0);
     }
 
     #[test]

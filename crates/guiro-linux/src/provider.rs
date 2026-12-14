@@ -8,7 +8,7 @@ use atspi::proxy::accessible::ObjectRefExt;
 use atspi::{AtspiError, CoordType, ObjectRefOwned};
 use guiro_core::{
     Action, ActionKind, ActionOutcome, Check, Chord, Error, ErrorCode, Event, EventKind,
-    FrameSource, Handle, Image, MouseButton, Node, Provider, Result, Shot, State, Via, label,
+    FrameSource, Handle, Image, MouseButton, Node, Provider, Result, Role, Shot, State, Via, label,
 };
 use tokio::task::JoinSet;
 
@@ -579,14 +579,23 @@ impl AtSpiProvider {
     fn descend(&self, obj: Obj, node: Node, x: i32, y: i32) -> Result<(Handle, Node)> {
         let mut current = obj;
         let mut current_node = node;
+        // Set below a document: a Chromium page counts apart from its window.
+        let mut in_page = false;
         loop {
             let bus = self.bus.clone();
             let target = current.clone();
+            in_page |= current_node.role == Role::Document;
+            let units = current
+                .app
+                .as_ref()
+                .map_or(crate::scale::Units::SAME, |app| {
+                    if in_page { app.page_units } else { app.units }
+                });
             let child = self.bus.block_on(async move {
                 let conn = bus.connection().connection();
                 let component = node::component(conn, &target).await?;
                 component
-                    .get_accessible_at_point(x, y, CoordType::Screen)
+                    .get_accessible_at_point(units.app(x), units.app(y), CoordType::Screen)
                     .await
                     .map_err(|err| zbus_error("the element at the point", err))
             });
