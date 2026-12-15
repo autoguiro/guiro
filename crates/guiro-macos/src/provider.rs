@@ -665,12 +665,29 @@ impl Provider for AxProvider {
     }
 
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
+        self.screenshot_at(shot).map(|(image, _)| image)
+    }
+
+    /// The picture and where its top-left pixel is on the screen: the window
+    /// the capture was taken of (plus the element's place in it), so marks
+    /// are placed by that window and not by a second look at the tree, which
+    /// finds another window once a pop-up of the application is open
+    /// (batch 27: the AutoFill menu under a password field).
+    fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
         match shot {
-            Shot::Screen => capture::capture_screen(),
-            Shot::App(name) => capture::capture_window(app_window(name)?.id),
+            Shot::Screen => Ok((capture::capture_screen()?, None)),
+            Shot::App(name) => {
+                let window = app_window(name)?;
+                let image = capture::capture_window(window.id)?;
+                Ok((image, Some((window.rect.x, window.rect.y))))
+            }
             Shot::Element(handle) => {
                 let (window, crop) = self.element_window(handle)?;
-                capture::capture_window(window.id)?.crop(crop)
+                let image = capture::capture_window(window.id)?.crop(crop)?;
+                Ok((
+                    image,
+                    Some((window.rect.x + crop.x, window.rect.y + crop.y)),
+                ))
             }
         }
     }

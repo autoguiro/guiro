@@ -71,11 +71,44 @@ trap stop_started EXIT
 compositor_fds_start
 
 # The centre of the one element SELECTOR names, in screen coordinates.
+# The centre of the first match. On macOS a `find` takes a picture (OCR), and a
+# second process asking ScreenCaptureKit while `record` runs stalled both until
+# the 10 s timeout on the VM without Metal (batch 27, platform-notes): the
+# centres are asked for before the recording (`prime`) and read from OUT/centres
+# during it.
 centre() {
+    if [ "$(uname -s)" = Darwin ]; then
+        local cache
+        cache="$OUT/centres/$(printf '%s' "$*" | cksum | tr -d ' ')"
+        if [ ! -s "$cache" ]; then
+            mkdir -p "$OUT/centres"
+            "$GUIRO" find "$@" --format json | python3 -c '
+import json, sys
+b = json.load(sys.stdin)["nodes"][0]["bounds"]
+print(b["x"] + b["w"] // 2, b["y"] + b["h"] // 2)' >"$cache" 2>/dev/null || { rm -f "$cache"; return 1; }
+        fi
+        cat "$cache"
+        return
+    fi
     "$GUIRO" find "$@" --format json | python3 -c '
 import json, sys
 b = json.load(sys.stdin)["nodes"][0]["bounds"]
 print(b["x"] + b["w"] // 2, b["y"] + b["h"] // 2)'
+}
+prime() {
+    local selector
+    for selector in "$@"; do
+        centre "$selector" >/dev/null || { fail "no element $selector"; return 1; }
+    done
+}
+# Gives the element the focus by a click at its centre, then types (macOS: no
+# lookup during the recording); elsewhere `type --into`.
+type_into() {
+    if [ "$(uname -s)" = Darwin ]; then
+        click "$1" && "$GUIRO" type "$2" >/dev/null
+    else
+        "$GUIRO" type "$2" --into "$1" >/dev/null
+    fi
 }
 
 # Where the X11 window of WM_CLASS $1 starts on the screen (its largest one).
@@ -117,7 +150,7 @@ start_record() {
 click() {
     local point before after target
     point=$(centre "$@") || { fail "no element $1"; return; }
-    if [ "$#" -gt 1 ]; then target=(--at "${point/ /,}"); else target=("$1"); fi
+    if [ "$#" -gt 1 ] || [ "$(uname -s)" = Darwin ]; then target=(--at "${point/ /,}"); else target=("$1"); fi
     before=$(now_ms)
     "$GUIRO" click "${target[@]}" >"$OUT/click.out" 2>&1 || { fail "click $1: $(head -3 "$OUT/click.out")"; return; }
     after=$(now_ms)
@@ -260,30 +293,36 @@ xephyr_run() {
 
 # Where the window of the application APP (a selector) starts, in points from
 # the top-left of the main display: the origin of a `record --app` picture.
-mac_origin() {
-    "$GUIRO" find "$1 > window:nth(1)" --format json | python3 -c '
+# Where a window's picture starts on the screen: `mac_origin APP` of its first
+# window, `window_origin WINDOW_SELECTOR` of a given one.
+window_origin() {
+    "$GUIRO" find "$1" --format json | python3 -c '
 import json, sys
 b = json.load(sys.stdin)["nodes"][0]["bounds"]
 print(b["x"], b["y"])'
 }
+mac_origin() { window_origin "$1 > window:nth(1)"; }
 
 textedit() {
     step "TextEdit, record --app TextEdit, text typed and saved with cmd+s"
-    local note="$OUT/guiro-e2e-note.txt"
+    local file="guiro-e2e-note-$$.txt"
+    local note="$OUT/$file"
     printf 'guiro\n' >"$note"
     open -a TextEdit "$note"
     local app='application[name="TextEdit"]'
-    local text="$app >> window[name=\"guiro-e2e-note.txt\"] >> edit"
+    # The text view is not in its tree: the window's centre is inside it.
+    local text="$app >> window[name=\"$file\"]"
     "$GUIRO" wait "$text" --timeout 15000 >/dev/null || { fail "no TextEdit window of the note"; return; }
     sleep 1
     local origin
-    origin=$(mac_origin "$app >> window[name=\"guiro-e2e-note.txt\"]")
+    origin=$(window_origin "$text")
     [ -n "$origin" ] || { fail "no TextEdit window"; return; }
+    prime "$text" || return
     start_record textedit --app TextEdit || { fail "record did not start"; return; }
     at_second 3
     click "$text"
     at_second 9
-    "$GUIRO" type " hello from guiro" --into "$text" >/dev/null || fail "type"
+    type_into "$text" " hello from guiro" || fail "type"
     at_second 15
     "$GUIRO" key cmd+s >/dev/null || fail "cmd+s"
     at_second 21
@@ -300,14 +339,18 @@ maccalc() {
     step "Calculator, record --app Calculator"
     open -a Calculator
     local app='application[name="Calculator"]'
-    "$GUIRO" wait "$app >> button[name=\"7\"]" --timeout 15000 >/dev/null || { fail "no Calculator"; return; }
+    "$GUIRO" wait "$app >> *[name=\"AC\"]" --timeout 15000 >/dev/null 2>&1 ||
+        "$GUIRO" wait "$app >> *[name=\"C\"]" --timeout 5000 >/dev/null || { fail "no Calculator"; return; }
+    # An empty display: a typed 7 would be a second node named "7".
+    "$GUIRO" click "$app >> *[name=\"AC\"]" >/dev/null 2>&1 || "$GUIRO" click "$app >> *[name=\"C\"]" >/dev/null 2>&1
     sleep 1
     local origin
     origin=$(mac_origin "$app")
     [ -n "$origin" ] || { fail "no Calculator window"; return; }
+    prime "$app >> *[name=\"7\"]" "$app >> *[name=\"+\"]" "$app >> *[name=\"5\"]" "$app >> *[name=\"=\"]" || return
     start_record maccalc --app Calculator || { fail "record did not start"; return; }
-    clicks_twice "$app >> button[name=\"7\"]" "$app >> button[name=\"Add\"]" \
-        "$app >> button[name=\"5\"]" "$app >> button[name=\"Equals\"]"
+    clicks_twice "$app >> *[name=\"7\"]" "$app >> *[name=\"+\"]" \
+        "$app >> *[name=\"5\"]" "$app >> *[name=\"=\"]"
     # shellcheck disable=SC2086
     finish $origin
 }
@@ -327,6 +370,7 @@ macqt() {
     local origin
     origin=$(mac_origin "$app")
     [ -n "$origin" ] || { fail "no Qt window"; return; }
+    prime "$app >> *[name=\"Greet\"]" "$app >> *[name=\"Remember\"]" || return
     start_record macqt --app "$name" || { fail "record did not start"; return; }
     at_second 3
     click "$app >> *[name=\"Greet\"]"
@@ -334,7 +378,7 @@ macqt() {
     click "$app >> *[name=\"Remember\"]"
     # The probe's own action (in process): a frame around Greet, no position to measure.
     at_second 12
-    "$GUIRO" do invoke "application[name=\"guiro-qt5-testapp\"] >> button[name=\"Greet\"]" --source probe >/dev/null ||
+    "$GUIRO" do invoke "application[name=\"${QT_PROBE_APP:-guiro-qt5-testapp}\"] >> button[name=\"Greet\"]" --source probe >/dev/null ||
         say "no invoke through the probe (not checked)"
     at_second 18
     click "$app >> *[name=\"Greet\"]"
@@ -361,18 +405,20 @@ macsample() {
     else
         fail "the password field is not protected"
     fi
+    prime "$app >> *[name=\"7\"]" "$app >> *[name=\"+\"]" "$app >> *[name=\"5\"]" "$app >> *[name=\"=\"]" \
+        "$app >> *[name=\"C\"]" "$app >> *[name=\"display\"]" "$app >> *[name=\"password\"]" || return
     start_record macsample --app guiro-sample-mac || { fail "record did not start"; return; }
     local second=3 key
     for key in 7 + 5 =; do
         at_second "$second"
-        click "$app >> button[name=\"$key\"]"
+        click "$app >> *[name=\"$key\"]"
         second=$((second + 3))
     done
     # Synthetic values: the second one must not reach the video or the marks.
     local secret="sw0rdf1sh-record" journal
     journal=$(run_journal)
     at_second 18
-    "$GUIRO" type "hello" --into "$app >> *[name=\"display\"]" >/dev/null || fail "type"
+    type_into "$app >> *[name=\"display\"]" "hello" || fail "type"
     at_second 24
     "$GUIRO" type "$secret" --into "$app >> *[name=\"password\"]" >/dev/null || fail "type password"
     local typed=$(($(now_ms) - T0 + 500))
@@ -386,7 +432,7 @@ macsample() {
         say "password: masked in the marks journal"
     fi
     at_second $((SECONDS_EACH > 34 ? SECONDS_EACH - 6 : 28))
-    click "$app >> button[name=\"C\"]"
+    click "$app >> *[name=\"C\"]"
     # shellcheck disable=SC2086
     finish $origin
     "$GUIRO" frame "$VIDEO" --at "$typed" -o "$OUT/password.png" >/dev/null 2>&1 &&

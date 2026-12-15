@@ -119,8 +119,12 @@ def main():
             base = frame(guiro, video, before - 300, Path(tmp) / "base.png")
             best = (0, None)
             # The mark shows for 600 ms from the moment the input was sent,
-            # somewhere between the start and the return of `guiro click`.
-            for at in (after - 100, after, after + 100, after + 200):
+            # somewhere between the start and the return of `guiro click`. The
+            # clicks' clock starts when `guiro record` says it records, the
+            # video's when its first picture was taken: where a first picture
+            # takes long (macOS, 0.5 s) the video runs that much ahead of the
+            # clicks' clock, so the search goes on up to a second past the return.
+            for at in range(after - 100, after + 1000, 100):
                 found = reddened(base, frame(guiro, video, at, Path(tmp) / "at.png"), x, y)
                 best = max(best, found, key=lambda f: f[0])
             count, centre = best
