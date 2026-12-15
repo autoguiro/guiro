@@ -280,7 +280,7 @@ impl CdpProvider {
             .and_then(Value::as_array)
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let layout = Layout::from_snapshot(&snapshot);
+        let layout = Layout::from_snapshot(&snapshot, view.dpr);
         let page = Arc::new(build(nodes, &layout, &view, &endpoint.app, endpoint.pid));
         inner.pages.insert(
             target.id.clone(),

@@ -139,10 +139,16 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// From a `DOMSnapshot.captureSnapshot` result. Only the top document's
-    /// boxes are kept: a same-process iframe's are relative to its own
-    /// document.
-    pub fn from_snapshot(snapshot: &Value) -> Self {
+    /// From a `DOMSnapshot.captureSnapshot` result of a page whose
+    /// `devicePixelRatio` is `dpr`. Only the top document's boxes are kept: a
+    /// same-process iframe's are relative to its own document.
+    ///
+    /// The snapshot counts boxes and scroll offsets in device pixels (a page
+    /// at `dpr` 2 has `#greet` 232.6 CSS pixels from the left and 465.3 in the
+    /// snapshot), unlike everything else CDP says; `rects` are CSS pixels, so
+    /// that [`View::place`] scales them once.
+    pub fn from_snapshot(snapshot: &Value, dpr: f64) -> Self {
+        let dpr = if dpr > 0.0 { dpr } else { 1.0 };
         let mut layout = Self::default();
         let strings: Vec<&str> = snapshot
             .get("strings")
@@ -223,10 +229,10 @@ impl Layout {
                         // The first box of a node is its own (later ones are
                         // its text fragments).
                         layout.rects.entry(*id).or_insert([
-                            r[0] - scroll_x,
-                            r[1] - scroll_y,
-                            r[2],
-                            r[3],
+                            (r[0] - scroll_x) / dpr,
+                            (r[1] - scroll_y) / dpr,
+                            r[2] / dpr,
+                            r[3] / dpr,
                         ]);
                     }
                 }
@@ -987,12 +993,126 @@ mod tests {
                 "layout": {"nodeIndex": [0, 1, 1], "bounds": [[0, 100, 50, 50], [5, 150, 10, 10], [6, 151, 1, 1]]}
             }]
         });
-        let layout = Layout::from_snapshot(&snapshot);
+        let layout = Layout::from_snapshot(&snapshot, 1.0);
         assert_eq!(layout.tags[&12], "button");
         assert_eq!(layout.ids[&11], "main");
         assert!(!layout.ids.contains_key(&12));
         assert_eq!(layout.rects[&11], [0.0, 0.0, 50.0, 50.0]);
         assert_eq!(layout.rects[&12], [5.0, 50.0, 10.0, 10.0]);
+    }
+
+    /// Electron at `devicePixelRatio` 2, measured on GNOME 48 at scale 200 %
+    /// with the sample app (`#greet.getBoundingClientRect()` is 232.63,68
+    /// 49.34x21.5 CSS pixels; scrolled by 100): `DOMSnapshot` counts boxes
+    /// and the scroll offset in device pixels, so the map divides them once
+    /// and `place` multiplies once.
+    fn scaled_snapshot() -> Value {
+        json!({
+            "strings": ["BUTTON", "id", "greet", "DIV", "id", "far"],
+            "documents": [{
+                "scrollOffsetX": 0, "scrollOffsetY": 200,
+                "nodes": {
+                    "backendNodeId": [21, 22],
+                    "nodeName": [0, 3],
+                    "attributes": [[1, 2], [4, 5]]
+                },
+                "layout": {
+                    "nodeIndex": [0, 1],
+                    "bounds": [[465.265625, 336.0, 98.671875, 43.0], [900.0, 400.0, 20.0, 20.0]]
+                }
+            }]
+        })
+    }
+
+    #[test]
+    fn a_snapshot_in_device_pixels_gives_css_boxes() {
+        let layout = Layout::from_snapshot(&scaled_snapshot(), 2.0);
+        assert_eq!(layout.rects[&21], [232.6328125, 68.0, 49.3359375, 21.5]);
+        assert_eq!(layout.rects[&22], [450.0, 100.0, 10.0, 10.0]);
+        // A page that reports no ratio is read as 1.
+        let layout = Layout::from_snapshot(&scaled_snapshot(), 0.0);
+        assert_eq!(layout.rects[&22], [900.0, 200.0, 20.0, 20.0]);
+    }
+
+    #[test]
+    fn a_scaled_page_has_its_boxes_in_device_pixels_once() {
+        let layout = Layout::from_snapshot(&scaled_snapshot(), 2.0);
+        // The window is 640x429 CSS pixels, at 109,31 CSS pixels of the screen.
+        let view = View::from_numbers(&[640.0, 429.0, 640.0, 429.0, 2.0, 109.0, 31.0]);
+        let tree = vec![
+            ax(
+                "1",
+                "RootWebArea",
+                "sample",
+                &["2", "3"],
+                json!({"backendDOMNodeId": 1}),
+            ),
+            ax("2", "button", "Greet", &[], json!({"backendDOMNodeId": 21})),
+            ax("3", "button", "Far", &[], json!({"backendDOMNodeId": 22})),
+        ];
+        let page = build(&tree, &layout, &view, "electron", 7);
+
+        let greet = page.get("b21").unwrap();
+        assert_eq!(
+            greet.node.window_bounds,
+            Some(Bounds {
+                x: 465,
+                y: 136,
+                w: 99,
+                h: 43
+            }),
+            "the CSS box times the ratio, once"
+        );
+        assert_eq!(
+            greet.node.bounds,
+            Some(Bounds {
+                x: 109 * 2 + 465,
+                y: 31 * 2 + 136,
+                w: 99,
+                h: 43
+            })
+        );
+        assert!(greet.node.states.contains(&State::Showing));
+
+        // 450 CSS pixels is inside a 640 pixel viewport, though 900 device
+        // pixels is not.
+        let far = page.get("b22").unwrap();
+        assert!(far.node.states.contains(&State::Showing));
+        assert!(!far.node.states.contains(&State::Offscreen));
+        assert_eq!(
+            far.node.window_bounds,
+            Some(Bounds {
+                x: 900,
+                y: 200,
+                w: 20,
+                h: 20
+            })
+        );
+    }
+
+    /// The window is in device pixels too: 640x429 CSS pixels at ratio 2.
+    #[test]
+    fn the_window_is_in_device_pixels() {
+        let view = View::from_numbers(&[640.0, 429.0, 640.0, 429.0, 2.0, 109.0, 31.0]);
+        let (window, screen) = view.window();
+        assert_eq!(
+            window,
+            Bounds {
+                x: 0,
+                y: 0,
+                w: 1280,
+                h: 858
+            }
+        );
+        assert_eq!(
+            screen,
+            Some(Bounds {
+                x: 218,
+                y: 62,
+                w: 1280,
+                h: 858
+            })
+        );
     }
 
     #[test]
@@ -1005,7 +1125,7 @@ mod tests {
                 "attributes": [[1, 2], [1, 3]]
             }}]
         });
-        let layout = Layout::from_snapshot(&snapshot);
+        let layout = Layout::from_snapshot(&snapshot, 1.0);
         assert!(layout.passwords.contains(&11));
         assert!(!layout.passwords.contains(&12));
     }
