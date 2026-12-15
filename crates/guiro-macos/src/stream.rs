@@ -12,9 +12,9 @@
 //! On a Mac without a Metal device the window server composites in software
 //! and aborts (`CompositorSW`, "transient surface not found": the user is
 //! logged out, every app dies; lumepeer ADR 0181 found it for a YUV stream).
-//! Batch 27 saw it 28 ms after the first BGRA stream started, but also under
-//! polling and once with no guiro running, so the stream is not proven to be
-//! the cause. [`open`] refuses such a Mac and the recording polls.
+//! Batch 27 saw it 28 ms after the first BGRA stream started; two later
+//! aborts that day came from other work, so the stream is neither shown nor
+//! cleared as the cause. [`open`] refuses such a Mac and the recording polls.
 //!
 //! The stream is asked for what `screenshot` asks for: BGRA (a Mac without
 //! Metal aborts its window server on a YUV stream, ADR 0181), no cursor,
