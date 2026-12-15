@@ -15,6 +15,7 @@ mod events;
 mod keysym;
 mod map;
 mod node;
+mod pages;
 mod pipewire;
 mod portal;
 mod provider;

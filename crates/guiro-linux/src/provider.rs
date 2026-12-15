@@ -16,6 +16,7 @@ use crate::act;
 use crate::bus::{Bus, zbus_error};
 use crate::desktop::{self, Input};
 use crate::node::{self, AppInfo, Obj};
+use crate::pages::Above;
 
 type Read = (usize, Result<(Handle, Node)>);
 
@@ -58,12 +59,13 @@ impl AtSpiProvider {
     async fn read_all(
         bus: Arc<Bus>,
         objects: Vec<(ObjectRefOwned, Option<Arc<AppInfo>>)>,
+        above: Option<Above>,
     ) -> Result<Vec<(Handle, Node)>> {
         let mut set: JoinSet<Read> = JoinSet::new();
         for (index, (object, app)) in objects.into_iter().enumerate() {
             let bus = bus.clone();
             set.spawn(async move {
-                let Some(obj) = Obj::new(object, app) else {
+                let Some(obj) = Obj::new(object, app).map(|obj| obj.with_above(above)) else {
                     return (index, Err(Error::stale("null object reference")));
                 };
                 let handle = obj.handle();
@@ -152,7 +154,7 @@ impl Provider for AtSpiProvider {
         let parent = node::obj_of(of)?;
         let bus = self.bus.clone();
         self.bus.block_on(async move {
-            let (children, app) = {
+            let (children, app, above) = {
                 let accessible = parent
                     .object
                     .as_accessible_proxy(bus.connection().connection())
@@ -174,7 +176,17 @@ impl Provider for AtSpiProvider {
                         node::app_info(&bus, &accessible, &parent.object).await,
                     )),
                 };
-                (children, app)
+                // GTK4 counts the offset of a stack page's widget twice: the
+                // children learn from their parent where they are not.
+                let above = node::below(
+                    bus.connection().connection(),
+                    &Obj {
+                        app: app.clone(),
+                        ..parent.clone()
+                    },
+                )
+                .await;
+                (children, app, above)
             };
             Self::read_all(
                 bus,
@@ -182,6 +194,7 @@ impl Provider for AtSpiProvider {
                     .into_iter()
                     .map(|child| (child, app.clone()))
                     .collect(),
+                above,
             )
             .await
         })
@@ -646,6 +659,7 @@ impl AtSpiProvider {
             let obj = Obj {
                 object: obj.object,
                 app: Some(app),
+                above: None,
             };
             let handle = obj.handle();
             match node::read(conn, &obj, bus.session()).await {
@@ -998,6 +1012,7 @@ mod tests {
             name: "electron".to_owned(),
             pid: 1,
             screen_coords: true,
+            gtk4: false,
             origin: None,
             chromium,
             units: crate::scale::Units::SAME,

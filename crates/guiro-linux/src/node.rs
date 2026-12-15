@@ -15,6 +15,7 @@ use guiro_core::{Bounds, Error, Node, Result, Role, Source};
 
 use crate::bus::{Bus, Session, zbus_error};
 use crate::map;
+use crate::pages::{self, Above};
 use crate::scale::{self, Units};
 
 /// Which application an element belongs to: inherited downwards while the tree
@@ -26,6 +27,9 @@ pub(crate) struct AppInfo {
     /// The application is an X11 client, so its `GetExtents(Screen)` answers
     /// are real screen coordinates (§1).
     pub(crate) screen_coords: bool,
+    /// A GTK4 application: its window extents are doubled below a stack page
+    /// (`pages`).
+    pub(crate) gtk4: bool,
     /// Where the window content of a GTK4 X11 client starts on the screen:
     /// its `GetExtents(Window)` shifted by this are its `bounds`.
     pub(crate) origin: Option<(i32, i32)>,
@@ -57,6 +61,10 @@ impl AppInfo {
 pub(crate) struct Obj {
     pub(crate) object: ObjectRefOwned,
     pub(crate) app: Option<Arc<AppInfo>>,
+    /// What the walk down to the element learnt about the elements above it,
+    /// for a GTK4 application; `None` for a handle that did not come down the
+    /// tree, whose ancestors are then read by climbing (`climb`).
+    pub(crate) above: Option<Above>,
 }
 
 impl Obj {
@@ -64,7 +72,16 @@ impl Obj {
         if object.is_null() {
             return None;
         }
-        Some(Self { object, app })
+        Some(Self {
+            object,
+            app,
+            above: None,
+        })
+    }
+
+    #[must_use]
+    pub(crate) fn with_above(self, above: Option<Above>) -> Self {
+        Self { above, ..self }
     }
 
     #[must_use]
@@ -209,7 +226,16 @@ pub(crate) async fn read(conn: &zbus::Connection, obj: &Obj, session: Session) -
             .as_ref()
             .map_or(Units::SAME, |app| app.units_of(&attributes));
         let (screen, window) = (screen.ok(), window.ok());
-        node.window_bounds = sized(window).map(|bounds| units.rect(bounds));
+        // GTK 4.18 counts the offset of a stack page's widget twice (`pages`):
+        // put right in the toolkit's units, before they are converted.
+        let own_window = match (
+            sized(window),
+            obj.app.as_deref().is_some_and(|app| app.gtk4),
+        ) {
+            (Some(own), true) => Some(pages::mended(own, above_of(conn, obj).await.off_of(own))),
+            (own, _) => own,
+        };
+        node.window_bounds = own_window.map(|bounds| units.rect(bounds));
         node.bounds = screen_bounds(screen, screen_coords)
             .map(|bounds| units.rect(bounds))
             .or_else(|| {
@@ -335,9 +361,68 @@ pub(crate) async fn read_app(bus: &Bus, obj: Obj) -> Result<(guiro_core::Handle,
     let obj = Obj {
         object: obj.object,
         app: Some(app),
+        above: None,
     };
     let node = read(conn, &obj, bus.session()).await?;
     Ok((obj.handle(), node))
+}
+
+/// What a read of `obj` needs from the elements above it: what the walk down
+/// brought, else what climbing to the window finds.
+async fn above_of(conn: &zbus::Connection, obj: &Obj) -> Above {
+    match obj.above {
+        Some(above) => above,
+        None => climb(conn, obj).await,
+    }
+}
+
+/// What the children of `obj` need (`pages`): `None` for an application that
+/// does not count its windows twice.
+pub(crate) async fn below(conn: &zbus::Connection, obj: &Obj) -> Option<Above> {
+    if !obj.app.as_deref().is_some_and(|app| app.gtk4) {
+        return None;
+    }
+    // The application's own object has no extents, and its windows nothing above.
+    if obj.object.path_as_str() == DESKTOP_ROOT {
+        return Some(Above::default());
+    }
+    let above = above_of(conn, obj).await;
+    Some(above.below(window_extents(conn, &obj.object).await))
+}
+
+/// `GetExtents(Window)` of an element, as the toolkit answers it.
+async fn window_extents(conn: &zbus::Connection, object: &ObjectRefOwned) -> Option<Bounds> {
+    let obj = Obj::new(object.clone(), None)?;
+    let component = component(conn, &obj).await.ok()?;
+    let (x, y, w, h) = component.get_extents(CoordType::Window).await.ok()?;
+    sized(Some((x, y, w, h)))
+}
+
+/// The most elements above one that `climb` goes through: a tree is not that
+/// deep, and a cycle in a broken one must not hang a read.
+const MAX_CLIMB: usize = 128;
+
+/// What the elements above `obj` say, read from the element up to its window.
+/// For a handle that did not come down the tree (an event, a hit test, a
+/// parent): about a dozen round trips, where the walk down needs one.
+async fn climb(conn: &zbus::Connection, obj: &Obj) -> Above {
+    let mut ancestors = Vec::new();
+    let mut current = obj.object.clone();
+    for _ in 0..MAX_CLIMB {
+        let Ok(accessible) = current.as_accessible_proxy(conn).await else {
+            break;
+        };
+        let Ok(parent) = accessible.parent().await else {
+            break;
+        };
+        // The application's object is the window's parent, and has none.
+        if parent.is_null() || parent.path_as_str() == DESKTOP_ROOT {
+            break;
+        }
+        ancestors.push(window_extents(conn, &parent).await);
+        current = parent;
+    }
+    Above::of_chain(ancestors.into_iter().rev())
 }
 
 /// Which application an element belongs to: `Accessible.GetApplication` (the
@@ -364,11 +449,12 @@ pub(crate) async fn app_info(
         None => process_id(conn, &object).await.unwrap_or(0),
     };
     let x11_client = bus.has_screen_coords(pid);
-    let (toolkit, version) = if x11_client {
-        toolkit(conn, self_ref).await
-    } else {
-        Default::default()
-    };
+    // Every application is asked, not only X11 clients: a GTK4 window on
+    // Wayland has window extents too, and they are doubled just the same
+    // (`pages`). An application that does not answer is not GTK4 for now.
+    let (toolkit, version) = tokio::time::timeout(OPTIONAL_CALL, toolkit(conn, self_ref))
+        .await
+        .unwrap_or_default();
     let gtk4 = is_gtk4(&toolkit, &version);
     let units = if x11_client {
         units(conn, self_ref, pid).await
@@ -383,7 +469,8 @@ pub(crate) async fn app_info(
         name,
         pid,
         screen_coords: x11_client && !gtk4,
-        origin: if gtk4 {
+        gtk4,
+        origin: if gtk4 && x11_client {
             crate::x11::content_origin(pid)
         } else {
             None
@@ -434,6 +521,7 @@ async fn window_widths(conn: &zbus::Connection, element: &ObjectRefOwned) -> Vec
         let obj = Obj {
             object: window,
             app: None,
+            above: None,
         };
         if let Ok(component) = component(conn, &obj).await
             && let Ok((_, _, width, _)) = component.get_extents(CoordType::Screen).await
@@ -492,6 +580,7 @@ async fn process_id(conn: &zbus::Connection, object: &ObjectRefOwned) -> Option<
     let obj = Obj {
         object: object.clone(),
         app: None,
+        above: None,
     };
     if let Ok(application) = proxy!(ApplicationProxy, conn, &obj)
         && let Ok(pid) = application.id().await
@@ -783,7 +872,11 @@ mod tests {
                 UniqueName::try_from(app.unique_name().unwrap().to_string()).unwrap(),
                 ObjectPath::try_from("/org/a11y/atspi/accessible/7").unwrap(),
             );
-            let obj = Obj { object, app: None };
+            let obj = Obj {
+                object,
+                app: None,
+                above: None,
+            };
             let interfaces = atspi::InterfaceSet::new(Interface::Value);
             read_value(&client, &obj, &interfaces, Role::Slider).await
         });
