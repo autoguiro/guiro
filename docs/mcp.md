@@ -73,18 +73,48 @@ serves the same tools over a recorded tree.
 | `launch` | `command`, `args?`, `probe?` | start an application with the probe (Qt on Linux, Windows and macOS): a map even without accessibility |
 | `close` | `pid`, `timeout_ms?` | stop an application `launch` started: asked to quit, killed after `timeout_ms` (5000) |
 | `snapshot` | `app?`, `selector?`, `depth?`, `source?` | the map, one line per element with a ref `[eN]`; for `source: vision`, the PNG of the window too |
-| `screenshot` | `app` or `ref` | PNG of a window or of one element |
-| `click_at` | `app`, `x`, `y` | click at a point **inside the window**, as seen in its image |
+| `screenshot` | `app` or `ref`, `marks?` | PNG of a window or of one element; `marks: true` draws guiro's last action on it |
+| `click_at` | `app`, `x`, `y`, `screenshot?` | click at a point **inside the window**, as seen in its image |
 | `find` | `selector` | every match, with refs and paths |
 | `inspect` | `ref` or `selector` | every property and the stable selector |
-| `act` | `ref` or `selector`, `action`, `value?` | `invoke`, `focus`, `set_value`, `toggle`, `expand`, `collapse`, `select`, `scroll_into_view`, `click` |
-| `type_text` | `text`, `ref?` | type into an element or into the focused one |
-| `press_key` | `chord` | `enter`, `ctrl+a`, `alt+f4` |
+| `act` | `ref` or `selector`, `action`, `value?`, `screenshot?` | `invoke`, `focus`, `set_value`, `toggle`, `expand`, `collapse`, `select`, `scroll_into_view`, `click` |
+| `type_text` | `text`, `ref?`, `screenshot?` | type into an element or into the focused one |
+| `press_key` | `chord`, `screenshot?` | `enter`, `ctrl+a`, `alt+f4` |
 | `wait_for` | `selector`, `gone?`, `timeout_ms?` | wait until exactly one element matches (or none) |
 | `doctor` | `app?` | checks of the environment; with `app`, which sources it has |
 | `selector_for` | `ref` | the stable selector for a test |
+| `start_recording` | `app`, `ref` or `screen: true`, `fps?`, `marks?` | record a window, an element or the screen to MP4 |
+| `stop_recording` | `id`, `path?` | close the MP4: its path, frames and length, and the last frame as PNG |
 
 Selectors are described in [selectors.md](selectors.md).
+
+## Seeing what an action did
+
+`screenshot: true` on `act`, `click_at`, `type_text` and `press_key` returns a
+picture of the window after the action (`settle_ms`, 300 by default, is how
+long it waits first) with the action drawn in: a red circle where it clicked, a
+frame around the element, a blue plaque with the keys. If the picture cannot be
+taken, the action still succeeded and the text says why.
+
+## Recording
+
+```
+start_recording app="gnome-calculator"      → recording r1: 720x1096 at 10 fps …
+act ref="e12" action="invoke"
+stop_recording id="r1" path="calc.mp4"      → the path, frames, seconds, size, and the last frame
+```
+
+- The other tools work while it records. One recording per session; it stops by
+  itself after 10 minutes, and when the client disconnects.
+- Without `path` the file stays in `recordings/` of guiro's cache. `path` has to
+  be a new `.mp4` in the working directory of the server, the temp directory or
+  a directory given with `guiro mcp --out-dir <dir>`: a file is never replaced.
+  A refused path leaves the recording running.
+- The model gets the last frame, not the video.
+- The video shows everything in the window, texts of others included. What is
+  typed into a password field is drawn as dots.
+- The first recording downloads Cisco's OpenH264 codec (about 1 MB);
+  `guiro fetch video` does it ahead of time, `GUIRO_DOWNLOAD=0` forbids it.
 
 ## Closing what `launch` started
 

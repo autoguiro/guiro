@@ -19,24 +19,24 @@ members = [
 exclude = ["vendor/atspi"]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
 repository = "https://github.com/autoguiro/guiro"
 
 [workspace.dependencies]
-guiro-cdp = { path = "crates/guiro-cdp", version = "0.2.2" }
-guiro-core ={ path = "crates/guiro-core", version = "0.2.2" }
-guiro-fetch = { path = "crates/guiro-fetch", version = "0.2.2" }
-guiro-http = { path = "crates/guiro-http", version = "0.2.2" }
-guiro-linux = { path = "crates/guiro-linux", version = "0.2.2" }
-guiro-macos = { path = "crates/guiro-macos", version = "0.2.2" }
-guiro-mcp = { path = "crates/guiro-mcp", version = "0.2.2" }
-guiro-probe = { path = "crates/guiro-probe", version = "0.2.2" }
-guiro-record = { path = "crates/guiro-record", version = "0.2.2" }
-guiro-vision = { path = "crates/guiro-vision", version = "0.2.2" }
-guiro-windows = { path = "crates/guiro-windows", version = "0.2.2" }
+guiro-cdp = { path = "crates/guiro-cdp", version = "0.3.0" }
+guiro-core ={ path = "crates/guiro-core", version = "0.3.0" }
+guiro-fetch = { path = "crates/guiro-fetch", version = "0.3.0" }
+guiro-http = { path = "crates/guiro-http", version = "0.3.0" }
+guiro-linux = { path = "crates/guiro-linux", version = "0.3.0" }
+guiro-macos = { path = "crates/guiro-macos", version = "0.3.0" }
+guiro-mcp = { path = "crates/guiro-mcp", version = "0.3.0" }
+guiro-probe = { path = "crates/guiro-probe", version = "0.3.0" }
+guiro-record = { path = "crates/guiro-record", version = "0.3.0" }
+guiro-vision = { path = "crates/guiro-vision", version = "0.3.0" }
+guiro-windows = { path = "crates/guiro-windows", version = "0.3.0" }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 clap = { version = "4.6", default-features = false, features = [

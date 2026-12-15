@@ -198,7 +198,79 @@ public class ProtectionCenterTests : GuiroTest<KeslGui>, IClassFixture<KeslGui>
 }
 ```
 
-## 6. Errors
+## 6. Video and screenshots in reports
+
+Needs guiro 0.3.0 and an SDK of the same version. A test run leaves, for every
+test that failed, a video with the test's clicks and keys drawn in, a
+screenshot of the window with the last action marked, and the text tree:
+
+```sh
+GUIRO_VIDEO=retain-on-failure pytest        # or `go test ./...`, `npx vitest run`, `dotnet test`
+```
+
+`GUIRO_VIDEO` is `off` (the default), `on` (keep the video of every test) or
+`retain-on-failure`. A recording that cannot start never fails a test; the
+report says why.
+
+| SDK | Also set with | Files are in |
+|---|---|---|
+| Python, pytest | `--guiro-video` | the test's `tmp_path` |
+| Go, `guirotest` | `-guiro.video` | a new directory under `GUIRO_ARTIFACTS_DIR` (else the temp directory) |
+| TypeScript, Vitest | `useApp(…, { video })` | `guiro-report/` (`GUIRO_REPORT_DIR`) |
+| C#, `Guiro.Xunit` | `VideoMode` of `GuiroTest<T>` | `TestResults/guiro/` (`GUIRO_ARTIFACTS_DIR`) |
+
+Jest and `node:test` do not tell their hooks whether the test failed: wrap the
+test body in `withArtifacts(app, name, body, { video: "retain-on-failure" })`.
+In NUnit and MSTest, start the recording in the set-up method and keep the file
+in the tear-down method when the test failed.
+
+To record a part of a test yourself, or to look at the window after a step:
+
+```python
+with app.start_recording() as rec:            # the window of `app`
+    app.locator('button[name="Scan"]').invoke()
+rec.stop("out/scan.mp4")                      # written where the test runs
+png = app.screenshot(marks=True)              # the last action is drawn in
+```
+
+```go
+rec, err := app.StartRecording(ctx)
+if err != nil {
+	t.Fatal(err)
+}
+defer rec.Close() // ends the recording if the test fails before Stop
+// … actions …
+path, err := rec.Stop(ctx, "out/scan.mp4")
+png, err := app.Screenshot(ctx, guiro.Marks(true))
+```
+
+```ts
+await using rec = await app.startRecording();
+await app.locator('button[name="Scan"]').invoke();
+await rec.stop("out/scan.mp4");
+const png = await app.screenshot({ marks: true });
+```
+
+```csharp
+await using var recording = await app.StartRecordingAsync();
+await app.Locator("button[name=\"Scan\"]").InvokeAsync();
+var path = await recording.StopAsync("TestResults/scan.mp4");
+var png = await app.ScreenshotAsync(marks: true);
+```
+
+What to know:
+
+- One recording runs per server; the second start is a `usage` error. Parallel
+  tests need a server each (port `0`).
+- A red circle is a click, a frame around an element an action without a point,
+  a blue plaque the keys. Only guiro's own input is drawn, not the person's.
+  Text typed into a password field is drawn as dots, but the rest of the screen
+  is recorded as it is: do not record what a report must not show.
+- The first recording downloads Cisco's OpenH264 codec (about 1 MB) once; see
+  the next sections for a machine without network.
+- From a shell: `guiro record --app gnome-calculator -o calc.mp4 --duration 10`.
+
+## 7. Errors
 
 Every SDK raises one error type with `code`, `message`, `fix` and
 `candidates`; its text includes the fix and the candidates.
@@ -214,7 +286,7 @@ Every SDK raises one error type with `code`, `message`, `fix` and
 | `stale` | the element is gone (MCP refs) | take a new `snapshot` |
 | `protocol_mismatch` | SDK and guiro are different versions | install guiro of the SDK's version |
 
-## 7. Running the tests in CI
+## 8. Running the tests in CI
 
 The SDK packages do not contain guiro: on first use the SDK looks for it
 (`GUIRO_BIN`, then `PATH`, then the cache) and otherwise downloads the guiro
@@ -226,10 +298,16 @@ into the package. For CI:
 | `GUIRO_BIN` | use this binary; nothing is downloaded |
 | `GUIRO_DOWNLOAD=0` | never download: fail with `binary_not_found` instead |
 | `GUIRO_DOWNLOAD_URL` | download from a mirror with the release's file names |
-| `GUIRO_CACHE_DIR` | where the binary and the OCR models are cached |
+| `GUIRO_CACHE_DIR` | where the binary, the OCR models and the video codec are cached |
+| `GUIRO_VIDEO` | `off`, `on`, `retain-on-failure` (section 6) |
 
 On a machine without network, put the binary in place ahead of time
 (`python -m guiro fetch`, `npx guiro fetch`, `go run github.com/autoguiro/guiro-go/cmd/guiro-fetch`,
 `GuiroClient.EnsureBinaryAsync()` in .NET, or the file from the release) and set `GUIRO_BIN` or `GUIRO_CACHE_DIR`.
+A recording needs the codec in the same cache: `guiro fetch video` downloads it
+ahead of time, for example into a CI image. It comes from Cisco only, so
+`GUIRO_DOWNLOAD_URL` does not apply to it; with `GUIRO_DOWNLOAD=0` and no codec
+in the cache, starting a recording is `unsupported`, and the `fix` names the
+file and where to put it.
 The tests need a graphical session of the same user as the application
 (see [mcp.md](mcp.md), "Where it has to run").

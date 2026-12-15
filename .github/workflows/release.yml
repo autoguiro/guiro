@@ -188,7 +188,7 @@ jobs:
           # The archive for people holds the binary under its plain name.
           mkdir -p "pkg/$name"
           cp "stage/$name$exe" "pkg/$name/guiro$exe"
-          cp LICENSE README.md "pkg/$name/"
+          cp LICENSE THIRD-PARTY.txt README.md "pkg/$name/"
           if [ "${{ matrix.os }}" = windows ]; then
             (cd pkg && 7z a -tzip -bd "../out/$name.zip" "$name" >/dev/null)
           else
@@ -361,6 +361,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
+            # What changed, written by hand.
+            if [ -f "docs/release-notes/$GITHUB_REF_NAME.md" ]; then
+              cat "docs/release-notes/$GITHUB_REF_NAME.md"
+              printf "\n## Files\n\n"
+            fi
             echo "Binaries for Linux (glibc 2.17+), Windows and macOS. SDKs download the \`.gz\` files and check them against \`checksums.json\`."
             echo
             echo "Unpacked sizes (budget: 15 MiB each):"

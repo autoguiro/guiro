@@ -7,7 +7,8 @@ fixed, because every SDK package embeds the sha256 table of the guiro release.
 ## 1. guiro
 
 1. `version` in `[workspace.package]` of `Cargo.toml` is `X.Y.Z`; master is
-   green (`.github/workflows/ci.yml`).
+   green (`.github/workflows/ci.yml`). What changed is in
+   `docs/release-notes/vX.Y.Z.md`: it opens the text of the GitHub release.
 2. Optional dry run: Actions → release → Run workflow on master. It builds
    everything and uploads the release files as an artifact, publishes nothing.
 3. `git tag -a vX.Y.Z -m "guiro X.Y.Z" && git push origin vX.Y.Z`.

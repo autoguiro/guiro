@@ -4,12 +4,14 @@
 
 To write a GUI test: explore the application with the MCP tools (`snapshot`, `selector_for`), then write the test with an SDK using selectors (never `eN` refs), actions (which wait by themselves) and `wait` for the expected state. No sleeps, no coordinates.
 
+To see what happened: set `GUIRO_VIDEO=retain-on-failure` for the test run (a failed test leaves an MP4 with the clicks and keys drawn in, a marked screenshot and the text tree), or, while exploring over MCP, pass `screenshot: true` to an action, or use `start_recording` and `stop_recording`.
+
 ## Docs
 
-- [Writing a GUI test](https://github.com/autoguiro/guiro/blob/master/docs/testing.md): explore with MCP, carry selectors, act and wait; the same test in four languages; errors; CI without network
+- [Writing a GUI test](https://github.com/autoguiro/guiro/blob/master/docs/testing.md): explore with MCP, carry selectors, act and wait; the same test in four languages; video and screenshots in reports; errors; CI without network
 - [Selectors](https://github.com/autoguiro/guiro/blob/master/docs/selectors.md): grammar, roles, attributes, quotes, `--source`
-- [MCP server](https://github.com/autoguiro/guiro/blob/master/docs/mcp.md): setup for Claude Code and other clients, the tools, refs, errors
-- [README](https://github.com/autoguiro/guiro/blob/master/README.md): install (one file), `guiro doctor`, CLI examples
+- [MCP server](https://github.com/autoguiro/guiro/blob/master/docs/mcp.md): setup for Claude Code and other clients, the tools, refs, screenshots after an action, recording, `--read-only`, errors
+- [README](https://github.com/autoguiro/guiro/blob/master/README.md): install (one file), `guiro doctor`, CLI examples, recording to MP4
 
 ## SDKs
 

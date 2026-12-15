@@ -22,8 +22,9 @@ Python, Go, TypeScript and .NET.
 Download one file from the
 [latest release](https://github.com/autoguiro/guiro/releases/latest) for your
 OS and put it on your `PATH`. There is nothing else to install: the Qt
-probes are inside the binary, and the OCR models are downloaded on first use
-(or ahead of time with `guiro fetch ocr`).
+probes are inside the binary, and the OCR models and the video codec are
+downloaded on first use (or ahead of time with `guiro fetch ocr` and
+`guiro fetch video`). `GUIRO_DOWNLOAD=0` forbids every download.
 
 | OS | File |
 |---|---|
@@ -32,8 +33,8 @@ probes are inside the binary, and the OCR models are downloaded on first use
 | macOS Apple silicon / Intel | `guiro-<version>-macos-arm64.tar.gz` / `-macos-x86_64.tar.gz` |
 
 ```sh
-tar -xzf guiro-0.2.2-linux-x86_64.tar.gz
-sudo install guiro-0.2.2-linux-x86_64/guiro /usr/local/bin/   # or anywhere on PATH
+tar -xzf guiro-*-linux-x86_64.tar.gz
+sudo install guiro-*-linux-x86_64/guiro /usr/local/bin/   # or anywhere on PATH
 ```
 
 `SHA256SUMS` in the release lists the sum of every file.
@@ -49,7 +50,7 @@ accessibility bus on Linux, the Accessibility and Screen Recording
 permissions on macOS, probe builds, OCR models. `guiro doctor <app>` says
 which sources one application has.
 
-## Five examples
+## Six examples
 
 ```sh
 # 1. What is running, and the map of one application.
@@ -71,6 +72,9 @@ guiro tree 'application[name="kesl-gui"]' --source probe
 guiro wait 'dialog[name="Scan complete"]' --timeout 60000
 guiro type "17*23" && guiro key enter
 guiro screenshot --app gnome-calculator -o calc.png
+
+# 6. Record a window to MP4, with guiro's clicks and keys drawn in.
+guiro record --app gnome-calculator -o calc.mp4 --duration 10
 ```
 
 The reading commands (`apps`, `tree`, `find`, `inspect`, `doctor`, `version`)
@@ -81,7 +85,8 @@ and the JSON shapes are fixed by the [contracts](docs/plan/contracts.md)
 ## Documentation
 
 - [Writing a GUI test](docs/testing.md) — explore with MCP, then a test in
-  Python, Go, TypeScript or C# that runs without the AI.
+  Python, Go, TypeScript or C# that runs without the AI, with a video of every
+  failed test.
 - [Selectors](docs/selectors.md) — how to name an element.
 - [MCP server](docs/mcp.md) — guiro for Claude Code and other MCP clients.
 - [Linux support matrix](docs/linux-matrix.md) — which desktop shells and
@@ -102,3 +107,16 @@ and the JSON shapes are fixed by the [contracts](docs/plan/contracts.md)
 Each SDK downloads the guiro binary of its own version, checks its sha256
 and starts `guiro serve` for the tests. [`llms.txt`](llms.txt) points an AI
 agent at all of this.
+
+## Third-party software
+
+**OpenH264 Video Codec provided by Cisco Systems, Inc.** Recording uses Cisco's
+OpenH264 library. guiro neither contains nor redistributes it: the first
+recording (or `guiro fetch video`) downloads Cisco's own binary from
+`ciscobinary.openh264.org`, checks its sha256 and keeps it in the guiro cache.
+It is licensed by Cisco under the
+[OpenH264 binary license](THIRD-PARTY.txt). Its H.264 patent licence covers
+that binary only, and not every commercial use of the videos: read it before you
+sell or broadcast them. To go without it, do not record;
+`GUIRO_DOWNLOAD=0` forbids the download, and deleting `codecs/` in the guiro
+cache removes it.
