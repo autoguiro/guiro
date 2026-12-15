@@ -43,6 +43,10 @@ For an agent that only has to look, start the server with `--read-only`:
 claude mcp add guiro -- guiro mcp --read-only
 ```
 
+or put `read_only = true` into the config (`guiro config path`), which holds for
+every `guiro mcp` and `guiro serve` of yours. An administrator can set it for all
+users in `/etc/guiro/config.toml` on Linux and macOS.
+
 Only `list_apps`, `snapshot`, `screenshot`, `find`, `inspect`, `wait_for`,
 `doctor` and `selector_for` are offered then; there is no launching, closing,
 clicking, typing or recording. An agent that has to act gets the rights of the

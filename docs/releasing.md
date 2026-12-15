@@ -20,9 +20,21 @@ fixed, because every SDK package embeds the sha256 table of the guiro release.
    |---|---|
    | `guiro-X.Y.Z-<os>-<arch>.gz` | the SDKs (§11.6) |
    | `guiro-X.Y.Z-<os>-<arch>.tar.gz`, `…-windows-….zip` | people |
+   | `guiro-X.Y.Z-linux-<arch>.deb`, `.rpm` | people: `packaging/linux`, made with nfpm |
+   | `guiro-X.Y.Z-windows-<arch>-setup.exe` | people: `packaging/windows`, Inno Setup |
+   | `guiro-X.Y.Z-macos-<arch>.dmg` | people: `packaging/macos`, a `.pkg` inside |
    | `checksums.json` | sha256 of the unpacked binaries; embedded in SDK packages |
    | `SHA256SUMS` | sha256 of every release file |
    | `guiro-conformance-X.Y.Z.tar.gz` | the conformance suite the SDK CIs run |
+
+   Each installer is installed, used, installed again and (but for macOS)
+   removed on its own OS first: `packaging/check.sh`. None is signed, there are
+   no certificates. Each file of a release has a build attestation
+   (`gh attestation verify`).
+
+   The actions in the workflows are pinned to commits and `aqtinstall` and
+   `nfpm` to versions. Before a release, look whether they have newer ones.
+   `audit.yml` checks the crates for known vulnerabilities every week.
 
 ## 2. SDKs
 

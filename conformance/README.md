@@ -97,6 +97,10 @@ wait at most 10 s.
 Send `POST /v1/shutdown` (with the token). The server must answer 200, exit
 with code 0 within 10 s, and the state file must be gone.
 
+The server is started with `GUIRO_CONFIG_DIR` pointing to a directory that does
+not exist and without `GUIRO_TOKEN`: the suite checks guiro, not the config of
+whoever runs it.
+
 ## What the suite covers, and what it cannot
 
 Every endpoint of §10.3, the security checks of §10.2 (token, `Origin`,
