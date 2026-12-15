@@ -257,6 +257,19 @@ pub fn capture_screen() -> Result<Image> {
     capture_rect(rect)
 }
 
+/// The screen position of the top-left pixel of [`capture_screen`]: the
+/// virtual screen starts left of or above the primary monitor when another one
+/// is placed there.
+pub(crate) fn screen_origin() -> (i32, i32) {
+    // SAFETY: plain metric queries.
+    unsafe {
+        (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+        )
+    }
+}
+
 /// What the screen shows in `rect` (screen coordinates).
 fn capture_rect(rect: Bounds) -> Result<Image> {
     grab(rect.w, rect.h, |dc| {

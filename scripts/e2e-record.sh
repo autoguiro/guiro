@@ -1,20 +1,32 @@
 #!/usr/bin/env bash
-# Acceptance for batch 25: `guiro record` keeps 10 fps for a minute, draws
-# every click where it was made (within 4 px) and never shows a password.
+# Acceptance for batches 25 (Linux) and 27 (macOS): `guiro record` keeps 10 fps
+# for a minute, draws every click where it was made (within 4 px) and never
+# shows a password.
 #
-#   scripts/e2e-record.sh [calculator|kesl|xephyr]...      (all by default)
+#   scripts/e2e-record.sh [target]...      (all of the OS by default)
 #
+# Linux:
 #   calculator  gnome-calculator under XWayland on a Wayland session,
 #               `record --screen` (the portal's stream), clicks 7 + 5 =.
 #   kesl        kesl-gui with the Qt probe (GUIRO_PROBE_DIR),
 #               `record --app kesl-gui`, clicks Scan, Update and View.
 #   xephyr      an X11 session in a nested Xephyr: tests/apps/gtk3-sample.py,
 #               clicks, typed text and a password, `record --app guiro-sample`.
+# macOS (over SSH the shell needs Screen Recording and Accessibility, i.e.
+# `/usr/libexec/sshd-keygen-wrapper`; `guiro doctor` says):
+#   textedit    TextEdit with a file of its own: `record --app TextEdit`,
+#               clicks, typed text, cmd+s.
+#   maccalc     Calculator, `record --app Calculator`, clicks 7 + 5 =.
+#   macqt       the Qt 5 test application with the probe (QT_APP, GUIRO_PROBE_DIR),
+#               `record --app` of it, clicks Greet and Remember.
+#   macsample   tests/apps/macos-sample.swift (built with swiftc): clicks, typed
+#               text and a password in an NSSecureTextField.
 #
 # Run it inside the graphical session (or with its DISPLAY, XAUTHORITY,
 # WAYLAND_DISPLAY, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS and
-# XDG_SESSION_TYPE). GUIRO=path of the binary, SECONDS_EACH=60, OUT=directory
-# for the videos and the checked frames, KESL_GUI=path of kesl-gui.
+# XDG_SESSION_TYPE; on a Mac over SSH nothing is needed). GUIRO=path of the
+# binary, SECONDS_EACH=60, OUT=directory for the videos and the checked frames,
+# KESL_GUI=path of kesl-gui, QT_APP=path of the Qt 5 test application (macOS).
 set -uo pipefail
 
 GUIRO="${GUIRO:-guiro}"
@@ -29,7 +41,22 @@ mkdir -p "$OUT"
 step() { printf '\n== %s\n' "$*"; }
 say() { printf '   %s\n' "$*"; }
 fail() { say "FAILED: $*"; failed=1; }
-now_ms() { date +%s%3N; }
+if [ "$(uname -s)" = Darwin ]; then
+    # BSD date has no %N.
+    now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
+    file_size() { stat -f %z "$1"; }
+    run_journal() {
+        if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+            echo "$XDG_RUNTIME_DIR/guiro/marks.jsonl"
+        else
+            echo "${TMPDIR:-/tmp}/guiro-$(id -u)/marks.jsonl"
+        fi
+    }
+else
+    now_ms() { date +%s%3N; }
+    file_size() { stat -c %s "$1"; }
+    run_journal() { echo "$XDG_RUNTIME_DIR/guiro/marks.jsonl"; }
+fi
 
 stop_started() {
     for pid in "${pids[@]:-}"; do
@@ -107,7 +134,7 @@ at_second() {
 finish() {
     wait "$REC" || { fail "record exited $?"; cat "$OUT/record.err"; return; }
     say "$(tr -d ' \n' <"$OUT/record.json")"
-    say "size $(stat -c %s "$VIDEO") bytes"
+    say "size $(file_size "$VIDEO") bytes"
     python3 -I "$HERE/e2e-record-check.py" "$GUIRO" "$VIDEO" "$OUT/record.json" \
         "$OUT/clicks" "$1" "$2" | sed 's/^/   /'
     [ "${PIPESTATUS[0]}" -eq 0 ] || failed=1
@@ -204,7 +231,8 @@ xephyr_run() {
         second=$((second + 3))
     done
     # Synthetic values: the second one must not reach the video or the marks.
-    local secret="sw0rdf1sh-record" journal="$XDG_RUNTIME_DIR/guiro/marks.jsonl"
+    local secret="sw0rdf1sh-record" journal
+    journal=$(run_journal)
     at_second 18
     "$GUIRO" type "hello" --into "$app >> *[name=\"display\"]" >/dev/null || fail "type"
     at_second 24
@@ -228,7 +256,149 @@ xephyr_run() {
         say "look at $OUT/password.png: the field and the plaque show bullets"
 }
 
-for target in "${@:-calculator kesl xephyr}"; do
+# ---- macOS (batch 27) ----
+
+# Where the window of the application APP (a selector) starts, in points from
+# the top-left of the main display: the origin of a `record --app` picture.
+mac_origin() {
+    "$GUIRO" find "$1 > window:nth(1)" --format json | python3 -c '
+import json, sys
+b = json.load(sys.stdin)["nodes"][0]["bounds"]
+print(b["x"], b["y"])'
+}
+
+textedit() {
+    step "TextEdit, record --app TextEdit, text typed and saved with cmd+s"
+    local note="$OUT/guiro-e2e-note.txt"
+    printf 'guiro\n' >"$note"
+    open -a TextEdit "$note"
+    local app='application[name="TextEdit"]'
+    local text="$app >> window[name=\"guiro-e2e-note.txt\"] >> edit"
+    "$GUIRO" wait "$text" --timeout 15000 >/dev/null || { fail "no TextEdit window of the note"; return; }
+    sleep 1
+    local origin
+    origin=$(mac_origin "$app >> window[name=\"guiro-e2e-note.txt\"]")
+    [ -n "$origin" ] || { fail "no TextEdit window"; return; }
+    start_record textedit --app TextEdit || { fail "record did not start"; return; }
+    at_second 3
+    click "$text"
+    at_second 9
+    "$GUIRO" type " hello from guiro" --into "$text" >/dev/null || fail "type"
+    at_second 15
+    "$GUIRO" key cmd+s >/dev/null || fail "cmd+s"
+    at_second 21
+    click "$text"
+    at_second $((SECONDS_EACH - 6))
+    click "$text"
+    # shellcheck disable=SC2086
+    finish $origin
+    "$GUIRO" key cmd+w >/dev/null 2>&1
+    rm -f "$note"
+}
+
+maccalc() {
+    step "Calculator, record --app Calculator"
+    open -a Calculator
+    local app='application[name="Calculator"]'
+    "$GUIRO" wait "$app >> button[name=\"7\"]" --timeout 15000 >/dev/null || { fail "no Calculator"; return; }
+    sleep 1
+    local origin
+    origin=$(mac_origin "$app")
+    [ -n "$origin" ] || { fail "no Calculator window"; return; }
+    start_record maccalc --app Calculator || { fail "record did not start"; return; }
+    clicks_twice "$app >> button[name=\"7\"]" "$app >> button[name=\"Add\"]" \
+        "$app >> button[name=\"5\"]" "$app >> button[name=\"Equals\"]"
+    # shellcheck disable=SC2086
+    finish $origin
+}
+
+macqt() {
+    step "the Qt 5 test application with the probe, record --app"
+    local qt="${QT_APP:-$HOME/guiro_qt5_testapp}"
+    [ -x "$qt" ] || { fail "no Qt test application: QT_APP=$qt"; return; }
+    "$GUIRO" launch -- "$qt" >"$OUT/qt.log" 2>&1 || { fail "launch: $(cat "$OUT/qt.log")"; return; }
+    sed -n 's/^/   /;1,2p' "$OUT/qt.log"
+    local name app
+    name=$(basename "$qt")
+    app="application[name=\"$name\"]"
+    pids+=("$(pgrep -x "$name" | head -1)")
+    "$GUIRO" wait "$app >> button[name=\"Greet\"]" --timeout 20000 >/dev/null || { fail "no Qt window"; return; }
+    sleep 1
+    local origin
+    origin=$(mac_origin "$app")
+    [ -n "$origin" ] || { fail "no Qt window"; return; }
+    start_record macqt --app "$name" || { fail "record did not start"; return; }
+    at_second 3
+    click "$app >> *[name=\"Greet\"]"
+    at_second 6
+    click "$app >> *[name=\"Remember\"]"
+    # The probe's own action (in process): a frame around Greet, no position to measure.
+    at_second 12
+    "$GUIRO" do invoke "application[name=\"guiro-qt5-testapp\"] >> button[name=\"Greet\"]" --source probe >/dev/null ||
+        say "no invoke through the probe (not checked)"
+    at_second 18
+    click "$app >> *[name=\"Greet\"]"
+    at_second $((SECONDS_EACH - 6))
+    click "$app >> *[name=\"Remember\"]"
+    # shellcheck disable=SC2086
+    finish $origin
+}
+
+macsample() {
+    step "tests/apps/macos-sample.swift with text and a password"
+    local exe="$OUT/guiro-sample-mac"
+    swiftc -O "$HERE/../tests/apps/macos-sample.swift" -o "$exe" 2>"$OUT/swiftc.log" || { fail "swiftc: $(head -5 "$OUT/swiftc.log")"; return; }
+    "$exe" >"$OUT/sample.log" 2>&1 &
+    pids+=($!)
+    local app='application[name="guiro-sample-mac"]'
+    "$GUIRO" wait "$app >> *[name=\"password\"]" --timeout 15000 >/dev/null || { fail "no sample"; return; }
+    sleep 1
+    local origin
+    origin=$(mac_origin "$app")
+    [ -n "$origin" ] || { fail "no sample window"; return; }
+    if "$GUIRO" find "$app >> *[name=\"password\"]" --format json | grep -q protected; then
+        say "the password field is protected"
+    else
+        fail "the password field is not protected"
+    fi
+    start_record macsample --app guiro-sample-mac || { fail "record did not start"; return; }
+    local second=3 key
+    for key in 7 + 5 =; do
+        at_second "$second"
+        click "$app >> button[name=\"$key\"]"
+        second=$((second + 3))
+    done
+    # Synthetic values: the second one must not reach the video or the marks.
+    local secret="sw0rdf1sh-record" journal
+    journal=$(run_journal)
+    at_second 18
+    "$GUIRO" type "hello" --into "$app >> *[name=\"display\"]" >/dev/null || fail "type"
+    at_second 24
+    "$GUIRO" type "$secret" --into "$app >> *[name=\"password\"]" >/dev/null || fail "type password"
+    local typed=$(($(now_ms) - T0 + 500))
+    sleep 0.3
+    cp "$journal" "$OUT/marks.jsonl" 2>/dev/null
+    if grep -q "$secret" "$OUT/marks.jsonl"; then
+        fail "the password is in the marks journal"
+    elif ! grep -q '•' "$OUT/marks.jsonl"; then
+        fail "the journal holds no masked text for the password"
+    else
+        say "password: masked in the marks journal"
+    fi
+    at_second $((SECONDS_EACH > 34 ? SECONDS_EACH - 6 : 28))
+    click "$app >> button[name=\"C\"]"
+    # shellcheck disable=SC2086
+    finish $origin
+    "$GUIRO" frame "$VIDEO" --at "$typed" -o "$OUT/password.png" >/dev/null 2>&1 &&
+        say "look at $OUT/password.png: the field and the plaque show bullets"
+}
+
+if [ "$(uname -s)" = Darwin ]; then
+    default_targets="textedit maccalc macqt macsample"
+else
+    default_targets="calculator kesl xephyr"
+fi
+for target in "${@:-$default_targets}"; do
     for name in $target; do
         "$name"
         stop_started

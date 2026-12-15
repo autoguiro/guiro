@@ -298,8 +298,10 @@ fn snapshot(hello: &Hello, tree: TreeReply) -> Snapshot {
         tree.app.clone()
     };
     let platform = tree.platform.as_deref().or(hello.platform.as_deref());
-    // Window positions are global on X11 only (§1); `wayland` gives none.
-    let global = platform.is_none_or(|name| name == "xcb");
+    // Window positions are global on X11 and Windows (§1: the client area in
+    // screen pixels, which a Qt without high-DPI scaling reports as they are);
+    // `wayland` gives none.
+    let global = platform.is_none_or(|name| matches!(name, "xcb" | "windows"));
 
     let mut app_node = Node::new(Role::Application, Source::Probe);
     app_node.name = Some(app.clone()).filter(|name| !name.is_empty());

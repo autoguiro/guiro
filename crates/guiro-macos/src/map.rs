@@ -203,6 +203,11 @@ pub(crate) fn states(attrs: &Attrs, role: Role) -> BTreeSet<State> {
     set(role == Role::Edit && enabled, State::Editable);
     set(attrs.modal == Some(true), State::Modal);
     set(attrs.busy == Some(true), State::Busy);
+    // A password field: AX gives its text as bullets, and the marks must draw bullets too.
+    set(
+        attrs.subrole.as_deref() == Some("AXSecureTextField"),
+        State::Protected,
+    );
     out
 }
 
@@ -405,6 +410,16 @@ mod tests {
         }
         let covered: BTreeSet<Role> = witnesses.iter().map(|(role, _)| *role).collect();
         assert_eq!(covered.len(), 39, "every role of §2");
+    }
+
+    /// Measured on macOS 26: the login field of a dialog is an `AXTextField` whose
+    /// `AXSubrole` is `AXSecureTextField`.
+    #[test]
+    fn a_secure_text_field_is_protected() {
+        let secure = of("AXTextField", Some("AXSecureTextField"));
+        assert_eq!(role("AXTextField", Some("AXSecureTextField")), Role::Edit);
+        assert!(states(&secure, Role::Edit).contains(&State::Protected));
+        assert!(!states(&of("AXTextField", None), Role::Edit).contains(&State::Protected));
     }
 
     #[test]

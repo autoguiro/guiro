@@ -7,14 +7,14 @@ use std::time::{Duration, Instant};
 
 use guiro_core::{
     Action, ActionKind, ActionOutcome, Bounds, Check, Chord, Error, ErrorCode, Event, EventKind,
-    Handle, Image, Node, Provider, Result, Shot, State, Via, label,
+    FrameSource, Handle, Image, Node, Provider, Result, Shot, State, Via, label,
 };
 use windows::Win32::Foundation::POINT;
 
 use crate::com::{ComThread, com_error};
 use crate::events::Raw;
 use crate::uia::{Elem, Uia};
-use crate::{act, capture, input, process};
+use crate::{act, capture, input, process, stream};
 
 /// Applications are processes with top-level windows (`app:<pid>`); their
 /// children are those windows, and below them every element is addressed by
@@ -65,6 +65,64 @@ impl UiaProvider {
             .data::<Elem>()
             .cloned()
             .ok_or_else(|| Error::stale(format!("{handle:?} is not a UIA element")))
+    }
+
+    /// The `HWND` of the first window of the application named `name` (or
+    /// with that pid): what `screenshot --app` captures.
+    fn window_of(&self, name: &str) -> Result<u64> {
+        let wanted = name.to_lowercase();
+        let pids: Vec<u32> = self
+            .apps()?
+            .into_iter()
+            .filter(|(_, app)| {
+                app.name
+                    .as_deref()
+                    .is_some_and(|have| have.to_lowercase() == wanted)
+                    || app.pid.is_some_and(|pid| pid.to_string() == wanted)
+            })
+            .filter_map(|(_, app)| app.pid)
+            .collect();
+        capture::top_windows()
+            .iter()
+            .find(|window| pids.contains(&window.pid) || window.app.to_lowercase() == wanted)
+            .map(|window| window.id)
+            .ok_or_else(|| {
+                Error::not_found(format!("no application or window named {name:?}")).with_fix(
+                    "`guiro apps` lists the applications; a minimised window shows nothing \
+                     to capture",
+                )
+            })
+    }
+
+    /// The window an element is in, and the element's place in that
+    /// window's picture.
+    fn element_in_window(&self, handle: &Handle) -> Result<(u64, Bounds)> {
+        let node = self.node(handle)?;
+        let what = label(node.role, node.name.as_deref());
+        let bounds = node
+            .bounds
+            .ok_or_else(|| Error::unsupported(format!("{what} has no place on the screen")))?;
+        let elem = Self::elem(handle)?;
+        let hwnd = self.com.run(move |uia| {
+            Ok(uia
+                .root_window(elem.element.get())?
+                .map(|hwnd| hwnd.0 as u64))
+        })?;
+        let Some(id) = hwnd else {
+            return Err(Error::unsupported(format!(
+                "{what} is not inside a window that could be captured"
+            )));
+        };
+        let frame = capture::frame(windows::Win32::Foundation::HWND(id as *mut _))
+            .ok_or_else(|| Error::stale(format!("the window of {what} is gone")))?;
+        Ok((
+            id,
+            Bounds {
+                x: bounds.x - frame.x,
+                y: bounds.y - frame.y,
+                ..bounds
+            },
+        ))
     }
 }
 
@@ -398,60 +456,68 @@ impl Provider for UiaProvider {
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
         match shot {
             Shot::Screen => capture::capture_screen(),
-            Shot::App(name) => {
-                let wanted = name.to_lowercase();
-                let pids: Vec<u32> = self
-                    .apps()?
-                    .into_iter()
-                    .filter(|(_, app)| {
-                        app.name
-                            .as_deref()
-                            .is_some_and(|have| have.to_lowercase() == wanted)
-                            || app.pid.is_some_and(|pid| pid.to_string() == wanted)
-                    })
-                    .filter_map(|(_, app)| app.pid)
-                    .collect();
-                let windows = capture::top_windows();
-                let window = windows
-                    .iter()
-                    .find(|window| {
-                        pids.contains(&window.pid) || window.app.to_lowercase() == wanted
-                    })
-                    .ok_or_else(|| {
-                        Error::not_found(format!("no application or window named {name:?}"))
-                            .with_fix(
-                                "`guiro apps` lists the applications; a minimised window \
-                                 shows nothing to capture",
-                            )
-                    })?;
-                capture::capture_window(window.id)
-            }
+            Shot::App(name) => capture::capture_window(self.window_of(name)?),
             Shot::Element(handle) => {
-                let node = self.node(handle)?;
-                let what = label(node.role, node.name.as_deref());
-                let bounds = node.bounds.ok_or_else(|| {
-                    Error::unsupported(format!("{what} has no place on the screen"))
-                })?;
-                let elem = Self::elem(handle)?;
-                let hwnd = self.com.run(move |uia| {
-                    Ok(uia
-                        .root_window(elem.element.get())?
-                        .map(|hwnd| hwnd.0 as u64))
-                })?;
-                let Some(id) = hwnd else {
-                    return Err(Error::unsupported(format!(
-                        "{what} is not inside a window that could be captured"
-                    )));
-                };
-                let frame = capture::frame(windows::Win32::Foundation::HWND(id as *mut _))
-                    .ok_or_else(|| Error::stale(format!("the window of {what} is gone")))?;
-                capture::capture_window(id)?.crop(Bounds {
-                    x: bounds.x - frame.x,
-                    y: bounds.y - frame.y,
-                    ..bounds
-                })
+                let (id, crop) = self.element_in_window(handle)?;
+                capture::capture_window(id)?.crop(crop)
             }
         }
+    }
+
+    /// The shot and the screen position of its top-left pixel: the window's
+    /// visible frame (plus the element's place in it) or the virtual screen's
+    /// corner. Marks (§12) are placed by it, not by the UIA rectangle of the
+    /// window, which is not the frame that was printed.
+    fn screenshot_at(&self, shot: &Shot) -> Result<(Image, Option<(i32, i32)>)> {
+        let origin_of = |id: u64, crop: Option<Bounds>| {
+            capture::frame(windows::Win32::Foundation::HWND(id as *mut _)).map(|frame| {
+                let (dx, dy) = crop.map_or((0, 0), |crop| (crop.x, crop.y));
+                (frame.x + dx, frame.y + dy)
+            })
+        };
+        match shot {
+            Shot::Screen => Ok((capture::capture_screen()?, Some(capture::screen_origin()))),
+            Shot::App(name) => {
+                let id = self.window_of(name)?;
+                let origin = origin_of(id, None);
+                Ok((capture::capture_window(id)?, origin))
+            }
+            Shot::Element(handle) => {
+                let (id, crop) = self.element_in_window(handle)?;
+                let origin = origin_of(id, Some(crop));
+                Ok((capture::capture_window(id)?.crop(crop)?, origin))
+            }
+        }
+    }
+
+    /// Batch 26: `Windows.Graphics.Capture` streams the window or the
+    /// monitor; where it cannot (old Windows, several monitors, a window it
+    /// gives nothing for, `GUIRO_FRAMES=poll`), the recording polls
+    /// `screenshot`.
+    fn frames(&self, shot: &Shot, fps: u32) -> Result<Option<Box<dyn FrameSource + '_>>> {
+        if std::env::var("GUIRO_FRAMES").is_ok_and(|value| value == "poll") {
+            return Ok(None);
+        }
+        let target = match shot {
+            Shot::Screen => match stream::single_monitor() {
+                Some(target) => target,
+                None => return Ok(None),
+            },
+            Shot::App(name) => stream::Target::Window {
+                id: self.window_of(name)?,
+                crop: None,
+            },
+            Shot::Element(handle) => {
+                let (id, crop) = self.element_in_window(handle)?;
+                stream::Target::Window {
+                    id,
+                    crop: Some(crop),
+                }
+            }
+        };
+        Ok(stream::open(target, fps)
+            .ok()
+            .map(|stream| Box::new(stream) as Box<dyn FrameSource>))
     }
 
     fn subscribe(&self, kinds: &[EventKind]) -> Result<()> {

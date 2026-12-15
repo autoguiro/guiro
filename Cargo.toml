@@ -113,6 +113,19 @@ windows = { version = "0.62", default-features = false, features = [
     "Graphics_Imaging",
     "Media_Ocr",
     "Storage_Streams",
+    # Batch 26: frames for recording from Windows.Graphics.Capture.
+    "Graphics",
+    "Graphics_Capture",
+    "Graphics_DirectX",
+    "Graphics_DirectX_Direct3D11",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics",
+    "Win32_System_WinRT_Graphics_Capture",
 ] }
 windows-core = { version = "0.62", default-features = false, features = ["std"] }
 # D5 (macOS, batch 13): objc2 bindings, only the frameworks and classes used.
@@ -177,7 +190,26 @@ objc2-screen-capture-kit = { version = "0.3", default-features = false, features
     "SCScreenshotManager",
     "SCShareableContent",
     "SCStream",
+    # Batch 27: SCStream delivers CMSampleBuffers to an SCStreamOutput on a queue.
+    "dispatch2",
+    "objc2-core-media",
 ] }
+# Batch 27: the sample buffers of the ScreenCaptureKit stream (recording frames).
+objc2-core-media = { version = "0.3", default-features = false, features = [
+    "std",
+    "CMSampleBuffer",
+    "CMTime",
+    "objc2-core-video",
+] }
+objc2-core-video = { version = "0.3", default-features = false, features = [
+    "std",
+    "CVBase",
+    "CVBuffer",
+    "CVImageBuffer",
+    "CVPixelBuffer",
+    "CVReturn",
+] }
+dispatch2 = { version = "0.3", default-features = false, features = ["std", "objc2"] }
 objc2-vision = { version = "0.3", default-features = false, features = [
     "std",
     "objc2-core-foundation",

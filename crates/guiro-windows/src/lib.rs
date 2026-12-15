@@ -33,6 +33,8 @@ mod process;
 #[cfg(target_os = "windows")]
 mod provider;
 #[cfg(target_os = "windows")]
+mod stream;
+#[cfg(target_os = "windows")]
 mod uia;
 
 #[cfg(target_os = "windows")]

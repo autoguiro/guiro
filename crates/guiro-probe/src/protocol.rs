@@ -20,8 +20,8 @@ pub struct Hello {
     pub pid: u32,
     #[serde(default)]
     pub app: String,
-    /// The Qt platform plugin (`xcb`, `wayland`): window geometry is global
-    /// only on X11 (§1 `bounds`).
+    /// The Qt platform plugin (`xcb`, `windows`, `wayland`): window geometry
+    /// is global on X11 and Windows, not on Wayland (§1 `bounds`).
     #[serde(default)]
     pub platform: Option<String>,
     pub protocol: u32,

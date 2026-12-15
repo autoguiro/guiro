@@ -19,9 +19,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEINPUT, MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_CAPITAL, VkKeyScanExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SetCursorPos,
-    SetForegroundWindow, WindowFromPoint,
+    GA_ROOT, GUITHREADINFO, GetAncestor, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics,
+    GetWindowThreadProcessId, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN, SetCursorPos, SetForegroundWindow, WindowFromPoint,
 };
 
 use crate::keys::{self, Stroke, Typed};
@@ -137,7 +137,7 @@ pub(crate) fn type_text(text: &str) -> Result<()> {
     Ok(())
 }
 
-/// The keyboard layout of the foreground window's thread and Caps Lock.
+/// The keyboard layout of the thread that gets the keys, and Caps Lock.
 struct Layout {
     hkl: HKL,
     caps: bool,
@@ -147,7 +147,18 @@ impl Layout {
     fn of_foreground() -> Self {
         // SAFETY: plain queries about the foreground window and key state.
         unsafe {
-            let thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+            let mut thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+            // The keys go to the focused control, and a layout belongs to its
+            // thread: Windows 11 Notepad's frame thread answers with a layout
+            // the user left long ago (Spanish) while its editor's thread has
+            // the one in use (Russian), so "Hello" came out as "Руддщ".
+            let mut info = GUITHREADINFO {
+                cbSize: u32::try_from(std::mem::size_of::<GUITHREADINFO>()).unwrap_or(72),
+                ..Default::default()
+            };
+            if GetGUIThreadInfo(thread, &raw mut info).is_ok() && !info.hwndFocus.is_invalid() {
+                thread = GetWindowThreadProcessId(info.hwndFocus, None);
+            }
             Self {
                 hkl: GetKeyboardLayout(thread),
                 caps: GetKeyState(i32::from(VK_CAPITAL.0)) & 1 != 0,

@@ -8,13 +8,14 @@ use std::time::{Duration, Instant};
 
 use guiro_core::{
     Action, ActionKind, ActionOutcome, Bounds, Check, Chord, Error, ErrorCode, Event, EventKind,
-    Handle, Image, MouseButton, Node, Provider, Result, Role, Shot, Source, State, Via, label,
+    FrameSource, Handle, Image, MouseButton, Node, Provider, Result, Role, Shot, Source, State,
+    Via, label,
 };
 
 use crate::apps::{self, Running};
 use crate::ax::{self, Ax, Elem};
 use crate::events::Events;
-use crate::{act, capture, input, map};
+use crate::{act, capture, input, map, stream};
 
 /// Applications are regular processes (`app:<pid>`); their children are what
 /// `AXChildren` of the application element lists (windows, the menu bar),
@@ -435,6 +436,54 @@ impl AxProvider {
     }
 }
 
+/// The front window of the application `name` (its name, pid or bundle id).
+fn app_window(name: &str) -> Result<capture::TopWindow> {
+    let wanted = name.to_lowercase();
+    let pids: Vec<u32> = apps::running()
+        .into_iter()
+        .filter(|app| {
+            app.name.to_lowercase() == wanted
+                || app.pid.to_string() == wanted
+                || app.bundle_id.as_deref().map(str::to_lowercase) == Some(wanted.clone())
+        })
+        .map(|app| app.pid)
+        .collect();
+    capture::top_windows()
+        .into_iter()
+        .find(|window| pids.contains(&window.pid) || window.app.to_lowercase() == wanted)
+        .ok_or_else(|| {
+            Error::not_found(format!("no application or window named {name:?}")).with_fix(
+                "`guiro apps` lists the applications; a minimised or hidden \
+                 window shows nothing to capture",
+            )
+        })
+}
+
+impl AxProvider {
+    /// The window an element is in and where it is inside it, in points.
+    fn element_window(&self, handle: &Handle) -> Result<(capture::TopWindow, Bounds)> {
+        let node = self.node(handle)?;
+        let what = label(node.role, node.name.as_deref());
+        let bounds = node
+            .bounds
+            .filter(|b| b.w > 0 && b.h > 0)
+            .ok_or_else(|| Error::unsupported(format!("{what} has no place on the screen")))?;
+        let pid = node.pid.unwrap_or_default();
+        let window = capture::window_at(pid, bounds.x + bounds.w / 2, bounds.y + bounds.h / 2)
+            .ok_or_else(|| {
+                Error::unsupported(format!(
+                    "{what} is not inside a window on screen that could be captured"
+                ))
+            })?;
+        let crop = Bounds {
+            x: bounds.x - window.rect.x,
+            y: bounds.y - window.rect.y,
+            ..bounds
+        };
+        Ok((window, crop))
+    }
+}
+
 impl Provider for AxProvider {
     fn apps(&self) -> Result<Vec<(Handle, Node)>> {
         Ok(apps::running()
@@ -618,52 +667,42 @@ impl Provider for AxProvider {
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
         match shot {
             Shot::Screen => capture::capture_screen(),
-            Shot::App(name) => {
-                let wanted = name.to_lowercase();
-                let pids: Vec<u32> = apps::running()
-                    .into_iter()
-                    .filter(|app| {
-                        app.name.to_lowercase() == wanted
-                            || app.pid.to_string() == wanted
-                            || app.bundle_id.as_deref().map(str::to_lowercase)
-                                == Some(wanted.clone())
-                    })
-                    .map(|app| app.pid)
-                    .collect();
-                let window = capture::top_windows()
-                    .into_iter()
-                    .find(|window| {
-                        pids.contains(&window.pid) || window.app.to_lowercase() == wanted
-                    })
-                    .ok_or_else(|| {
-                        Error::not_found(format!("no application or window named {name:?}"))
-                            .with_fix(
-                                "`guiro apps` lists the applications; a minimised or hidden \
-                                 window shows nothing to capture",
-                            )
-                    })?;
-                capture::capture_window(window.id)
-            }
+            Shot::App(name) => capture::capture_window(app_window(name)?.id),
             Shot::Element(handle) => {
-                let node = self.node(handle)?;
-                let what = label(node.role, node.name.as_deref());
-                let bounds = node.bounds.filter(|b| b.w > 0 && b.h > 0).ok_or_else(|| {
-                    Error::unsupported(format!("{what} has no place on the screen"))
-                })?;
-                let pid = node.pid.unwrap_or_default();
-                let window =
-                    capture::window_at(pid, bounds.x + bounds.w / 2, bounds.y + bounds.h / 2)
-                        .ok_or_else(|| {
-                            Error::unsupported(format!(
-                                "{what} is not inside a window on screen that could be captured"
-                            ))
-                        })?;
-                capture::capture_window(window.id)?.crop(Bounds {
-                    x: bounds.x - window.rect.x,
-                    y: bounds.y - window.rect.y,
-                    ..bounds
-                })
+                let (window, crop) = self.element_window(handle)?;
+                capture::capture_window(window.id)?.crop(crop)
             }
+        }
+    }
+
+    /// Batch 27: ScreenCaptureKit's `SCStream` pushes the screen or the
+    /// window as it changes, but only when asked for (`GUIRO_FRAMES=stream`):
+    /// it has not run on a Mac with a GPU, and on a Mac without Metal it
+    /// takes the window server down, so by default the recording polls
+    /// `screenshot` (4.7 fps of 10 on the test VM, `streams` below). A
+    /// missing Screen Recording permission is an error either way.
+    fn frames(&self, shot: &Shot, fps: u32) -> Result<Option<Box<dyn FrameSource + '_>>> {
+        if std::env::var("GUIRO_FRAMES").as_deref() != Ok("stream") {
+            return Ok(None);
+        }
+        let target = match shot {
+            Shot::Screen => stream::Target::Screen,
+            Shot::App(name) => stream::Target::Window {
+                id: app_window(name)?.id,
+                crop: None,
+            },
+            Shot::Element(handle) => {
+                let (window, crop) = self.element_window(handle)?;
+                stream::Target::Window {
+                    id: window.id,
+                    crop: Some(crop),
+                }
+            }
+        };
+        match stream::open(target, fps) {
+            Ok(stream) => Ok(Some(Box::new(stream))),
+            Err(err) if err.code == ErrorCode::PermissionDenied => Err(err),
+            Err(_) => Ok(None),
         }
     }
 

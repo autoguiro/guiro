@@ -30,6 +30,8 @@ mod input;
 pub mod ocr;
 #[cfg(target_os = "macos")]
 mod provider;
+#[cfg(target_os = "macos")]
+mod stream;
 
 #[cfg(target_os = "macos")]
 pub use capture::{

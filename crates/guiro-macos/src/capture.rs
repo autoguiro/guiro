@@ -33,7 +33,7 @@ use objc2_screen_capture_kit::{
 };
 
 /// `kCVPixelFormatType_32BGRA`.
-const PIXEL_FORMAT_BGRA: u32 = u32::from_be_bytes(*b"BGRA");
+pub(crate) const PIXEL_FORMAT_BGRA: u32 = u32::from_be_bytes(*b"BGRA");
 
 /// How long ScreenCaptureKit may take to answer one request.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -144,14 +144,14 @@ pub fn top_windows() -> Vec<TopWindow> {
 /// An `SCShareableContent` or a captured picture, carried off the dispatch
 /// queue the completion handler runs on. Both are immutable snapshots and
 /// their reference counts are atomic; exactly one thread uses each value.
-struct Handoff<T>(T);
+pub(crate) struct Handoff<T>(pub(crate) T);
 
 // SAFETY: see the type's documentation.
 unsafe impl<T> Send for Handoff<T> {}
 
 /// An `SCStreamError` as guiro reports it: a refusal of the user or of TCC
 /// is `permission_denied`.
-fn sc_error(what: &str, error: &NSError) -> Error {
+pub(crate) fn sc_error(what: &str, error: &NSError) -> Error {
     let code = error.code();
     let message = error.localizedDescription().to_string();
     // SCStreamErrorUserDeclined, SCStreamErrorMissingEntitlements.
@@ -163,7 +163,7 @@ fn sc_error(what: &str, error: &NSError) -> Error {
 }
 
 /// The on-screen windows and displays ScreenCaptureKit can capture.
-fn shareable() -> Result<Retained<SCShareableContent>> {
+pub(crate) fn shareable() -> Result<Retained<SCShareableContent>> {
     if !screen_recording() {
         return Err(no_screen_recording());
     }
@@ -192,10 +192,17 @@ fn shareable() -> Result<Retained<SCShareableContent>> {
         .0
 }
 
-/// One picture of what `filter` shows, `size` points large.
-fn screenshot(filter: &SCContentFilter, size: CGSize) -> Result<Image> {
-    // SAFETY: a fresh configuration, set before use and never changed after.
-    let config = unsafe {
+/// What a capture takes: a content filter and its size in points.
+pub(crate) struct Subject {
+    pub(crate) filter: Retained<SCContentFilter>,
+    pub(crate) size: CGSize,
+}
+
+/// The configuration of every capture: BGRA (never YUV, see the module
+/// documentation), no cursor, `size` points large, one pixel per point.
+pub(crate) fn configuration(size: CGSize) -> Retained<SCStreamConfiguration> {
+    // SAFETY: a fresh configuration, set before use.
+    unsafe {
         let config = SCStreamConfiguration::new();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         {
@@ -206,7 +213,12 @@ fn screenshot(filter: &SCContentFilter, size: CGSize) -> Result<Image> {
         config.setShowsCursor(false);
         config.setScalesToFit(true);
         config
-    };
+    }
+}
+
+/// One picture of what `filter` shows, `size` points large.
+fn screenshot(filter: &SCContentFilter, size: CGSize) -> Result<Image> {
+    let config = configuration(size);
     let (tx, rx) = mpsc::sync_channel::<Handoff<Result<CFRetained<CGImage>>>>(1);
     let handler = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
         let answer = match (NonNull::new(image), unsafe { Retained::retain(error) }) {
@@ -276,6 +288,12 @@ fn to_rgba(image: &CGImage) -> Result<Image> {
 /// gone or off screen.
 pub fn capture_window(id: u64) -> Result<Image> {
     let content = shareable()?;
+    let subject = window_subject(&content, id)?;
+    screenshot(&subject.filter, subject.size)
+}
+
+/// The window `id` of `content` and its frame size in points.
+pub(crate) fn window_subject(content: &SCShareableContent, id: u64) -> Result<Subject> {
     // SAFETY: plain getters of an immutable snapshot.
     let window: Retained<SCWindow> = unsafe { content.windows() }
         .iter()
@@ -287,7 +305,10 @@ pub fn capture_window(id: u64) -> Result<Image> {
     let filter = unsafe {
         SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window)
     };
-    screenshot(&filter, frame.size)
+    Ok(Subject {
+        filter,
+        size: frame.size,
+    })
 }
 
 /// The picture of the main display.
@@ -296,6 +317,12 @@ pub fn capture_window(id: u64) -> Result<Image> {
 /// As [`capture_window`].
 pub fn capture_screen() -> Result<Image> {
     let content = shareable()?;
+    let subject = screen_subject(&content)?;
+    screenshot(&subject.filter, subject.size)
+}
+
+/// The main display of `content` and its size in points.
+pub(crate) fn screen_subject(content: &SCShareableContent) -> Result<Subject> {
     let main = objc2_core_graphics::CGMainDisplayID();
     // SAFETY: plain getters of an immutable snapshot.
     let displays = unsafe { content.displays() };
@@ -311,7 +338,10 @@ pub fn capture_screen() -> Result<Image> {
     let filter = unsafe {
         SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &display, &none)
     };
-    screenshot(&filter, frame.size)
+    Ok(Subject {
+        filter,
+        size: frame.size,
+    })
 }
 
 /// The top-level window an element belongs to: the window of `pid` whose

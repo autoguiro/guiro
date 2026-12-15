@@ -34,10 +34,24 @@ impl Transport for Replay {
 }
 
 fn provider(file: &str, done: &str) -> (ProbeProvider, Arc<Mutex<Vec<Value>>>) {
+    provider_on(file, done, None)
+}
+
+/// The recorded application as if the Qt platform plugin were `platform`.
+fn provider_on(
+    file: &str,
+    done: &str,
+    platform: Option<&str>,
+) -> (ProbeProvider, Arc<Mutex<Vec<Value>>>) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data")
         .join(file);
-    let recorded: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let mut recorded: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    if let Some(platform) = platform {
+        recorded["hello"]["platform"] = platform.into();
+        recorded["tree"]["platform"] = platform.into();
+    }
     let sent = Arc::new(Mutex::new(Vec::new()));
     let replay = Replay {
         hello: recorded["hello"].to_string(),
@@ -56,6 +70,19 @@ const OK: &str = r#"{"ok":true,"via":"semantic"}"#;
 fn one(provider: &ProbeProvider, selector: &str) -> (Handle, Node) {
     let found = find_one(provider, &Selector::parse(selector).unwrap()).unwrap();
     (found.handle, found.node)
+}
+
+/// Batch 26: the window's client area is in screen pixels on Windows as it is
+/// on X11, so marks and clicks by the probe's boxes land on the widget; on
+/// Wayland Qt gives no screen position.
+#[test]
+fn windows_and_x11_probe_boxes_are_on_the_screen_wayland_ones_are_not() {
+    for (platform, on_screen) in [("xcb", true), ("windows", true), ("wayland", false)] {
+        let (provider, _) = provider_on("testapp-qt5.9.5.json", OK, Some(platform));
+        let (_, greet) = one(&provider, r#"button[name="Greet"]"#);
+        assert_eq!(greet.bounds.is_some(), on_screen, "{platform}");
+        assert!(greet.window_bounds.is_some(), "{platform}");
+    }
 }
 
 #[test]
