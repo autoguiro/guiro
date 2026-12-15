@@ -45,7 +45,9 @@ const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 const LOAD_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The program as `CreateProcess` would find it: a path as given (relative
-/// to `cwd`), else `PATH` with `.exe` added when there is no extension.
+/// to `cwd`), else `PATH` with `.exe` added when there is no extension. A bare
+/// name is not looked for in `cwd`: that may be a folder of downloads or of
+/// somebody's project, with a program of that name in it.
 fn resolve(program: &str, cwd: Option<&Path>) -> Result<PathBuf> {
     let given = Path::new(program);
     let with_exe = |path: PathBuf| -> Option<PathBuf> {
@@ -65,11 +67,9 @@ fn resolve(program: &str, cwd: Option<&Path>) -> Result<PathBuf> {
         };
         return with_exe(path).ok_or_else(|| Error::not_found(format!("{program}: no such file")));
     }
-    let mut dirs: Vec<PathBuf> = cwd.map(Path::to_path_buf).into_iter().collect();
-    if let Some(paths) = std::env::var_os("PATH") {
-        dirs.extend(std::env::split_paths(&paths));
-    }
-    dirs.into_iter()
+    std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
         .find_map(|dir| with_exe(dir.join(program)))
         .ok_or_else(|| {
             Error::not_found(format!("{program} is not in PATH"))
@@ -109,16 +109,14 @@ pub fn launch_in(
         None => None,
     };
 
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let log = std::env::temp_dir().join(format!("guiro-launch-{stamp}.log"));
-    let out = std::fs::File::create(&log)
-        .map_err(|err| Error::internal(format!("cannot create {}: {err}", log.display())))?;
+    let (log, out) = guiro_core::launch_log()?;
     let err = out
         .try_clone()
         .map_err(|err| Error::internal(format!("log file: {err}")))?;
     let mut cmd = Command::new(&program);
+    for name in guiro_core::SECRET_ENV {
+        cmd.env_remove(name);
+    }
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(out)
@@ -438,6 +436,22 @@ mod tests {
             ErrorCode::NotFound
         );
         same_machine(&ping).unwrap();
+    }
+
+    #[test]
+    fn a_bare_name_is_not_taken_from_the_working_directory() {
+        let dir = std::env::temp_dir().join(format!("guiro-plant-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ping.exe"), "planted").unwrap();
+        std::fs::write(dir.join("guiro-no-such.exe"), "planted").unwrap();
+        assert!(!resolve("ping", Some(&dir)).unwrap().starts_with(&dir));
+        assert_eq!(
+            resolve("guiro-no-such", Some(&dir)).unwrap_err().code,
+            ErrorCode::NotFound
+        );
+        // Named with a path, it is meant.
+        assert!(resolve(r".\guiro-no-such.exe", Some(&dir)).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

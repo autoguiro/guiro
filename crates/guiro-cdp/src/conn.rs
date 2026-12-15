@@ -5,7 +5,7 @@
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use guiro_core::{Error, ErrorCode, Result};
 use serde_json::{Value, json};
@@ -15,6 +15,8 @@ use tungstenite::{Message, WebSocket};
 /// script (a breakpoint, a busy loop) should not hang guiro for good.
 const IO_TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+/// The list of pages is a few KB; more is not from a browser.
+const MAX_ANSWER: usize = 16 * 1024 * 1024;
 
 fn addr(port: u16) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
@@ -37,7 +39,50 @@ fn connect(port: u16) -> Result<TcpStream> {
         .and_then(|()| stream.set_write_timeout(Some(IO_TIMEOUT)))
         .map_err(|err| Error::internal(format!("socket: {err}")))?;
     let _ = stream.set_nodelay(true);
+    ours(port)?;
     Ok(stream)
+}
+
+/// The port of an application that has exited may be taken by a program of
+/// another user, who would then read what is typed into "the page".
+#[cfg(target_os = "linux")]
+fn ours(port: u16) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(me) = std::fs::metadata("/proc/self").map(|meta| meta.uid()) else {
+        return Ok(());
+    };
+    let owner = ["/proc/net/tcp", "/proc/net/tcp6"]
+        .iter()
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .find_map(|table| listener_uid(&table, port));
+    match owner {
+        Some(uid) if uid != me => Err(Error::new(
+            ErrorCode::PermissionDenied,
+            format!("port {port} is served by another user (uid {uid}), not by your application"),
+        )
+        .with_fix("start the application again with `guiro launch --cdp`")),
+        _ => Ok(()),
+    }
+}
+
+/// guiro offers `--cdp` on Linux only.
+#[cfg(not(target_os = "linux"))]
+#[allow(clippy::unnecessary_wraps)]
+fn ours(_port: u16) -> Result<()> {
+    Ok(())
+}
+
+/// Who listens on `port`, from a table of `/proc/net/tcp`:
+/// `sl local_address rem_address st tx:rx tr:tm retrnsmt uid …`, where the
+/// state `0A` is LISTEN.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn listener_uid(table: &str, port: u16) -> Option<u32> {
+    table.lines().find_map(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let (_, at) = fields.get(1)?.rsplit_once(':')?;
+        let listens = *fields.get(3)? == "0A" && u16::from_str_radix(at, 16) == Ok(port);
+        listens.then(|| fields.get(7)?.parse().ok())?
+    })
 }
 
 /// `GET <path>` from the DevTools HTTP server; the body.
@@ -52,7 +97,14 @@ pub fn http_get(port: u16, path: &str) -> Result<String> {
     // until the body has its `Content-Length`, not until EOF.
     let mut raw = Vec::new();
     let mut chunk = [0u8; 16 * 1024];
+    let deadline = Instant::now() + IO_TIMEOUT;
     loop {
+        // Each read has a limit of its own; so does the whole, in time and size.
+        if raw.len() > MAX_ANSWER || Instant::now() > deadline {
+            return Err(Error::internal(format!(
+                "port {port}: the answer to GET {path} does not end"
+            )));
+        }
         let read = stream.read(&mut chunk).map_err(|err| gone(port, &err))?;
         if read == 0 {
             break;
@@ -108,10 +160,11 @@ fn dechunk(body: &str) -> String {
         let Ok(size) = usize::from_str_radix(size.trim(), 16) else {
             break;
         };
-        if size == 0 || tail.len() < size {
+        // `None` past the end, or inside a character.
+        let (Some(part), true) = (tail.get(..size), size > 0) else {
             break;
-        }
-        out.push_str(&tail[..size]);
+        };
+        out.push_str(part);
         rest = tail[size..].trim_start_matches("\r\n");
     }
     out
@@ -283,6 +336,33 @@ mod tests {
     #[test]
     fn a_chunked_body_is_joined() {
         assert_eq!(dechunk("4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n"), "Wikipedia");
+        // A size that ends inside a character, or past the end: no panic.
+        assert_eq!(dechunk("1\r\né\r\n0\r\n\r\n"), "");
+        assert_eq!(dechunk("ffffffffffffffff\r\nx"), "");
+    }
+
+    #[test]
+    fn an_endless_answer_is_given_up() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n");
+            while stream.write_all(&[b' '; 64 * 1024]).is_ok() {}
+        });
+        let err = http_get(port, "/json/list").unwrap_err();
+        assert_eq!(err.code, ErrorCode::Internal);
+        assert!(err.message.contains("does not end"), "{}", err.message);
+    }
+
+    #[test]
+    fn the_listener_of_a_port_is_found_with_its_user() {
+        let table = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:2328 0100007F:C350 01 00000000:00000000 00:00000000 00000000  1000        0 11 1
+   1: 0100007F:2328 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 12 1
+";
+        assert_eq!(listener_uid(table, 9000), Some(1001));
+        assert_eq!(listener_uid(table, 9001), None);
     }
 
     #[test]

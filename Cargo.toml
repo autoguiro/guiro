@@ -232,8 +232,13 @@ base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # `ratatui::crossterm`, so the two versions cannot drift apart.
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 # Batch 16 (D14): `guiro serve`, the local HTTP API of contracts.md §10.
-# HTTP/1 only; no tracing, forms or WebSocket.
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+# HTTP/1 only. hyper itself rather than axum over it: the limits on time and
+# connections (batch 31) are set where the connection is accepted.
+hyper = { version = "1.13", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+http-body-util = { version = "0.1", default-features = false }
+# Batch 31: `config.toml`; only reads, a change of the token keeps the text.
+toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std"] }
 # The token of `guiro serve` (§10.2); already in the tree through rmcp.
 getrandom = "0.4"
 # `serve`: owner-only state file, `close` and `--exit-with` (kill, waitpid).

@@ -15,14 +15,14 @@ use crate::cli::Format;
 pub fn options(fps: u32, duration: Option<f64>, marks: bool) -> Result<Options> {
     let max = match duration {
         None => None,
-        Some(seconds) if seconds.is_finite() && seconds > 0.0 => {
-            Some(Duration::from_secs_f64(seconds))
-        }
-        Some(seconds) => {
-            return Err(Error::usage(format!(
-                "`--duration {seconds}` is not a positive number of seconds"
-            )));
-        }
+        Some(seconds) => match Duration::try_from_secs_f64(seconds) {
+            Ok(max) if !max.is_zero() => Some(max),
+            _ => {
+                return Err(Error::usage(format!(
+                    "`--duration {seconds}` is not a positive number of seconds"
+                )));
+            }
+        },
     };
     let options = Options { fps, marks, max };
     guiro_record::validate(&options)?;

@@ -508,7 +508,14 @@ fn create_private(path: &Path) -> std::io::Result<File> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    options.open(path)
+    let file = options.open(path)?;
+    // `mode` is for a new file; one that is replaced may be open to all.
+    #[cfg(unix)]
+    if file.metadata()?.is_file() {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(file)
 }
 
 /// `<cache>/guiro/recordings`: where MCP's `stop_recording` puts a video
@@ -525,7 +532,12 @@ pub fn recordings_dir() -> PathBuf {
 /// `internal` when the directory cannot be created.
 pub fn working_file() -> Result<PathBuf> {
     let dir = recordings_dir();
-    std::fs::create_dir_all(&dir)
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+        .create(&dir)
         .map_err(|err| Error::internal(format!("cannot create {}: {err}", dir.display())))?;
     Ok(dir.join(format!(
         ".recording-{}-{}.mp4",

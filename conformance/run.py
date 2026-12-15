@@ -55,6 +55,11 @@ def matches(expected, actual, path="$"):
     return [] if ok else [f"{path}: expected {json.dumps(expected)}, got {json.dumps(actual)}"]
 
 
+# guiro without the config and the token of whoever runs the suite.
+ENV = {name: value for name, value in os.environ.items() if name != "GUIRO_TOKEN"}
+ENV["GUIRO_CONFIG_DIR"] = os.path.join(tempfile.gettempdir(), "guiro-no-config")
+
+
 def substitute(value, port, fixture):
     return value.replace("{port}", str(port)).replace("{fixture}", fixture)
 
@@ -67,6 +72,7 @@ class Server:
             stdout=subprocess.PIPE,
             stderr=self.log,
             stdin=subprocess.DEVNULL,
+            env=ENV,
         )
         line = {}
 
@@ -198,7 +204,7 @@ def check_process(binary, check, port, fixture):
     args = [substitute(arg, port, fixture) for arg in check["args"]]
     try:
         done = subprocess.run(
-            [binary] + args, capture_output=True, timeout=10, stdin=subprocess.DEVNULL
+            [binary] + args, capture_output=True, timeout=10, stdin=subprocess.DEVNULL, env=ENV
         )
     except subprocess.TimeoutExpired:
         return ["did not exit within 10 s"]

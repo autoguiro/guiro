@@ -713,7 +713,8 @@ impl AtSpiProvider {
     fn walk_down(&self, obj: Obj, node: Node, x: i32, y: i32) -> (Obj, Node) {
         let mut current = obj;
         let mut current_node = node;
-        loop {
+        // The application answers each step: it could go round in a circle.
+        for _ in 0..guiro_core::MAX_DEPTH {
             if is_leaf_of_the_tree(current.app.as_deref(), &current_node) {
                 break;
             }

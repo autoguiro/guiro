@@ -22,9 +22,41 @@ pub fn label(role: Role, name: Option<&str>) -> String {
     }
 }
 
+/// What stands for a character that commands a terminal instead of showing on
+/// it, `None` for every other one. The name of a window may hold any text: an
+/// escape sequence in it would move the cursor, retitle the terminal or write
+/// its clipboard, and a bidirectional override shows a line other than the one
+/// that is there.
+fn harmless(ch: char) -> Option<char> {
+    match ch {
+        // The picture of the control character: `␛` for ESC.
+        '\0'..='\u{1f}' => char::from_u32(0x2400 + u32::from(ch)),
+        '\u{7f}' => Some('␡'),
+        '\u{80}'..='\u{9f}'
+        | '\u{2028}'
+        | '\u{2029}'
+        | '\u{202a}'..='\u{202e}'
+        | '\u{2066}'..='\u{2069}' => Some('\u{fffd}'),
+        _ => None,
+    }
+}
+
+/// Text of several lines (an error with the output of an application) with
+/// nothing in it that a terminal would obey.
+#[must_use]
+pub fn printable(text: &str) -> String {
+    text.chars()
+        .map(|ch| match ch {
+            '\n' | '\t' => ch,
+            _ => harmless(ch).unwrap_or(ch),
+        })
+        .collect()
+}
+
 /// Text as one §5 line shows it: a line break (`\r\n`, `\n`, `\r`) becomes
 /// `⏎`, so a multi-line UIA name does not split the tree. In a quoted name
-/// `"` and `\` are escaped as a selector writes them (§3).
+/// `"` and `\` are escaped as a selector writes them (§3). Other control
+/// characters become their pictures.
 #[must_use]
 pub fn one_line(text: &str, quoted: bool) -> String {
     let mut out = String::with_capacity(text.len());
@@ -42,7 +74,7 @@ pub fn one_line(text: &str, quoted: bool) -> String {
                 out.push('\\');
                 out.push(ch);
             }
-            _ => out.push(ch),
+            _ => out.push(harmless(ch).unwrap_or(ch)),
         }
     }
     out
@@ -151,7 +183,7 @@ pub fn node_details(node: &Node) -> String {
     }
     rows.push(("children".to_owned(), node.child_count.to_string()));
     for (key, value) in rows {
-        out.push_str(&format!("\n  {key:<12} {value}"));
+        out.push_str(&format!("\n  {key:<12} {}", one_line(&value, false)));
     }
     out.push('\n');
     out
@@ -178,5 +210,5 @@ pub fn error_text(err: &Error) -> String {
     if let Some(cause) = &err.cause {
         out.push_str(&format!("\n  cause: {cause}"));
     }
-    out
+    printable(&out)
 }

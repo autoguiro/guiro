@@ -52,6 +52,18 @@ fn mismatches(expected: &Value, actual: Option<&Value>, path: &str, out: &mut Ve
     }
 }
 
+/// guiro without the config and the token of whoever runs the tests.
+fn guiro() -> Command {
+    let mut command = Command::new(binary());
+    command
+        .env(
+            "GUIRO_CONFIG_DIR",
+            std::env::temp_dir().join("guiro-no-config"),
+        )
+        .env_remove("GUIRO_TOKEN");
+    command
+}
+
 struct Server {
     child: Child,
     port: u16,
@@ -69,7 +81,7 @@ struct Answer {
 
 impl Server {
     fn start(fixture: &Path) -> Server {
-        let mut child = Command::new(binary())
+        let mut child = guiro()
             .args(["serve", "--port", "0", "--fixture"])
             .arg(fixture)
             .stdin(Stdio::null())
@@ -325,7 +337,7 @@ fn has(need: &str) -> bool {
             if !forbidden {
                 return true;
             }
-            let output = Command::new(binary())
+            let output = guiro()
                 .args(["doctor", "--format", "json"])
                 .stdin(Stdio::null())
                 .output()
@@ -353,7 +365,7 @@ fn check_process(check: &Value, port: u16, fixture: &Path) -> Vec<String> {
                 .replace("{fixture}", &fixture.display().to_string())
         })
         .collect();
-    let output = Command::new(binary())
+    let output = guiro()
         .args(&args)
         .stdin(Stdio::null())
         .output()

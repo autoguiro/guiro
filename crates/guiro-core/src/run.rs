@@ -7,7 +7,9 @@
 //! shared temp directory, where another user can create it first, so it is
 //! used only when it belongs to this user (batch 30).
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use crate::error::{Error, Result};
 
@@ -46,6 +48,61 @@ fn run_path() -> PathBuf {
     #[cfg(not(any(unix, windows)))]
     let dir = std::env::temp_dir().join("guiro");
     dir
+}
+
+/// Variables with secrets of guiro's own, which an application that `launch`
+/// starts must not inherit: the token would let it drive every other one.
+pub const SECRET_ENV: &[&str] = &["GUIRO_TOKEN"];
+
+/// Logs of `launch` older than this are removed by the next one.
+const LOG_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// A new file for the output of an application `launch` starts. It is in
+/// [`run_dir`], not in the shared temp directory: the output may be private,
+/// and there another user could have put a link of that name first.
+///
+/// # Errors
+/// What [`run_dir`] returns; `internal` when the file cannot be created.
+pub fn launch_log() -> Result<(PathBuf, File)> {
+    let dir = run_dir()?;
+    sweep_logs(&dir, LOG_AGE);
+    let stamp = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let path = dir.join(format!("launch-{stamp}-{}.log", std::process::id()));
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options
+        .open(&path)
+        .map_err(|err| Error::internal(format!("cannot create {}: {err}", path.display())))?;
+    Ok((path, file))
+}
+
+fn sweep_logs(dir: &Path, age: Duration) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = SystemTime::now();
+    for entry in entries.flatten() {
+        let is_log = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with("launch-") && name.ends_with(".log"));
+        let old = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|since| since >= age);
+        if is_log && old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// A real directory (not a link to one) that this user owns. Elsewhere than
@@ -95,6 +152,39 @@ fn private_dir(dir: &Path) -> Result<()> {
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(cannot)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+
+    #[test]
+    fn a_launch_log_is_new_and_in_the_private_directory() {
+        let (path, _) = launch_log().unwrap();
+        assert_eq!(path.parent().unwrap(), run_dir().unwrap());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn only_old_logs_are_swept() {
+        let dir = std::env::temp_dir().join(format!("guiro-sweep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["launch-1.log", "serve-7357.json"] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        sweep_logs(&dir, Duration::from_secs(60));
+        assert!(dir.join("launch-1.log").exists());
+        sweep_logs(&dir, Duration::ZERO);
+        assert!(!dir.join("launch-1.log").exists());
+        assert!(dir.join("serve-7357.json").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
 
 #[cfg(all(test, unix))]

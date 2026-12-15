@@ -4,7 +4,7 @@
 //! to clean up.
 
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::sync::{Arc, Mutex, mpsc};
@@ -182,8 +182,8 @@ impl Transport for PipeTransport {
                     .map_err(|_| std::io::Error::other("the pipe lock is poisoned"))?;
                 pipe.get_mut().write_all(line.as_bytes())?;
                 pipe.get_mut().flush()?;
-                let mut reply = String::new();
-                if pipe.read_line(&mut reply)? == 0 {
+                let reply = crate::protocol::read_reply(&mut *pipe)?;
+                if reply.is_empty() {
                     return Err(std::io::Error::other("the probe closed the connection"));
                 }
                 Ok(reply)
@@ -228,6 +228,8 @@ impl Connector for PipeConnector {
 
 #[cfg(test)]
 mod tests {
+    use std::io::BufRead as _;
+
     use super::*;
 
     #[test]
