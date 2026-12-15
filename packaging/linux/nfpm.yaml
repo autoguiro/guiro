@@ -1,0 +1,45 @@
+# Batch 31: the .deb and the .rpm, from one description (nfpm.goreleaser.com).
+# release.yml sets VERSION and ARCH (amd64, arm64) and puts the binary and the
+# documents into packaging/linux/stage.
+name: guiro
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: "1"
+section: utils
+priority: optional
+maintainer: autoguiro <guiro@users.noreply.github.com>
+description: |
+  Map and control any GUI application
+  guiro reads the windows of running applications as a tree of elements and
+  clicks, types and records in them: from the command line, over a local HTTP
+  API for tests, and as an MCP server for AI agents.
+vendor: autoguiro
+homepage: https://github.com/autoguiro/guiro
+license: MIT
+
+contents:
+  - src: packaging/linux/stage/guiro
+    dst: /usr/bin/guiro
+    file_info: { mode: 0755, owner: root, group: root }
+  # Kept as the administrator left it, at an upgrade too.
+  - src: packaging/config.toml
+    dst: /etc/guiro/config.toml
+    type: config|noreplace
+    file_info: { mode: 0644, owner: root, group: root }
+  - src: packaging/linux/stage/README.md
+    dst: /usr/share/doc/guiro/README.md
+    file_info: { mode: 0644, owner: root, group: root }
+  - src: packaging/linux/stage/copyright
+    dst: /usr/share/doc/guiro/copyright
+    file_info: { mode: 0644, owner: root, group: root }
+
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+
+overrides:
+  deb:
+    depends: ["libc6 (>= 2.17)"]
+  rpm:
+    depends: ["glibc >= 2.17"]

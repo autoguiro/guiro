@@ -1,0 +1,24 @@
+#!/bin/sh
+# Runs as root after the package is unpacked. The access token of
+# `guiro serve` belongs to a user, not to the machine: it is created for the
+# user at the screen, by guiro running as that user. Nothing here fails the
+# installation.
+
+if [ ! -e /etc/guiro/config.toml ]; then
+    mkdir -p /etc/guiro && chmod 755 /etc/guiro &&
+        install -m 644 -o root -g wheel /usr/local/share/guiro/config.toml /etc/guiro/config.toml
+fi
+
+user="$(stat -f %Su /dev/console)"
+case "$user" in
+    "" | root | _mbsetupuser | loginwindow) ;;
+    *)
+        # -H: the config goes to the home of that user, not to root's.
+        if (cd / && sudo -u "$user" -H /usr/bin/env -u GUIRO_CONFIG_DIR \
+            /usr/local/bin/guiro config init); then
+            exit 0
+        fi
+        ;;
+esac
+echo "guiro: each user creates an access token with \`guiro config init\`"
+exit 0

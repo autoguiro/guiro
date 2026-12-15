@@ -653,7 +653,7 @@ fn max_recording(seconds: Option<f64>) -> Result<Duration> {
     let seconds = seconds.unwrap_or(600.0);
     if !(0.0..=MAX_RECORDING_SECONDS).contains(&seconds) {
         return Err(Error::usage(format!(
-            "`max_seconds` is above 0 and at most {MAX_RECORDING_SECONDS}, not {seconds}"
+            "`max_seconds` is above 0 and at most {MAX_RECORDING_SECONDS}, not {seconds:?}"
         )));
     }
     Ok(Duration::from_secs_f64(seconds))

@@ -1,0 +1,20 @@
+# `cargo deny check advisories sources bans` (.github/workflows/audit.yml).
+
+[graph]
+all-features = false
+
+[advisories]
+# A vulnerability or a yanked version fails. An unmaintained crate fails when
+# it is our own choice; below others it is theirs to replace.
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true

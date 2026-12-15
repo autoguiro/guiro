@@ -1,7 +1,7 @@
 //! Probe sockets of §9 on Unix: `<toolkit>-<pid>.sock` in guiro's runtime
 //! directory (`guiro_core::run_dir`; the probe computes the same path).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;

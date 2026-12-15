@@ -1,0 +1,12 @@
+# guiro: settings for every user of this computer.
+#
+# Each user has a file of their own with the access token of `guiro serve`
+# (`guiro config path` says where, `guiro config init` creates it). Never put
+# a token here: every user can read this file, and guiro refuses it.
+
+# Only look at applications: no clicks, typing, launching or recording, in
+# `guiro serve` and `guiro mcp`. A user's own file cannot lift it.
+# read_only = true
+
+# The port of `guiro serve`, when the user's file names none.
+# port = 7357
