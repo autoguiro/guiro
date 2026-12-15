@@ -6,8 +6,8 @@
 // LoadLibraryW (batch 12). It registers the startup hook that Qt 5 exposes for
 // tools such as GammaRay (qtHookData[QHooks::Startup]), then serves the
 // application's object tree over a local socket —
-// $XDG_RUNTIME_DIR/guiro/qt5-<pid>.sock (else the temp directory: $TMPDIR on
-// macOS), on Windows the named pipe \\.\pipe\guiro-qt5-<pid> — one JSON request and one JSON reply per line:
+// $XDG_RUNTIME_DIR/guiro/qt5-<pid>.sock (else <temp>/guiro-<uid>/, as
+// guiro_core::run_dir), on Windows the named pipe \\.\pipe\guiro-qt5-<pid> — one JSON request and one JSON reply per line:
 //   {"cmd":"hello"}                          toolkit, Qt version, pid, app
 //   {"cmd":"tree","depth":N?}                windows, QWidget and QQuickItem trees
 //   {"cmd":"act","id":…,"action":…}          invoke | focus | set_value | toggle
@@ -51,6 +51,11 @@
 #include <cstring>
 #include <string>
 #include <vector>
+
+#ifndef Q_OS_WIN
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 // Defined in QtCore (qhooks_p.h). On Windows it is imported from Qt5Core.dll
 // (MSVC mangles the name from this declaration, the same as Qt's own).
@@ -967,10 +972,20 @@ void startServer()
 #else
     QString dir = QString::fromLocal8Bit(qgetenv("XDG_RUNTIME_DIR"));
     if (dir.isEmpty())
-        dir = QDir::tempPath();
-    dir += QStringLiteral("/guiro");
-    QDir().mkpath(dir);
-    QFile::setPermissions(dir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        dir = QDir::tempPath() + QStringLiteral("/guiro-") + QString::number(getuid());
+    else
+        dir += QStringLiteral("/guiro");
+    const QByteArray native = QFile::encodeName(dir);
+    mkdir(native.constData(), 0700);
+    // The temp directory is shared: another user may have put a directory or
+    // a link of that name there first (batch 30).
+    struct stat st;
+    if (lstat(native.constData(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != geteuid()
+        || chmod(native.constData(), 0700) != 0) {
+        std::fprintf(stderr, "guiro-probe: %s is not a directory of this user, not listening\n",
+                     native.constData());
+        return;
+    }
     const QString path = dir + QStringLiteral("/qt5-")
                          + QString::number(QCoreApplication::applicationPid())
                          + QStringLiteral(".sock");

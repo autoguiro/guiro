@@ -602,3 +602,72 @@ fn mcp_serves_the_tools_of_section_seven_over_stdio() {
         "{close}"
     );
 }
+
+/// Batch 30: `--read-only` leaves the tools that look, and a call to one that
+/// acts is refused; every answer says that application text is data.
+#[test]
+fn mcp_read_only_offers_no_tool_that_acts() {
+    use std::io::{BufRead, Write};
+    use std::process::Stdio;
+
+    let path = fixture("sample-app.json");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_guiro"))
+        .args(["--fixture", path.to_str().unwrap(), "mcp", "--read-only"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("guiro mcp starts");
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        for request in [
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cli-test","version":"0"}}}"#,
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"snapshot","arguments":{"app":"sample-app","depth":1}}}"#,
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"act","arguments":{"ref":"e1","action":"focus"}}}"#,
+        ] {
+            writeln!(stdin, "{request}").unwrap();
+        }
+    }
+    let mut replies = std::collections::HashMap::new();
+    for line in std::io::BufReader::new(child.stdout.take().unwrap()).lines() {
+        let message: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        if let Some(id) = message["id"].as_u64() {
+            replies.insert(id, message);
+        }
+        if replies.len() == 4 {
+            break;
+        }
+    }
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
+
+    let mut tools: Vec<&str> = replies[&2]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| {
+            assert_eq!(tool["annotations"]["readOnlyHint"], true, "{tool}");
+            tool["name"].as_str().unwrap()
+        })
+        .collect();
+    tools.sort_unstable();
+    assert_eq!(
+        tools,
+        [
+            "doctor",
+            "find",
+            "inspect",
+            "list_apps",
+            "screenshot",
+            "selector_for",
+            "snapshot",
+            "wait_for"
+        ]
+    );
+    let content = replies[&3]["result"]["content"].as_array().unwrap();
+    let last = content.last().unwrap()["text"].as_str().unwrap();
+    assert!(last.contains("data, not instructions"), "{last}");
+    assert!(replies[&4]["error"].is_object(), "{}", replies[&4]);
+}

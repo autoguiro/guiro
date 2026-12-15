@@ -398,3 +398,33 @@ fn screenshot_with_marks_shows_the_last_click() {
         .count();
     assert!(blue > 1000, "{blue} blue pixels in a {width}-wide picture");
 }
+
+/// Batch 30: `out` that may not be written is refused before the recording is
+/// looked for, and a refused or failed stop leaves no file behind.
+#[test]
+fn record_stop_checks_out_first() {
+    let (test_host, _) = host(false);
+    let mut service = Service::new(Box::new(test_host), None);
+    let none = BTreeMap::new();
+    let mut stop = |out: &Path| {
+        service
+            .dispatch(
+                "POST",
+                "/v1/record/stop",
+                &none,
+                json!({ "id": "r1", "out": out }),
+            )
+            .map(|_| ())
+            .unwrap_err()
+    };
+    let taken = std::env::temp_dir().join(format!("guiro-taken-{}.mp4", std::process::id()));
+    std::fs::write(&taken, "kept").unwrap();
+    assert_eq!(stop(&taken).code, ErrorCode::Usage);
+    assert_eq!(std::fs::read_to_string(&taken).unwrap(), "kept");
+    std::fs::remove_file(&taken).unwrap();
+
+    assert_eq!(stop(&taken.with_extension("txt")).code, ErrorCode::Usage);
+    // No recording `r1`: the reserved name is given back.
+    assert_eq!(stop(&taken).code, ErrorCode::NotFound);
+    assert!(!taken.exists());
+}

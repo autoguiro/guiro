@@ -1,6 +1,6 @@
 //! Applications started with `guiro launch --cdp`: one file per process,
 //! `<dir>/cdp-<pid>.json` with the DevTools port, next to the probe sockets of
-//! §9 (`$XDG_RUNTIME_DIR/guiro`). A file whose process is gone is removed
+//! §9 (`guiro_core::run_dir`). A file whose process is gone is removed
 //! when the directory is read.
 
 use std::path::{Path, PathBuf};
@@ -19,15 +19,6 @@ pub struct Endpoint {
     pub program: String,
 }
 
-/// Where the endpoint files live: the probes' directory (§9).
-#[must_use]
-pub fn dir() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .or_else(|| std::env::var_os("TMPDIR"))
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join("guiro")
-}
-
 fn file_of(dir: &Path, pid: u32) -> PathBuf {
     dir.join(format!("cdp-{pid}.json"))
 }
@@ -35,7 +26,7 @@ fn file_of(dir: &Path, pid: u32) -> PathBuf {
 /// Records `endpoint`; the file is written whole and renamed into place, so
 /// a reader never sees half of it.
 pub fn register(endpoint: &Endpoint) -> Result<PathBuf> {
-    register_in(&dir(), endpoint)
+    register_in(&guiro_core::run_dir()?, endpoint)
 }
 
 pub(crate) fn register_in(dir: &Path, endpoint: &Endpoint) -> Result<PathBuf> {
@@ -70,7 +61,7 @@ pub(crate) fn alive(_pid: u32) -> bool {
 /// Every recorded endpoint whose process is alive, in pid order.
 #[must_use]
 pub fn endpoints() -> Vec<Endpoint> {
-    endpoints_in(&dir())
+    guiro_core::existing_run_dir().map_or_else(Vec::new, |dir| endpoints_in(&dir))
 }
 
 pub(crate) fn endpoints_in(dir: &Path) -> Vec<Endpoint> {
@@ -106,7 +97,9 @@ pub(crate) fn endpoints_in(dir: &Path) -> Vec<Endpoint> {
 
 /// Forgets the endpoint of `pid` (its port no longer answers).
 pub fn forget(pid: u32) {
-    let _ = std::fs::remove_file(file_of(&dir(), pid));
+    if let Some(dir) = guiro_core::existing_run_dir() {
+        let _ = std::fs::remove_file(file_of(&dir, pid));
+    }
 }
 
 fn parse(text: &str) -> Option<Endpoint> {

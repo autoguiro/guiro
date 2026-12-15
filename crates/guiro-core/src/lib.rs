@@ -38,7 +38,7 @@ pub use provider::{
     Check, CheckStatus, Event, EventKind, Handle, Provider, Shot, TreeOptions, read_tree,
 };
 pub use render::{error_text, json, label, node_details, node_line, one_line, tree_text};
-pub use run::run_dir;
+pub use run::{existing_run_dir, run_dir};
 pub use selector::{
     Attr, Combinator, Filter, Match, Op, ParseError, PathStep, Pseudo, Selector, Step, exactly_one,
     find, find_in, find_one, quote, selector_candidates, selector_for,

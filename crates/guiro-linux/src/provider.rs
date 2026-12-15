@@ -817,6 +817,9 @@ impl AtSpiProvider {
         let input = Input::open()?;
         input.click(x, y, MouseButton::Left, 1)?;
         if action.kind == ActionKind::SetValue {
+            // A password field does not show what it holds: nothing to compare,
+            // and an error would repeat the password.
+            let secret = node.has_state(State::Protected);
             let value = action.value.as_deref().unwrap_or_default();
             input.chord(&Chord::parse("ctrl+a")?)?;
             input.type_text(value)?;
@@ -824,7 +827,7 @@ impl AtSpiProvider {
             let deadline = Instant::now() + Duration::from_millis(1000);
             loop {
                 let after = self.node(handle)?;
-                if after.value.as_deref() == Some(value) {
+                if secret || after.value.as_deref() == Some(value) {
                     break;
                 }
                 if Instant::now() >= deadline {

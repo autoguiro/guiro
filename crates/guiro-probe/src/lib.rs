@@ -49,5 +49,5 @@ pub use macho::{MachInfo, read_macho};
 pub use map::{native_role_name, role_for};
 pub use pe::{PeInfo, read_pe};
 pub use protocol::{Hello, Transport};
-pub use provider::ProbeProvider;
+pub use provider::{Connector, ProbeProvider};
 pub use start::{Launched, ProbeChoice};

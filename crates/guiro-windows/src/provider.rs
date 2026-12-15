@@ -225,6 +225,9 @@ impl UiaProvider {
         let (x, y) = center(&node)?;
         input::click(x, y, guiro_core::MouseButton::Left, 1)?;
         if action.kind == ActionKind::SetValue {
+            // A password field does not show what it holds: nothing to compare,
+            // and an error would repeat the password.
+            let secret = node.has_state(State::Protected);
             let value = action.value.as_deref().unwrap_or_default();
             input::press(&Chord::parse("ctrl+a")?)?;
             input::type_text(value)?;
@@ -232,7 +235,7 @@ impl UiaProvider {
             let deadline = Instant::now() + SETTLE;
             loop {
                 let after = self.node(handle)?;
-                if act::same_value(after.value.as_deref().unwrap_or_default(), value) {
+                if secret || act::same_value(after.value.as_deref().unwrap_or_default(), value) {
                     break;
                 }
                 if Instant::now() >= deadline {

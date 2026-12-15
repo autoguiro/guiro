@@ -4,7 +4,7 @@
 mod server;
 mod session;
 
-pub use server::{INSTRUCTIONS, Server, serve_stdio};
+pub use server::{INSTRUCTIONS, Server, UNTRUSTED, serve_stdio};
 // The platform seam is shared with the HTTP API (batch 16): it lives in core.
 pub use guiro_core::{Host, LaunchRequest, Launched};
 pub use session::{

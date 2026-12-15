@@ -115,9 +115,7 @@ pub fn launch(
     let profile = user_data_dir(&args);
     let stale_port = profile.as_deref().and_then(port_in_profile);
 
-    let dir = registry::dir();
-    std::fs::create_dir_all(&dir)
-        .map_err(|err| Error::internal(format!("cannot create {}: {err}", dir.display())))?;
+    let dir = guiro_core::run_dir()?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());

@@ -35,6 +35,8 @@ pub struct Options {
     pub fixture: Option<PathBuf>,
     pub keep_apps: bool,
     pub exit_with: Option<u32>,
+    /// Directories `out` of `record/stop` may name besides the defaults.
+    pub out_dirs: Vec<PathBuf>,
 }
 
 impl Default for Options {
@@ -46,6 +48,7 @@ impl Default for Options {
             fixture: None,
             keep_apps: false,
             exit_with: None,
+            out_dirs: Vec::new(),
         }
     }
 }
@@ -150,7 +153,9 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
     if !matches!(options.host.as_str(), "127.0.0.1" | "localhost") {
         hosts.push(format!("{url_host}:{port}"));
     }
-    let service = Arc::new(Mutex::new(Service::new(host, options.fixture.clone())));
+    let service = Arc::new(Mutex::new(
+        Service::new(host, options.fixture.clone()).with_out_dirs(options.out_dirs.clone()),
+    ));
     let stop = Arc::new(Notify::new());
     let shared = Arc::new(Shared {
         service: service.clone(),

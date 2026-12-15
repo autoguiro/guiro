@@ -35,7 +35,7 @@ impl MergedProvider {
     }
 
     fn wrap(index: usize, (handle, node): (Handle, Node)) -> (Handle, Node) {
-        (Self::wrap_handle(index, handle), node)
+        (Self::wrap_handle(index, handle), node.without_secret())
     }
 
     fn wrap_handle(index: usize, handle: Handle) -> Handle {
@@ -45,6 +45,12 @@ impl MergedProvider {
             inner: handle,
         });
         Handle::with_data(key, data)
+    }
+
+    fn wrap_event(index: usize, mut event: Event) -> Event {
+        event.handle = Self::wrap_handle(index, event.handle);
+        event.node = event.node.without_secret();
+        event
     }
 
     /// The provider and its own handle. A handle that lost its data (built
@@ -189,7 +195,7 @@ impl Provider for MergedProvider {
 
     fn node(&self, handle: &Handle) -> Result<Node> {
         let (provider, inner) = self.route(handle)?;
-        provider.node(&inner)
+        provider.node(&inner).map(Node::without_secret)
     }
 
     fn at_point(&self, x: i32, y: i32) -> Result<Option<(Handle, Node)>> {
@@ -216,7 +222,9 @@ impl Provider for MergedProvider {
 
     fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
         let (provider, inner) = self.route(handle)?;
-        provider.perform(&inner, action)
+        let mut outcome = provider.perform(&inner, action)?;
+        outcome.target = outcome.target.without_secret();
+        Ok(outcome)
     }
 
     fn plan(&self, handle: &Handle, action: &Action) -> Result<String> {
@@ -242,8 +250,10 @@ impl Provider for MergedProvider {
     }
 
     fn next_event(&self, timeout: Duration) -> Result<Option<Event>> {
-        if self.providers.len() == 1 {
-            return self.providers[0].next_event(timeout);
+        if let [only] = self.providers.as_slice() {
+            return Ok(only
+                .next_event(timeout)?
+                .map(|event| Self::wrap_event(0, event)));
         }
         // Each source gets a short turn until the time is up.
         let slice = Duration::from_millis(50);
@@ -252,10 +262,7 @@ impl Provider for MergedProvider {
             for (index, provider) in self.providers.iter().enumerate() {
                 let left = deadline.saturating_duration_since(Instant::now());
                 match provider.next_event(left.min(slice)) {
-                    Ok(Some(mut event)) => {
-                        event.handle = Self::wrap_handle(index, event.handle);
-                        return Ok(Some(event));
-                    }
+                    Ok(Some(event)) => return Ok(Some(Self::wrap_event(index, event))),
                     Ok(None) => {}
                     // A source without events must not end `watch` for the others.
                     Err(err) if err.code == ErrorCode::Unsupported => {}
@@ -366,6 +373,7 @@ impl MergedProvider {
 mod tests {
     use super::*;
     use crate::fixture::FixtureProvider;
+    use crate::node::{Role, State};
     use crate::selector::{Selector, find_one};
 
     fn fixture(json: &str) -> Box<dyn Provider> {
@@ -399,6 +407,85 @@ mod tests {
             Some("View")
         );
         assert!(merged.parent(&view.handle).unwrap().is_some());
+    }
+
+    /// Batch 30: whatever an application answers for a password field, its
+    /// text does not leave the merged provider.
+    #[test]
+    fn a_password_has_no_value() {
+        /// Platform providers do not hide it themselves.
+        struct Raw(Node);
+        impl Provider for Raw {
+            fn apps(&self) -> Result<Vec<(Handle, Node)>> {
+                Ok(vec![(Handle::opaque("a"), self.0.clone())])
+            }
+            fn children(&self, _of: &Handle) -> Result<Vec<(Handle, Node)>> {
+                self.apps()
+            }
+            fn node(&self, _handle: &Handle) -> Result<Node> {
+                Ok(self.0.clone())
+            }
+            fn at_point(&self, _x: i32, _y: i32) -> Result<Option<(Handle, Node)>> {
+                Ok(self.apps()?.pop())
+            }
+            fn focused(&self) -> Result<Option<(Handle, Node)>> {
+                Ok(self.apps()?.pop())
+            }
+            fn parent(&self, _handle: &Handle) -> Result<Option<Handle>> {
+                Ok(None)
+            }
+            fn perform(&self, _handle: &Handle, action: &Action) -> Result<ActionOutcome> {
+                Ok(ActionOutcome {
+                    ok: true,
+                    action: action.kind,
+                    via: crate::action::Via::Input,
+                    target: self.0.clone(),
+                })
+            }
+            fn subscribe(&self, _kinds: &[EventKind]) -> Result<()> {
+                Ok(())
+            }
+            fn next_event(&self, _timeout: Duration) -> Result<Option<Event>> {
+                Ok(Some(Event {
+                    kind: EventKind::Focus,
+                    detail: None,
+                    handle: Handle::opaque("a"),
+                    node: self.0.clone(),
+                }))
+            }
+            fn pointer(&self) -> Result<(i32, i32)> {
+                Ok((0, 0))
+            }
+            fn doctor(&self) -> Vec<Check> {
+                Vec::new()
+            }
+        }
+
+        let mut field = Node::new(Role::Edit, Source::A11y);
+        field.value = Some("hunter2".to_owned());
+        let open = MergedProvider::new(vec![Box::new(Raw(field.clone()))], None);
+        assert_eq!(open.apps().unwrap()[0].1.value, field.value);
+
+        field.states.insert(State::Protected);
+        let merged = MergedProvider::new(vec![Box::new(Raw(field))], None);
+        let (handle, app) = merged.apps().unwrap().remove(0);
+        let event = merged.next_event(Duration::ZERO).unwrap().unwrap();
+        // The event's handle goes through the merge as any other.
+        assert!(merged.node(&event.handle).is_ok());
+        for node in [
+            app,
+            event.node,
+            merged.node(&handle).unwrap(),
+            merged.children(&handle).unwrap().remove(0).1,
+            merged.at_point(0, 0).unwrap().unwrap().1,
+            merged.focused().unwrap().unwrap().1,
+            merged
+                .perform(&handle, &Action::new(crate::ActionKind::Focus))
+                .unwrap()
+                .target,
+        ] {
+            assert_eq!(node.value, None);
+        }
     }
 
     #[test]

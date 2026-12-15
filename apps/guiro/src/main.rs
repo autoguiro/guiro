@@ -77,7 +77,9 @@ fn run(cli: &Cli) -> Result<()> {
             command,
         } => return probe::launch(command, *probe, *cdp, *timeout, *format),
         // The session opens its provider at the first tool that needs one.
-        Command::Mcp => return mcp::serve(cli.fixture.clone()),
+        Command::Mcp { read_only, out_dir } => {
+            return mcp::serve(cli.fixture.clone(), *read_only, out_dir.clone());
+        }
         Command::Fetch {
             what: FetchArg::Ocr,
             format,
@@ -93,6 +95,7 @@ fn run(cli: &Cli) -> Result<()> {
             token,
             keep_apps,
             exit_with,
+            out_dir,
         } => {
             let options = guiro_http::Options {
                 port: *port,
@@ -101,6 +104,7 @@ fn run(cli: &Cli) -> Result<()> {
                 fixture: cli.fixture.clone(),
                 keep_apps: *keep_apps,
                 exit_with: *exit_with,
+                out_dirs: out_dir.clone(),
             };
             return guiro_http::serve(options, Box::new(host::PlatformHost::new(None)));
         }
@@ -240,7 +244,7 @@ fn run(cli: &Cli) -> Result<()> {
         | Command::Launch { .. }
         | Command::Fetch { .. }
         | Command::Frame { .. }
-        | Command::Mcp
+        | Command::Mcp { .. }
         | Command::Serve { .. } => Ok(()),
     }
 }

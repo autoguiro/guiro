@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use guiro_core::{Error, ErrorCode, Result};
 
 use crate::protocol::{Hello, Transport, hello_request, parse_reply};
-use crate::socket::{UnixTransport, socket_dir, sockets};
+use crate::socket::{UnixTransport, sockets};
 pub use crate::start::{Launched, ProbeChoice};
 use crate::start::{choose, log_tail};
 
@@ -141,9 +141,7 @@ pub fn launch_in(
     };
     let (qt, probe, note) = choose(&program, choice)?;
 
-    let dir = socket_dir();
-    std::fs::create_dir_all(&dir)
-        .map_err(|err| Error::internal(format!("cannot create {}: {err}", dir.display())))?;
+    let dir = guiro_core::run_dir()?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());

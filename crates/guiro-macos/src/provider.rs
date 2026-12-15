@@ -391,13 +391,18 @@ impl AxProvider {
         }
         input::click(x, y, MouseButton::Left, 1)?;
         if action.kind == ActionKind::SetValue {
+            // A password field does not show what it holds: nothing to compare,
+            // and an error would repeat the password.
+            let secret = node.has_state(State::Protected);
             let value = action.value.as_deref().unwrap_or_default();
             input::press(&Chord::parse("cmd+a")?)?;
             input::type_text(value)?;
             let deadline = Instant::now() + SETTLE;
             loop {
                 let after = self.node(handle)?;
-                if guiro_core::same_value(after.value.as_deref().unwrap_or_default(), value) {
+                if secret
+                    || guiro_core::same_value(after.value.as_deref().unwrap_or_default(), value)
+                {
                     break;
                 }
                 if Instant::now() >= deadline {

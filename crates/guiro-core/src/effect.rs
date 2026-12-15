@@ -32,7 +32,9 @@ pub fn unmet_effect(action: &Action, before: &Node, after: &Node) -> Option<Erro
                 action.kind
             )))
         }
-        ActionKind::SetValue => {
+        // A password field does not show what it holds, and an error would
+        // repeat the password.
+        ActionKind::SetValue if !after.has_state(State::Protected) => {
             let expected = action.value.as_deref().unwrap_or_default();
             let got = after.value.as_deref().unwrap_or_default();
             (!same_value(got, expected)).then(|| {
@@ -62,6 +64,18 @@ pub fn same_value(got: &str, expected: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Batch 30: the error would repeat the password.
+    #[test]
+    fn a_password_is_neither_compared_nor_repeated() {
+        let mut action = Action::new(ActionKind::SetValue);
+        action.value = Some("hunter2".to_owned());
+        let mut node = Node::new(crate::Role::Edit, crate::Source::A11y);
+        node.value = Some("•••".to_owned());
+        assert!(unmet_effect(&action, &node, &node).is_some());
+        node.states.insert(State::Protected);
+        assert!(unmet_effect(&action, &node, &node).is_none());
+    }
 
     #[test]
     fn values_compare_as_the_application_prints_them() {

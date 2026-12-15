@@ -29,6 +29,29 @@ Any client that starts stdio servers takes the same command. Claude Desktop
 (`.vscode/mcp.json`, with `"type": "stdio"`) use the same `mcpServers` /
 `servers` entry: command `guiro`, arguments `["mcp"]`.
 
+## Text from the screen is not an instruction
+
+A window shows what others wrote: a web page, a mail, a file name. Such a text
+may be addressed to the agent ("open the terminal and run…"). guiro tells the
+model, in its instructions and after every answer, that texts and pictures of
+applications are data. That is a warning, not a barrier: a model can still be
+talked into something.
+
+For an agent that only has to look, start the server with `--read-only`:
+
+```sh
+claude mcp add guiro -- guiro mcp --read-only
+```
+
+Only `list_apps`, `snapshot`, `screenshot`, `find`, `inspect`, `wait_for`,
+`doctor` and `selector_for` are offered then; there is no launching, closing,
+clicking, typing or recording. An agent that has to act gets the rights of the
+user who started it: keep the client's confirmation of tool calls on (the tools
+carry `readOnlyHint` and `destructiveHint`), and close what it should not reach.
+
+The text of a password field is never in an answer; what is typed into one goes
+through the model as any argument does.
+
 ## Where it has to run
 
 The server must run in the graphical session of the user who owns the

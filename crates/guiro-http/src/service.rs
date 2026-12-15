@@ -51,6 +51,8 @@ pub struct Service {
     /// The one recording of this server (batch 24); it captures on its own
     /// thread, outside the request lock.
     recording: guiro_record::Slot,
+    /// `--out-dir`: where `record/stop` may write besides its defaults.
+    out_dirs: Vec<PathBuf>,
 }
 
 impl Service {
@@ -63,7 +65,15 @@ impl Service {
             sourced: None,
             launched: Vec::new(),
             recording: guiro_record::Slot::new(),
+            out_dirs: Vec::new(),
         }
+    }
+
+    /// More directories `out` of `record/stop` may name (`--out-dir`).
+    #[must_use]
+    pub fn with_out_dirs(mut self, dirs: Vec<PathBuf>) -> Self {
+        self.out_dirs = dirs;
+        self
     }
 
     #[must_use]
@@ -528,11 +538,7 @@ impl Service {
             "record/start",
         )?;
         // The server's own file until `stop` says where it goes.
-        let next = std::env::temp_dir().join(format!(
-            "guiro-record-{}-{}.mp4",
-            std::process::id(),
-            guiro_core::marks::now_ms()
-        ));
+        let next = guiro_record::working_file()?;
         let (id, started) = self.recording.start(provider, shot, next, options)?;
         Ok(Reply::Json(json!({
             "id": id,
@@ -543,25 +549,40 @@ impl Service {
     }
 
     fn record_stop(&mut self, request: RecordStopBody) -> Result<Reply> {
-        let summary = self.recording.stop(&request.id)?;
+        // Refused before the recording ends: the client can stop it again.
+        let out = match &request.out {
+            Some(out) => Some(guiro_record::reserve(out, &self.out_dirs)?),
+            None => None,
+        };
+        let video = self.finish(&request.id, out.as_deref());
+        if video.is_err()
+            && let Some(out) = &out
+        {
+            let _ = std::fs::remove_file(out);
+        }
+        video.map(Reply::Video)
+    }
+
+    fn finish(&mut self, id: &str, out: Option<&std::path::Path>) -> Result<Video> {
+        let summary = self.recording.stop(id)?;
         let bytes = std::fs::read(&summary.path).map_err(|err| {
             Error::internal(format!("cannot read {}: {err}", summary.path.display()))
         });
-        let kept = match (&bytes, &request.out) {
-            (Ok(_), Some(out)) => move_file(&summary.path, out),
+        let kept = match (&bytes, out) {
+            (Ok(_), Some(out)) => guiro_record::move_video(&summary.path, out),
             _ => Ok(()),
         };
-        if request.out.is_none() || kept.is_err() {
+        if bytes.is_err() || out.is_none() || kept.is_err() {
             let _ = std::fs::remove_file(&summary.path);
         }
         kept?;
-        Ok(Reply::Video(Video {
+        Ok(Video {
             bytes: bytes?,
             frames: summary.frames,
             dropped: summary.dropped,
             duration_ms: summary.duration_ms,
             truncated: summary.truncated,
-        }))
+        })
     }
 
     fn reset(&mut self) -> Result<Reply> {
@@ -606,18 +627,6 @@ fn shot_of(
             "`{name}` needs one of: `selector`, `app`, `screen: true`"
         ))),
     }
-}
-
-/// `out` of `record/stop`: a path on the server's machine.
-fn move_file(from: &std::path::Path, to: &std::path::Path) -> Result<()> {
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    // Another file system: copy, then remove the original.
-    std::fs::copy(from, to)
-        .map_err(|err| Error::usage(format!("cannot write {}: {err}", to.display())))?;
-    let _ = std::fs::remove_file(from);
-    Ok(())
 }
 
 /// `selector` matching only `source`'s nodes when the request names one.

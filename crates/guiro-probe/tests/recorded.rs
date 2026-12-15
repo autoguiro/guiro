@@ -292,3 +292,30 @@ fn probe_errors_keep_their_code() {
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Stale);
 }
+
+/// Batch 30: a socket or pipe named after one process whose probe claims to
+/// be another is not shown.
+#[test]
+fn a_probe_that_claims_another_pid_is_ignored() {
+    struct At(u32, u32);
+    impl guiro_probe::Connector for At {
+        fn pids(&self) -> Vec<u32> {
+            vec![self.0]
+        }
+        fn connect(&self, _pid: u32) -> guiro_core::Result<Box<dyn Transport>> {
+            let path =
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/testapp-qt5.9.5.json");
+            let mut recorded: Value =
+                serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            recorded["hello"]["pid"] = self.1.into();
+            Ok(Box::new(Replay {
+                hello: recorded["hello"].to_string(),
+                tree: recorded["tree"].to_string(),
+                done: OK.to_owned(),
+                sent: Arc::new(Mutex::new(Vec::new())),
+            }))
+        }
+    }
+    assert!(ProbeProvider::with_connector(Box::new(At(7, 7))).has_apps());
+    assert!(!ProbeProvider::with_connector(Box::new(At(7, 8))).has_apps());
+}

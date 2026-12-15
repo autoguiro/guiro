@@ -1,5 +1,5 @@
-//! Probe sockets of §9 on Unix: `$XDG_RUNTIME_DIR/guiro/<toolkit>-<pid>.sock`
-//! (else `$TMPDIR`, as the probe's `QDir::tempPath()`).
+//! Probe sockets of §9 on Unix: `<toolkit>-<pid>.sock` in guiro's runtime
+//! directory (`guiro_core::run_dir`; the probe computes the same path).
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -15,15 +15,6 @@ use crate::provider::Connector;
 /// that is stuck (a modal loop in another thread, a debugger) should not
 /// hang guiro for good.
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// The directory the probes listen in.
-#[must_use]
-pub fn socket_dir() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .or_else(|| std::env::var_os("TMPDIR"))
-        .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
-        .join("guiro")
-}
 
 /// `qt5-1234.sock` → (`qt5`, 1234).
 fn parse_name(name: &str) -> Option<(&str, u32)> {
@@ -47,7 +38,10 @@ fn alive(_pid: u32) -> bool {
 /// sockets of processes that are gone (a crash leaves the file) are removed.
 #[must_use]
 pub fn sockets() -> Vec<(String, u32, PathBuf)> {
-    let Ok(entries) = std::fs::read_dir(socket_dir()) else {
+    // A directory of another user may hold sockets that only pretend to be
+    // probes: it is not read.
+    let Some(entries) = guiro_core::existing_run_dir().and_then(|dir| std::fs::read_dir(dir).ok())
+    else {
         return Vec::new();
     };
     let mut out = Vec::new();

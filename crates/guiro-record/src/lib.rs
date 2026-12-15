@@ -314,7 +314,7 @@ impl Writer<'_> {
             .ok_or_else(|| Error::internal("the codec was already used"))?;
         let encoder = Encoder::with_api_config(api, config)
             .map_err(|err| Error::internal(format!("cannot start the encoder: {err}")))?;
-        let file = File::create(self.out)
+        let file = create_private(self.out)
             .map_err(|err| Error::usage(format!("cannot write {}: {err}", self.out.display())))?;
         self.video = Some(Video {
             width,
@@ -499,11 +499,119 @@ fn write_error(out: &Path, err: &std::io::Error) -> Error {
     Error::internal(format!("cannot write {}: {err}", out.display()))
 }
 
+/// Creates a video that only this user reads: it shows the screen.
+fn create_private(path: &Path) -> std::io::Result<File> {
+    let mut options = File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 /// `<cache>/guiro/recordings`: where MCP's `stop_recording` puts a video
 /// without a `path` (batch 24).
 #[must_use]
 pub fn recordings_dir() -> PathBuf {
     guiro_fetch::cache_dir().join("recordings")
+}
+
+/// The file a server records into until the client says where it goes: in
+/// [`recordings_dir`], which is created, not in the shared temp directory.
+///
+/// # Errors
+/// `internal` when the directory cannot be created.
+pub fn working_file() -> Result<PathBuf> {
+    let dir = recordings_dir();
+    std::fs::create_dir_all(&dir)
+        .map_err(|err| Error::internal(format!("cannot create {}: {err}", dir.display())))?;
+    Ok(dir.join(format!(
+        ".recording-{}-{}.mp4",
+        std::process::id(),
+        marks::now_ms()
+    )))
+}
+
+/// Takes the path a client of a server (`out` of §10.3, `path` of §7) wants
+/// its video at: a new `.mp4` in the working directory, [`recordings_dir`],
+/// the temp directory or one of `extra` (`--out-dir`). A client may be an AI
+/// that reads foreign text, so it neither replaces a file nor writes
+/// elsewhere (batch 30). The file is created empty, which reserves the name;
+/// [`move_video`] then fills it.
+///
+/// # Errors
+/// `usage` when the path is not one of those.
+pub fn reserve(to: &Path, extra: &[PathBuf]) -> Result<PathBuf> {
+    let refuse = |why: String| Error::usage(format!("cannot write {}: {why}", to.display()));
+    if !to
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("mp4"))
+    {
+        return Err(refuse("a recording is an `.mp4` file".to_owned()));
+    }
+    let to = std::path::absolute(to).map_err(|err| refuse(err.to_string()))?;
+    let parent = to
+        .parent()
+        .ok_or_else(|| refuse("it has no directory".to_owned()))?;
+    let mut roots = vec![recordings_dir(), std::env::temp_dir()];
+    // A client may start its servers in `/`: that would allow every path.
+    roots.extend(
+        std::env::current_dir()
+            .ok()
+            .filter(|dir| dir.parent().is_some()),
+    );
+    roots.extend_from_slice(extra);
+    // Links and `..` are resolved before comparing.
+    let inside = real(parent).is_some_and(|parent| {
+        roots
+            .iter()
+            .filter_map(|root| real(root))
+            .any(|root| parent.starts_with(root))
+    });
+    if !inside {
+        return Err(
+            refuse("it is outside the directories allowed".to_owned()).with_fix(format!(
+                "allowed: {}; another one is added with `--out-dir <dir>` when guiro starts",
+                roots
+                    .iter()
+                    .map(|root| root.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+        );
+    }
+    std::fs::create_dir_all(parent).map_err(|err| refuse(err.to_string()))?;
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match options.open(&to) {
+        Ok(_) => Ok(to),
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(refuse("the file exists".to_owned()).with_fix("pass the name of a new file"))
+        }
+        Err(err) => Err(refuse(err.to_string())),
+    }
+}
+
+/// `path` with its links and `..` resolved; the part that does not exist yet
+/// is kept, unless it holds a `..`.
+fn real(path: &Path) -> Option<PathBuf> {
+    let mut missing = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(found) = at.canonicalize() {
+            return Some(missing.iter().rev().fold(found, |dir, part| dir.join(part)));
+        }
+        // `None` for a path that ends in `..`.
+        missing.push(at.file_name()?);
+        at = at.parent()?;
+    }
 }
 
 /// `20261214-183005-r1.mp4`: the UTC date and time now, and the id.

@@ -33,6 +33,17 @@ struct FixtureNode {
     children: Vec<FixtureNode>,
 }
 
+impl FixtureNode {
+    /// As the platform providers give it (`MergedProvider`): without the text
+    /// of a password field.
+    fn shown(&self) -> (Handle, Node) {
+        (
+            Handle::opaque(self.key.clone()),
+            self.node.clone().without_secret(),
+        )
+    }
+}
+
 /// Provider that answers from a JSON file in the §1 format, so the CLI, the
 /// selectors and the renderers are testable on any OS (batch 01).
 ///
@@ -225,7 +236,7 @@ fn clear_state(apps: &mut [FixtureNode], state: State) {
 fn find_state(apps: &[FixtureNode], state: State) -> Option<(Handle, Node)> {
     for node in apps {
         if node.node.has_state(state) {
-            return Some((Handle::opaque(node.key.clone()), node.node.clone()));
+            return Some(node.shown());
         }
         if let Some(found) = find_state(&node.children, state) {
             return Some(found);
@@ -237,26 +248,18 @@ fn find_state(apps: &[FixtureNode], state: State) -> Option<(Handle, Node)> {
 impl Provider for FixtureProvider {
     fn apps(&self) -> Result<Vec<(Handle, Node)>> {
         let fixture = self.lock();
-        Ok(fixture
-            .apps
-            .iter()
-            .map(|node| (Handle::opaque(node.key.clone()), node.node.clone()))
-            .collect())
+        Ok(fixture.apps.iter().map(FixtureNode::shown).collect())
     }
 
     fn children(&self, of: &Handle) -> Result<Vec<(Handle, Node)>> {
         let fixture = self.lock();
         let node = at(&fixture.apps, &indices(of)?)?;
-        Ok(node
-            .children
-            .iter()
-            .map(|child| (Handle::opaque(child.key.clone()), child.node.clone()))
-            .collect())
+        Ok(node.children.iter().map(FixtureNode::shown).collect())
     }
 
     fn node(&self, handle: &Handle) -> Result<Node> {
         let fixture = self.lock();
-        Ok(at(&fixture.apps, &indices(handle)?)?.node.clone())
+        Ok(at(&fixture.apps, &indices(handle)?)?.shown().1)
     }
 
     fn at_point(&self, _x: i32, _y: i32) -> Result<Option<(Handle, Node)>> {
@@ -332,7 +335,7 @@ impl Provider for FixtureProvider {
             action: action.clone(),
             via,
         });
-        let target = at(&fixture.apps, &indices)?.node.clone();
+        let target = at(&fixture.apps, &indices)?.shown().1;
         Ok(ActionOutcome {
             ok: true,
             action: action.kind,

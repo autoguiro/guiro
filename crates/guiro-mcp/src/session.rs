@@ -120,7 +120,8 @@ pub struct StartRecordingArgs {
 pub struct StopRecordingArgs {
     /// The id `start_recording` returned, e.g. `r1`.
     pub id: String,
-    /// Where to save the MP4. Default: guiro's cache, `recordings/`.
+    /// Where to save the MP4: a new `.mp4` in the working directory, the temp
+    /// directory or a `--out-dir`. Default: guiro's cache, `recordings/`.
     #[serde(default)]
     pub path: Option<String>,
 }
@@ -311,6 +312,8 @@ pub struct Session {
     /// `start_recording` … `stop_recording` (batch 24): capture runs on its
     /// own thread, so the other tools go on meanwhile.
     recording: guiro_record::Slot,
+    /// `--out-dir`: where `stop_recording` may write besides its defaults.
+    out_dirs: Vec<std::path::PathBuf>,
 }
 
 impl Session {
@@ -323,7 +326,15 @@ impl Session {
             budget: SNAPSHOT_BUDGET,
             launched: Vec::new(),
             recording: guiro_record::Slot::new(),
+            out_dirs: Vec::new(),
         }
+    }
+
+    /// More directories `stop_recording` may write to (`--out-dir`).
+    #[must_use]
+    pub fn with_out_dirs(mut self, dirs: Vec<std::path::PathBuf>) -> Self {
+        self.out_dirs = dirs;
+        self
     }
 
     /// Nodes a `snapshot` without `depth` reads (task 4).
@@ -840,14 +851,7 @@ impl Session {
                 return Err(Error::usage("pass one of `app`, `ref` or `screen: true`"));
             }
         };
-        let dir = guiro_record::recordings_dir();
-        std::fs::create_dir_all(&dir)
-            .map_err(|err| Error::internal(format!("cannot create {}: {err}", dir.display())))?;
-        let out = dir.join(format!(
-            ".recording-{}-{}.mp4",
-            std::process::id(),
-            marks::now_ms()
-        ));
+        let out = guiro_record::working_file()?;
         let (id, started) = self.recording.start(provider, shot, out, options)?;
         Ok(Reply::text(format!(
             "recording {id}: {}x{} at {} fps (at most 10 min); stop it with \
@@ -857,15 +861,33 @@ impl Session {
     }
 
     pub fn stop_recording(&mut self, args: &StopRecordingArgs) -> Result<Reply> {
-        let summary = self.recording.stop(&args.id)?;
-        let to = match &args.path {
-            Some(path) => std::path::PathBuf::from(path),
-            None => guiro_record::recordings_dir().join(guiro_record::file_name(&args.id)),
+        // A path that is refused leaves the recording running: the client can
+        // stop it again with another one.
+        let reserved = match &args.path {
+            Some(path) => Some(guiro_record::reserve(
+                std::path::Path::new(path),
+                &self.out_dirs,
+            )?),
+            None => None,
         };
-        if let Err(err) = guiro_record::move_video(&summary.path, &to) {
-            let _ = std::fs::remove_file(&summary.path);
-            return Err(err);
+        let stopped = self.recording.stop(&args.id).and_then(|summary| {
+            let to = reserved.clone().unwrap_or_else(|| {
+                guiro_record::recordings_dir().join(guiro_record::file_name(&args.id))
+            });
+            match guiro_record::move_video(&summary.path, &to) {
+                Ok(()) => Ok((summary, to)),
+                Err(err) => {
+                    let _ = std::fs::remove_file(&summary.path);
+                    Err(err)
+                }
+            }
+        });
+        if stopped.is_err()
+            && let Some(reserved) = &reserved
+        {
+            let _ = std::fs::remove_file(reserved);
         }
+        let (summary, to) = stopped?;
         #[allow(clippy::cast_precision_loss)]
         let seconds = summary.duration_ms as f64 / 1000.0;
         let mut text = format!(

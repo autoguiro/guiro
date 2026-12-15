@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use guiro_core::marks::{self, Mark};
-use guiro_core::{Action, ActionKind, FixtureProvider, Shot};
-use guiro_record::{Options, mp4, record};
+use guiro_core::{Action, ActionKind, ErrorCode, FixtureProvider, Shot};
+use guiro_record::{Options, mp4, record, reserve};
 
 fn fixture() -> FixtureProvider {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/sample-app.json");
@@ -158,4 +158,69 @@ fn a_frame_rate_out_of_range_is_usage() {
         .unwrap_err();
         assert_eq!(err.code, guiro_core::ErrorCode::Usage, "{fps}");
     }
+}
+
+/// Batch 30: a client of a server names a new `.mp4` where the owner of the
+/// machine lets it, and nothing else.
+#[test]
+fn a_client_names_a_new_mp4_in_an_allowed_directory() {
+    let free = scratch("reserve");
+    let _ = std::fs::remove_file(&free);
+    assert_eq!(reserve(&free, &[]).unwrap(), free);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&free).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    // The name is taken now, and what is there stays.
+    std::fs::write(&free, "kept").unwrap();
+    let err = reserve(&free, &[]).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Usage);
+    assert!(err.message.contains("exists"), "{}", err.message);
+    assert_eq!(std::fs::read_to_string(&free).unwrap(), "kept");
+    std::fs::remove_file(&free).unwrap();
+
+    let err = reserve(&free.with_extension("bashrc"), &[]).unwrap_err();
+    assert!(err.message.contains(".mp4"), "{}", err.message);
+}
+
+#[test]
+fn a_path_outside_the_allowed_directories_needs_out_dir() {
+    // Next to the working directory of the test (the crate), not inside it.
+    let outside = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join(format!("guiro-outside-{}", std::process::id()));
+    let video = outside.join("sub/a.mp4");
+    for path in [
+        video.clone(),
+        PathBuf::from(format!(
+            "../{}/a.mp4",
+            outside.file_name().unwrap().display()
+        )),
+        std::env::temp_dir().join("no-such-dir/../../a.mp4"),
+    ] {
+        let err = reserve(&path, &[]).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Usage, "{}", path.display());
+        assert!(err.fix.unwrap().contains("--out-dir"), "{}", path.display());
+    }
+    assert!(!outside.exists(), "a refused path created a directory");
+
+    std::fs::create_dir(&outside).unwrap();
+    assert_eq!(
+        reserve(&video, std::slice::from_ref(&outside)).unwrap(),
+        video
+    );
+
+    // A link inside an allowed directory does not lead out of it.
+    #[cfg(unix)]
+    {
+        let link = std::env::temp_dir().join(format!("guiro-link-{}", std::process::id()));
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        assert!(reserve(&link.join("b.mp4"), &[]).is_err());
+        std::fs::remove_file(&link).unwrap();
+    }
+    std::fs::remove_dir_all(&outside).unwrap();
 }

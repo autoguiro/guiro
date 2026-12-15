@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Mark;
 use crate::error::Result;
-use crate::run::{run_dir, run_path};
+use crate::run::{existing_run_dir, run_dir};
 
 const MARKS_FILE: &str = "marks.jsonl";
 /// A recording flag older than this belongs to a recorder that died.
@@ -32,7 +32,9 @@ struct Line {
 /// Appends `mark` to the shared file when a recording runs in another
 /// process. Failures are silent: a mark is never worth failing an action.
 pub(super) fn publish(mark: &Mark) {
-    let dir = run_path();
+    let Some(dir) = existing_run_dir() else {
+        return;
+    };
     if !recording(&dir, Some(std::process::id())) {
         return;
     }
@@ -172,7 +174,10 @@ impl SharedMarks {
     /// recording's.
     #[must_use]
     pub fn open() -> Self {
-        let path = run_path().join(MARKS_FILE);
+        // No directory of ours: an empty path, which never opens.
+        let path = existing_run_dir()
+            .map(|dir| dir.join(MARKS_FILE))
+            .unwrap_or_default();
         let offset = std::fs::metadata(&path).map_or(0, |meta| meta.len());
         Self { path, offset }
     }

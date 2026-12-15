@@ -179,6 +179,17 @@ impl Node {
         self.has_state(State::Visible) || self.has_state(State::Showing)
     }
 
+    /// The node without the text of a password field: what an application
+    /// answers for it (dots, nothing, the password itself) differs, so no
+    /// `protected` node has a `value` outside its provider (batch 30).
+    #[must_use]
+    pub fn without_secret(mut self) -> Self {
+        if self.has_state(State::Protected) {
+            self.value = None;
+        }
+        self
+    }
+
     /// §5: `tree` hides offscreen and invisible nodes unless `--all`.
     #[must_use]
     pub fn is_hidden(&self) -> bool {

@@ -333,7 +333,7 @@ fn wait_hello(child: &mut Child, program: &Path, log: &Path, timeout: Duration) 
             if toolkit != "qt5" || found != pid {
                 continue;
             }
-            let Ok(mut transport) = PipeTransport::connect(&path) else {
+            let Ok(mut transport) = PipeTransport::connect(&path, pid) else {
                 continue;
             };
             if let Ok(hello) = transport

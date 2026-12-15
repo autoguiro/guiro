@@ -183,6 +183,10 @@ impl ProbeProvider {
             else {
                 continue;
             };
+            // The map would show the application under a pid it only claims.
+            if hello.pid != pid {
+                continue;
+            }
             self.lock().sessions.insert(
                 pid,
                 Session {

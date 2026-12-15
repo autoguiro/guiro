@@ -5,16 +5,22 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use guiro_core::{Error, Result};
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Security::{EqualSid, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::Storage::FileSystem::{
-    FindClose, FindFirstFileW, FindNextFileW, WIN32_FIND_DATAW,
+    FindClose, FindFirstFileW, FindNextFileW, SECURITY_IDENTIFICATION, WIN32_FIND_DATAW,
 };
 use windows::Win32::System::IO::CancelIoEx;
+use windows::Win32::System::Pipes::GetNamedPipeServerProcessId;
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::core::w;
 
 use crate::protocol::Transport;
@@ -75,14 +81,85 @@ pub struct PipeTransport {
     raw: isize,
 }
 
+/// A handle closed when it goes out of scope.
+struct Owned(HANDLE);
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from an open call and is closed once.
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// The `TOKEN_USER` of a process, in a buffer aligned for it and on the heap:
+/// its SID is a pointer into the same buffer. `None` when the OS does not
+/// show the token (another user's process).
+fn user_of(process: HANDLE) -> Option<Box<[u64; 16]>> {
+    let mut token = HANDLE::default();
+    // SAFETY: `token` receives a handle that `Owned` closes.
+    unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) }.ok()?;
+    let token = Owned(token);
+    let mut buffer = Box::new([0u64; 16]);
+    let mut len = 0u32;
+    // SAFETY: the buffer is 128 bytes and its size is passed; `TOKEN_USER`
+    // with the longest SID takes 84.
+    unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenUser,
+            Some(buffer.as_mut_ptr().cast()),
+            u32::try_from(std::mem::size_of_val(&*buffer)).ok()?,
+            &raw mut len,
+        )
+    }
+    .ok()?;
+    Some(buffer)
+}
+
+/// Does `pid` run as the user of this process?
+fn same_user(pid: u32) -> bool {
+    // SAFETY: a query-only open; `Owned` closes the handle.
+    let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
+    else {
+        return false;
+    };
+    let process = Owned(process);
+    // SAFETY: the pseudo-handle of this process needs no closing.
+    let me = unsafe { GetCurrentProcess() };
+    let (Some(mine), Some(theirs)) = (user_of(me), user_of(process.0)) else {
+        return false;
+    };
+    // SAFETY: each buffer holds a `TOKEN_USER` whose SID points into that
+    // buffer, which stays where it is until the end of this function.
+    unsafe {
+        let mine = &*mine.as_ptr().cast::<TOKEN_USER>();
+        let theirs = &*theirs.as_ptr().cast::<TOKEN_USER>();
+        EqualSid(mine.User.Sid, theirs.User.Sid).is_ok()
+    }
+}
+
 impl PipeTransport {
-    pub fn connect(path: &str) -> Result<Self> {
+    /// Connects to the pipe of `pid`'s probe. Any process may create a pipe
+    /// of that name, and it would receive what guiro types (batch 30): the
+    /// server has to be `pid` itself, run by this user, and may learn who
+    /// guiro is but not act as it (`SECURITY_IDENTIFICATION`).
+    pub fn connect(path: &str, pid: u32) -> Result<Self> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
+            .security_qos_flags(SECURITY_IDENTIFICATION.0)
             .open(path)
             .map_err(|err| Error::stale(format!("probe pipe {path}: {err}")))?;
         let raw = file.as_raw_handle() as isize;
+        let mut server = 0u32;
+        // SAFETY: the handle belongs to `file`, open for the whole call.
+        unsafe { GetNamedPipeServerProcessId(HANDLE(raw as *mut _), &raw mut server) }
+            .map_err(|err| Error::stale(format!("probe pipe {path}: {err}")))?;
+        if server != pid || !same_user(server) {
+            return Err(Error::stale(format!(
+                "probe pipe {path} belongs to pid {server}, not to a probe guiro started"
+            )));
+        }
         Ok(Self {
             pipe: Arc::new(Mutex::new(BufReader::new(file))),
             raw,
@@ -145,7 +222,7 @@ impl Connector for PipeConnector {
             .find(|(_, found, _)| *found == pid)
             .map(|(_, _, path)| path)
             .ok_or_else(|| Error::stale(format!("no probe pipe for pid {pid}")))?;
-        Ok(Box::new(PipeTransport::connect(&path)?))
+        Ok(Box::new(PipeTransport::connect(&path, pid)?))
     }
 }
 
@@ -206,7 +283,9 @@ mod tests {
                 .iter()
                 .any(|(toolkit, found, _)| toolkit == "test" && *found == pid)
         );
-        let mut transport = PipeTransport::connect(&path).unwrap();
+        // A pipe that only bears the name of another process is refused.
+        assert!(!same_user(0));
+        let mut transport = PipeTransport::connect(&path, pid).unwrap();
         assert_eq!(
             transport.request("{\"cmd\":\"hello\"}").unwrap(),
             "{\"ok\":true}"

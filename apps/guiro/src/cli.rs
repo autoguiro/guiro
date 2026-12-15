@@ -254,7 +254,15 @@ pub enum Command {
     },
 
     /// MCP server on stdin/stdout for an AI agent (§7, batch 08)
-    Mcp,
+    Mcp {
+        /// Offer only the tools that look: no launch, close, click, typing,
+        /// other actions or recording
+        #[arg(long)]
+        read_only: bool,
+        /// Another directory `stop_recording` may save to (repeatable)
+        #[arg(long, value_name = "DIR")]
+        out_dir: Vec<PathBuf>,
+    },
 
     /// Local HTTP API for tests and the SDKs (§10, batch 16)
     Serve {
@@ -273,6 +281,9 @@ pub enum Command {
         /// Exit when this process exits (an SDK passes its own pid)
         #[arg(long, value_name = "PID")]
         exit_with: Option<u32>,
+        /// Another directory `out` of `record/stop` may name (repeatable)
+        #[arg(long, value_name = "DIR")]
+        out_dir: Vec<PathBuf>,
     },
 
     /// Browse the tree interactively: properties, selector, actions (§5)
@@ -307,7 +318,7 @@ impl Command {
             | Command::Click { .. }
             | Command::Type { .. }
             | Command::Key { .. }
-            | Command::Mcp
+            | Command::Mcp { .. }
             | Command::Screenshot { .. }
             | Command::Frame { .. }
             | Command::Tui => Format::Text,
