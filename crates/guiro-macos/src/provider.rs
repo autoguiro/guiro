@@ -677,8 +677,8 @@ impl Provider for AxProvider {
 
     /// Batch 27: ScreenCaptureKit's `SCStream` pushes the screen or the
     /// window as it changes, but only when asked for (`GUIRO_FRAMES=stream`):
-    /// it has not run on a Mac with a GPU, and on a Mac without Metal it
-    /// takes the window server down, so by default the recording polls
+    /// it has not run on a Mac with a GPU, and a Mac without Metal aborted
+    /// its window server on the one stream tried, so by default the recording polls
     /// `screenshot` (4.7 fps of 10 on the test VM, `streams` below). A
     /// missing Screen Recording permission is an error either way.
     fn frames(&self, shot: &Shot, fps: u32) -> Result<Option<Box<dyn FrameSource + '_>>> {

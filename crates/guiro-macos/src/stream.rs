@@ -1,7 +1,7 @@
 //! Frames for screen recording from ScreenCaptureKit's `SCStream` (batch 27
 //! task 1, contracts.md §8 `frames`). **Opt-in** (`GUIRO_FRAMES=stream`):
 //! it has not run on a Mac with a GPU, and on the one Mac guiro is tested on
-//! (a VM without Metal) it takes the window server down.
+//! (a VM without Metal) the window server aborted 28 ms after its first start.
 //!
 //! Polling `screenshot` costs a window listing and a one-shot capture per
 //! frame (measured on that VM, 4 cores: 4.7 fps of 10 asked for the screen,
@@ -10,10 +10,11 @@
 //! changes, at most one per `minimumFrameInterval`.
 //!
 //! On a Mac without a Metal device the window server composites in software
-//! and aborts when a stream starts (`CompositorSW`, "transient surface not
-//! found": the user is logged out, every app dies; lumepeer ADR 0181 found it
-//! for YUV, batch 27 for a BGRA stream of the screen with `scalesToFit` on).
-//! [`open`] therefore refuses such a Mac and the recording polls.
+//! and aborts (`CompositorSW`, "transient surface not found": the user is
+//! logged out, every app dies; lumepeer ADR 0181 found it for a YUV stream).
+//! Batch 27 saw it 28 ms after the first BGRA stream started, but also under
+//! polling and once with no guiro running, so the stream is not proven to be
+//! the cause. [`open`] refuses such a Mac and the recording polls.
 //!
 //! The stream is asked for what `screenshot` asks for: BGRA (a Mac without
 //! Metal aborts its window server on a YUV stream, ADR 0181), no cursor,
@@ -198,7 +199,7 @@ unsafe extern "C" {
 }
 
 /// Whether this Mac has a Metal device: without one its window server
-/// composites in software and does not survive a stream. Asked once; the
+/// composites in software and has aborted under captures. Asked once; the
 /// device is kept (the process is short-lived).
 fn has_metal() -> bool {
     static METAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -286,8 +287,8 @@ pub(crate) struct Stream {
 pub(crate) fn open(target: Target, fps: u32) -> Result<Stream> {
     if !has_metal() {
         return Err(Error::unsupported(
-            "this Mac has no Metal device: its software window server does not \
-             survive a ScreenCaptureKit stream",
+            "this Mac has no Metal device: its software window server has aborted \
+             under ScreenCaptureKit captures",
         ));
     }
     let content = capture::shareable()?;
