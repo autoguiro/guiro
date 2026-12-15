@@ -356,6 +356,9 @@ mod tests {
         assert!(has(&["name-from"]));
         let app = Units::of(Factors { toolkit: 2, x11: 2 }, &[640], &[1280]);
         assert_eq!((app.screen(120), app.page().screen(240)), (120, 120));
+        // A hit-test point goes in X11 pixels at every level, the window's
+        // views included: the Greet button at screen 365,141.
+        assert_eq!((app.page().app(365), app.page().app(141)), (730, 282));
         // A button of the page, in a window at 109,63.
         let at = app.page().rect(Bounds {
             x: 683,

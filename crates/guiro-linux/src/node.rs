@@ -29,10 +29,14 @@ pub(crate) struct AppInfo {
     /// Where the window content of a GTK4 X11 client starts on the screen:
     /// its `GetExtents(Window)` shifted by this are its `bounds`.
     pub(crate) origin: Option<(i32, i32)>,
+    /// Chromium (Electron, Chrome, VS Code): it answers a hit-test with the
+    /// last view that covers the point, whether or not the page is under it.
+    pub(crate) chromium: bool,
     /// What its extents count in, on a scaled Wayland session.
     pub(crate) units: Units,
     /// The same for the elements of a web page it shows, which a Chromium
-    /// application counts apart from its own.
+    /// application counts apart from its own; and what Chromium takes a
+    /// hit-test point in, whatever the element asked (`provider::walk_down`).
     pub(crate) page_units: Units,
 }
 
@@ -371,13 +375,11 @@ pub(crate) async fn app_info(
     } else {
         Units::SAME
     };
+    let chromium = toolkit.eq_ignore_ascii_case("chromium");
     AppInfo {
         units,
-        page_units: if toolkit.eq_ignore_ascii_case("chromium") {
-            units.page()
-        } else {
-            units
-        },
+        chromium,
+        page_units: if chromium { units.page() } else { units },
         name,
         pid,
         screen_coords: x11_client && !gtk4,

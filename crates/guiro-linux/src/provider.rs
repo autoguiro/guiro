@@ -534,6 +534,94 @@ fn contains(node: &Node, x: i32, y: i32) -> bool {
     })
 }
 
+/// How many levels above a see-through pane [`behind`] looks for the elements
+/// it covers. Electron 45 keeps the page one level up; the rest is slack for
+/// a window frame with more layers.
+const BEHIND_LEVELS: usize = 3;
+
+/// A pane that says nothing and holds nothing: Chromium lays one over the
+/// whole page and answers a hit-test with it, the last view that covers the
+/// point, so the descent ends there (Electron 45, Greet button, 2026-12-14).
+fn is_see_through(node: &Node) -> bool {
+    node.role == Role::Pane
+        && node.name.is_none()
+        && node.description.is_none()
+        && node.value.is_none()
+        && node.child_count == 0
+}
+
+/// Chromium takes the text of a button and the like out of the tree, yet its
+/// hit-test still names it (a `static` "Greet" under the `button`, which says
+/// it has no children): an element the tree does not hold cannot be addressed
+/// (`selector_for` fails on it), so the descent stops at the leaf.
+fn is_leaf_of_the_tree(app: Option<&AppInfo>, node: &Node) -> bool {
+    app.is_some_and(|app| app.chromium) && node.child_count == 0
+}
+
+/// An element and its reading.
+type Found = (Handle, Node);
+
+/// The tree around a hit-test answer, as three questions.
+struct Layers<'a> {
+    parent: &'a dyn Fn(&Handle) -> Result<Option<Handle>>,
+    children: &'a dyn Fn(&Handle) -> Result<Vec<Found>>,
+    /// Where the hit-test chain from this element ends.
+    down: &'a dyn Fn(&Handle, Node) -> Result<Found>,
+}
+
+/// What lies under a see-through pane: the siblings that cover the point,
+/// the last (topmost) first, then those of the levels above, each followed
+/// down by the hit-test. The first answer that is not see-through itself
+/// wins; `None` when there is none.
+fn behind(layers: &Layers, over: &Handle, x: i32, y: i32) -> Result<Option<(Handle, Node)>> {
+    let mut over = over.clone();
+    for _ in 0..BEHIND_LEVELS {
+        let Some(above) = (layers.parent)(&over)? else {
+            break;
+        };
+        for (sibling, node) in (layers.children)(&above)?.into_iter().rev() {
+            if sibling == over || !contains(&node, x, y) {
+                continue;
+            }
+            let (end, end_node) = (layers.down)(&sibling, node)?;
+            if !is_see_through(&end_node) {
+                return Ok(Some((end, end_node)));
+            }
+        }
+        over = above;
+    }
+    Ok(None)
+}
+
+/// How many levels above a hit-test answer [`leaf_above`] looks for the leaf
+/// that holds it.
+const PRUNED_LEVELS: usize = 4;
+
+/// Chromium answers a hit-test, by turns, with a button and with the text
+/// inside it, which its tree leaves out (the button has no children): the
+/// topmost leaf above the answer, if there is one, is the element. A page's
+/// document and the windows above it are not part of the search.
+fn leaf_above(parent: &dyn Fn(&Handle) -> Result<Option<Found>>, found: Found) -> Found {
+    let mut answer = found.clone();
+    let mut at = found.0;
+    for _ in 0..PRUNED_LEVELS {
+        let Ok(Some((handle, node))) = parent(&at) else {
+            break;
+        };
+        if matches!(
+            node.role,
+            Role::Document | Role::Window | Role::Dialog | Role::Application
+        ) {
+            break;
+        }
+        at = handle.clone();
+        if node.child_count == 0 {
+            answer = (handle, node);
+        }
+    }
+    answer
+}
+
 impl AtSpiProvider {
     /// Waits for one event and reads the node it points at, so the caller sees
     /// the state *after* the change (§8).
@@ -575,22 +663,57 @@ impl AtSpiProvider {
     }
 
     /// `Component.GetAccessibleAtPoint` from a window downwards, until the
-    /// toolkit stops naming a deeper element (batch 03 task 2).
+    /// toolkit stops naming a deeper element (batch 03 task 2). Chromium may
+    /// end it on a pane it has laid over the page: then what lies under that
+    /// pane is the answer ([`behind`]).
     fn descend(&self, obj: Obj, node: Node, x: i32, y: i32) -> Result<(Handle, Node)> {
+        let (end, end_node) = self.walk_down(obj, node, x, y);
+        if !end.app.as_ref().is_some_and(|app| app.chromium) {
+            return Ok((end.handle(), end_node));
+        }
+        let mut found = (end.handle(), end_node);
+        if is_see_through(&found.1) {
+            let layers = Layers {
+                parent: &|handle| self.parent(handle),
+                children: &|handle| self.children(handle),
+                down: &|handle, node| {
+                    let (end, node) = self.walk_down(node::obj_of(handle)?, node, x, y);
+                    Ok((end.handle(), node))
+                },
+            };
+            // A page that cannot be read leaves the pane as the answer.
+            if let Ok(Some(under)) = behind(&layers, &found.0, x, y) {
+                found = under;
+            }
+        }
+        Ok(leaf_above(
+            &|handle| match self.parent(handle)? {
+                Some(parent) => Ok(Some((parent.clone(), self.node(&parent)?))),
+                None => Ok(None),
+            },
+            found,
+        ))
+    }
+
+    /// The hit-test chain: where it ends, the element and its reading.
+    fn walk_down(&self, obj: Obj, node: Node, x: i32, y: i32) -> (Obj, Node) {
         let mut current = obj;
         let mut current_node = node;
-        // Set below a document: a Chromium page counts apart from its window.
-        let mut in_page = false;
         loop {
+            if is_leaf_of_the_tree(current.app.as_deref(), &current_node) {
+                break;
+            }
             let bus = self.bus.clone();
             let target = current.clone();
-            in_page |= current_node.role == Role::Document;
+            // A point is asked in the page's units at every level: Chromium
+            // takes X11 pixels even from its own views, whose extents it
+            // answers in the application's units (GNOME 48, 200 %: a point
+            // in the window's logical units found nothing, in pixels a pane).
+            // For any other toolkit they are the application's own.
             let units = current
                 .app
                 .as_ref()
-                .map_or(crate::scale::Units::SAME, |app| {
-                    if in_page { app.page_units } else { app.units }
-                });
+                .map_or(crate::scale::Units::SAME, |app| app.page_units);
             let child = self.bus.block_on(async move {
                 let conn = bus.connection().connection();
                 let component = node::component(conn, &target).await?;
@@ -618,7 +741,7 @@ impl AtSpiProvider {
                 Err(_) => break,
             }
         }
-        Ok((current.handle(), current_node))
+        (current, current_node)
     }
 }
 
@@ -723,7 +846,9 @@ pub(crate) fn into_zbus(err: AtspiError) -> atspi::zbus::Error {
 
 #[cfg(test)]
 mod tests {
-    use guiro_core::{Role, Source};
+    use std::collections::HashMap;
+
+    use guiro_core::{Bounds, Role, Source};
 
     use super::*;
 
@@ -756,6 +881,264 @@ mod tests {
         let heights = std::collections::HashMap::from([(20, 0)]);
         assert_eq!(topmost(under, Some(&heights)), Some("sample"));
         assert_eq!(topmost(Vec::<(Option<u32>, &str)>::new(), None), None);
+    }
+
+    /// A tree for [`behind`]: the key of an element → its parent, its children
+    /// (first is lowest) and its reading; `ends` says where the hit-test chain
+    /// from an element ends, when it is not the element itself.
+    #[derive(Default)]
+    struct Tree {
+        parents: HashMap<&'static str, &'static str>,
+        kids: HashMap<&'static str, Vec<&'static str>>,
+        nodes: HashMap<&'static str, Node>,
+        ends: HashMap<&'static str, &'static str>,
+    }
+
+    impl Tree {
+        fn add(&mut self, parent: Option<&'static str>, key: &'static str, node: Node) {
+            if let Some(parent) = parent {
+                self.parents.insert(key, parent);
+                self.kids.entry(parent).or_default().push(key);
+            }
+            self.nodes.insert(key, node);
+        }
+
+        /// What `behind` makes of `over` at `x,y`: the key of the answer.
+        fn behind(&self, over: &'static str, x: i32, y: i32) -> Option<String> {
+            let parent = |handle: &Handle| -> Result<Option<Handle>> {
+                Ok(self
+                    .parents
+                    .get(handle.key())
+                    .map(|key| Handle::opaque(*key)))
+            };
+            let children = |handle: &Handle| -> Result<Vec<(Handle, Node)>> {
+                Ok(self
+                    .kids
+                    .get(handle.key())
+                    .into_iter()
+                    .flatten()
+                    .map(|key| (Handle::opaque(*key), self.nodes[key].clone()))
+                    .collect())
+            };
+            let down = |handle: &Handle, node: Node| -> Result<(Handle, Node)> {
+                let key = self.ends.get(handle.key()).copied();
+                Ok(match key {
+                    Some(key) => (Handle::opaque(key), self.nodes[key].clone()),
+                    None => (handle.clone(), node),
+                })
+            };
+            let layers = Layers {
+                parent: &parent,
+                children: &children,
+                down: &down,
+            };
+            behind(&layers, &Handle::opaque(over), x, y)
+                .unwrap()
+                .map(|(handle, _)| handle.key().to_owned())
+        }
+    }
+
+    fn view(role: Role, name: Option<&str>, children: usize, at: (i32, i32, i32, i32)) -> Node {
+        let mut node = Node::new(role, Source::A11y);
+        node.name = name.map(str::to_owned);
+        node.child_count = children;
+        node.bounds = Some(Bounds {
+            x: at.0,
+            y: at.1,
+            w: at.2,
+            h: at.3,
+        });
+        node
+    }
+
+    const WINDOW: (i32, i32, i32, i32) = (539, 233, 640, 480);
+
+    /// Electron 45 on GNOME 48: the last child of a view is an empty pane over
+    /// the window, the page is the one before it and its hit-test names the
+    /// button (stand `debian`, `~/hit.py`, 2026-12-15).
+    fn electron() -> Tree {
+        let mut tree = Tree::default();
+        tree.add(None, "views", view(Role::Pane, None, 2, WINDOW));
+        tree.add(
+            Some("views"),
+            "page-view",
+            view(Role::Pane, None, 2, WINDOW),
+        );
+        tree.add(Some("views"), "overlay", view(Role::Pane, None, 0, WINDOW));
+        tree.ends.insert("page-view", "greet");
+        tree.nodes.insert(
+            "greet",
+            view(Role::Button, Some("Greet"), 0, (777, 301, 50, 21)),
+        );
+        tree
+    }
+
+    #[test]
+    fn only_a_pane_with_nothing_in_it_is_see_through() {
+        assert!(is_see_through(&view(Role::Pane, None, 0, WINDOW)));
+        assert!(!is_see_through(&view(
+            Role::Pane,
+            Some("Status"),
+            0,
+            WINDOW
+        )));
+        assert!(!is_see_through(&view(Role::Pane, None, 1, WINDOW)));
+        assert!(!is_see_through(&view(Role::Button, None, 0, WINDOW)));
+        let mut valued = view(Role::Pane, None, 0, WINDOW);
+        valued.value = Some("3".to_owned());
+        assert!(!is_see_through(&valued));
+        let mut described = view(Role::Pane, None, 0, WINDOW);
+        described.description = Some("a frame".to_owned());
+        assert!(!is_see_through(&described));
+    }
+
+    #[test]
+    fn a_chromium_button_is_where_the_descent_stops() {
+        let app = |chromium| AppInfo {
+            name: "electron".to_owned(),
+            pid: 1,
+            screen_coords: true,
+            origin: None,
+            chromium,
+            units: crate::scale::Units::SAME,
+            page_units: crate::scale::Units::SAME,
+        };
+        let button = view(Role::Button, Some("Greet"), 0, (777, 301, 50, 21));
+        let landmark = view(Role::Group, None, 6, (539, 293, 640, 149));
+        assert!(is_leaf_of_the_tree(Some(&app(true)), &button));
+        assert!(!is_leaf_of_the_tree(Some(&app(true)), &landmark));
+        // Another toolkit's leaf is asked: its children may be real.
+        assert!(!is_leaf_of_the_tree(Some(&app(false)), &button));
+        assert!(!is_leaf_of_the_tree(None, &button));
+    }
+
+    /// The key `leaf_above` settles on, starting from `from`.
+    fn leaf_of(tree: &Tree, from: &'static str) -> String {
+        let parent = |handle: &Handle| -> Result<Option<Found>> {
+            Ok(tree
+                .parents
+                .get(handle.key())
+                .map(|key| (Handle::opaque(*key), tree.nodes[key].clone())))
+        };
+        let start = (Handle::opaque(from), tree.nodes[from].clone());
+        leaf_above(&parent, start).0.key().to_owned()
+    }
+
+    /// The Greet button of the Electron sample and the text Chromium keeps
+    /// under it: the document and the landmark list the button, the button
+    /// says it has no children.
+    fn page_with_a_button() -> Tree {
+        let mut tree = Tree::default();
+        let at = (539, 233, 640, 480);
+        tree.add(None, "document", view(Role::Document, None, 1, at));
+        tree.add(Some("document"), "landmark", view(Role::Group, None, 3, at));
+        tree.add(
+            Some("landmark"),
+            "button",
+            view(Role::Button, Some("Greet"), 0, (777, 301, 50, 21)),
+        );
+        tree.add(
+            Some("button"),
+            "text",
+            view(Role::Text, Some("Greet"), 0, (785, 304, 34, 15)),
+        );
+        tree
+    }
+
+    #[test]
+    fn the_text_inside_a_button_is_the_button() {
+        let mut tree = page_with_a_button();
+        assert_eq!(leaf_of(&tree, "text"), "button");
+        // Asked about the button itself, or about an element with company.
+        assert_eq!(leaf_of(&tree, "button"), "button");
+        assert_eq!(leaf_of(&tree, "landmark"), "landmark");
+        // A hidden chain: the topmost leaf holds all of it.
+        tree.add(Some("text"), "run", view(Role::Text, None, 0, WINDOW));
+        tree.nodes
+            .insert("text", view(Role::Text, Some("Greet"), 1, WINDOW));
+        assert_eq!(leaf_of(&tree, "run"), "button");
+    }
+
+    #[test]
+    fn the_search_for_the_leaf_stays_below_the_document() {
+        let mut tree = page_with_a_button();
+        // A document with nothing listed in it is not an element to settle on.
+        tree.nodes
+            .insert("document", view(Role::Document, None, 0, WINDOW));
+        tree.nodes
+            .insert("landmark", view(Role::Group, None, 1, WINDOW));
+        tree.nodes
+            .insert("button", view(Role::Button, Some("Greet"), 1, WINDOW));
+        assert_eq!(leaf_of(&tree, "text"), "text");
+    }
+
+    #[test]
+    fn a_leaf_far_above_is_left_alone() {
+        let mut tree = Tree::default();
+        tree.add(None, "leaf", view(Role::Group, None, 0, WINDOW));
+        let mut above = "leaf";
+        for key in ["a", "b", "c", "d", "e"] {
+            tree.add(Some(above), key, view(Role::Group, None, 1, WINDOW));
+            above = key;
+        }
+        // Four levels reach `d`; the leaf is five above `e`.
+        assert_eq!(leaf_of(&tree, "e"), "e");
+        assert_eq!(leaf_of(&tree, "d"), "leaf");
+    }
+
+    #[test]
+    fn a_pane_laid_over_the_page_gives_way_to_what_it_covers() {
+        let tree = electron();
+        assert_eq!(tree.behind("overlay", 801, 311).as_deref(), Some("greet"));
+    }
+
+    #[test]
+    fn the_siblings_that_miss_the_point_are_not_asked() {
+        let mut tree = electron();
+        // The page view has shrunk away from the point.
+        tree.nodes
+            .insert("page-view", view(Role::Pane, None, 2, (539, 233, 100, 100)));
+        assert_eq!(tree.behind("overlay", 801, 311), None);
+    }
+
+    #[test]
+    fn the_sibling_on_top_is_asked_first_and_an_empty_one_is_passed() {
+        let mut tree = electron();
+        tree.add(Some("views"), "lower", view(Role::Pane, None, 1, WINDOW));
+        tree.add(Some("views"), "empty", view(Role::Pane, None, 0, WINDOW));
+        tree.kids
+            .insert("views", vec!["lower", "page-view", "empty", "overlay"]);
+        tree.ends.insert("lower", "other");
+        tree.nodes
+            .insert("other", view(Role::Button, Some("Other"), 0, WINDOW));
+        // Last to first: `overlay` itself, `empty` (leads nowhere), then the
+        // page, which is above `lower`.
+        assert_eq!(tree.behind("overlay", 801, 311).as_deref(), Some("greet"));
+        tree.ends.remove("page-view");
+        tree.nodes
+            .insert("page-view", view(Role::Pane, None, 0, WINDOW));
+        assert_eq!(tree.behind("overlay", 801, 311).as_deref(), Some("other"));
+    }
+
+    #[test]
+    fn the_search_climbs_a_few_levels_and_stops() {
+        // `overlay` is alone in its view; the page sits next to that view.
+        let mut tree = Tree::default();
+        tree.add(None, "root", view(Role::Pane, None, 2, WINDOW));
+        tree.add(Some("root"), "page-view", view(Role::Pane, None, 2, WINDOW));
+        tree.add(Some("root"), "frame", view(Role::Pane, None, 1, WINDOW));
+        tree.add(Some("frame"), "shell", view(Role::Pane, None, 1, WINDOW));
+        tree.add(Some("shell"), "overlay", view(Role::Pane, None, 0, WINDOW));
+        tree.ends.insert("page-view", "greet");
+        tree.nodes.insert(
+            "greet",
+            view(Role::Button, Some("Greet"), 0, (777, 301, 50, 21)),
+        );
+        // The page is three levels up: in reach.
+        assert_eq!(tree.behind("overlay", 801, 311).as_deref(), Some("greet"));
+        // One level lower it is not.
+        tree.add(Some("overlay"), "deeper", view(Role::Pane, None, 0, WINDOW));
+        assert_eq!(tree.behind("deeper", 801, 311), None);
     }
 
     #[test]
