@@ -3,11 +3,8 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::{Duration, Instant};
 
 use serde_json::Value;
-
-const TOKEN: &str = "test-0123456789abcdef-0123";
 
 struct Home(PathBuf);
 
@@ -110,6 +107,9 @@ fn a_weak_token_is_refused_and_not_repeated() {
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 #[test]
 fn a_launched_application_does_not_inherit_the_token() {
+    use std::time::{Duration, Instant};
+    const TOKEN: &str = "test-0123456789abcdef-0123";
+
     let home = Home::new("env");
     let shell: &[&str] = if cfg!(windows) {
         &["cmd", "/c", "set GUIRO & ping -n 2 127.0.0.1 >nul"]
