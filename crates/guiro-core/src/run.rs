@@ -9,6 +9,7 @@
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
 
 use crate::error::{Error, Result};
@@ -64,12 +65,16 @@ const LOG_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// # Errors
 /// What [`run_dir`] returns; `internal` when the file cannot be created.
 pub fn launch_log() -> Result<(PathBuf, File)> {
+    // Two launches of one process may read the same time: the clock of macOS
+    // counts in microseconds.
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let count = COUNT.fetch_add(1, Ordering::Relaxed);
     let dir = run_dir()?;
     sweep_logs(&dir, LOG_AGE);
     let stamp = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_nanos());
-    let path = dir.join(format!("launch-{stamp}-{}.log", std::process::id()));
+    let path = dir.join(format!("launch-{stamp}-{}-{count}.log", std::process::id()));
     let mut options = File::options();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -169,6 +174,21 @@ mod log_tests {
             assert_eq!(mode & 0o777, 0o600);
         }
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn launches_at_the_same_moment_have_logs_of_their_own() {
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    start.wait();
+                    for _ in 0..50 {
+                        std::fs::remove_file(launch_log().unwrap().0).unwrap();
+                    }
+                });
+            }
+        });
     }
 
     #[test]
