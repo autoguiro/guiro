@@ -6,9 +6,9 @@
 //! (§1): the provider declares Per-Monitor-V2 before anything else
 //! (platform-notes.md, Windows).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use guiro_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
+use guiro_core::{Action, ActionKind, Bounds, Chord, Error, ErrorCode, MouseButton, Node, Result};
 use windows::Win32::Foundation::{GetLastError, HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
@@ -25,7 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::keys::{self, Stroke, Typed};
-use crate::process;
+use crate::{capture, process};
 
 /// What `--dry-run` names as the input path.
 pub(crate) const BACKEND: &str = "SendInput";
@@ -214,9 +214,75 @@ impl Layout {
 /// (Linux: `activate_at`). Windows lets only the foreground process move the
 /// foreground; a press of Alt first is what it accepts as user intent.
 pub(crate) fn activate_at(x: i32, y: i32) {
+    activate(root_at(x, y));
+}
+
+/// The top-level window that gets a click at `(x, y)`.
+fn root_at(x: i32, y: i32) -> HWND {
     // SAFETY: window lookups by point and handle; no pointers kept.
+    unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) }
+}
+
+/// The application a top-level window belongs to: for a UWP frame, the one
+/// inside it, as in `capture::top_windows`.
+fn owner_of(window: HWND) -> u32 {
+    let mut pid = 0u32;
+    // SAFETY: `pid` is written by the call.
+    unsafe { GetWindowThreadProcessId(window, Some(&raw mut pid)) };
+    if process::exe_name(pid).as_deref() != Some("ApplicationFrameHost") {
+        return pid;
+    }
+    process::uwp_app(window, pid).unwrap_or(pid)
+}
+
+/// How long a window may take to come in front of the others.
+const FRONT_SETTLE: Duration = Duration::from_millis(1000);
+
+/// Before input lands on `node` at `(x, y)`: the window of its process in
+/// front of whatever covers that point, else an error — the input would go to
+/// the window above and still look done.
+pub(crate) fn in_front(node: &Node, x: i32, y: i32) -> Result<()> {
+    let Some(pid) = node.pid else {
+        return Ok(());
+    };
+    let reaches = || owner_of(root_at(x, y)) == pid;
+    if reaches() {
+        return Ok(());
+    }
+    // No window of that process there: an element another process draws (a
+    // host with embedded windows). Nothing to decide.
+    let Some(own) = capture::top_windows()
+        .into_iter()
+        .find(|window| window.pid == pid && holds(window.rect, x, y))
+    else {
+        return Ok(());
+    };
+    activate(HWND(own.id as *mut core::ffi::c_void));
+    let deadline = Instant::now() + FRONT_SETTLE;
+    while !reaches() {
+        if Instant::now() >= deadline {
+            return Err(Error::unsupported(format!(
+                "{} is not in front at {x},{y}: another window covers it, and input there \
+                 would go to that window",
+                guiro_core::label(node.role, node.name.as_deref())
+            ))
+            .with_fix(
+                "close or move what covers it, then run again; a semantic action (`guiro do \
+                 invoke`, `do set_value`) needs no free point",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
+fn holds(rect: Bounds, x: i32, y: i32) -> bool {
+    x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h
+}
+
+fn activate(window: HWND) {
+    // SAFETY: calls on a window handle that may have died; each fails then.
     unsafe {
-        let window = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
         if window.is_invalid() || GetForegroundWindow() == window {
             return;
         }

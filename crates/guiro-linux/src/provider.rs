@@ -449,6 +449,10 @@ impl Provider for AtSpiProvider {
         desktop::input(action, at)
     }
 
+    fn click_node(&self, node: &Node, action: &Action) -> Result<()> {
+        desktop::click_node(node, action)
+    }
+
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
         self.screenshot_at(shot).map(|(image, _)| image)
     }

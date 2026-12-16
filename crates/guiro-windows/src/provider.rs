@@ -183,7 +183,7 @@ impl UiaProvider {
             return Err(Error::disabled(&node, &action.kind.to_string()));
         }
         if action.kind == ActionKind::Click {
-            input::send(action, Some(center(&node)?), None)?;
+            self.click_node(&node, action)?;
         } else {
             // A typo in the chord must not move the focus first.
             if action.kind == ActionKind::Key {
@@ -212,8 +212,7 @@ impl UiaProvider {
         {
             return Ok(());
         }
-        let (x, y) = center(node)?;
-        input::send(&Action::new(ActionKind::Click), Some((x, y)), None)
+        self.click_node(node, &Action::new(ActionKind::Click))
     }
 
     /// Input in place of a missing semantic action (§4 `via: input`).
@@ -222,8 +221,7 @@ impl UiaProvider {
         if !node.is_enabled() {
             return Err(Error::disabled(&node, &action.kind.to_string()));
         }
-        let (x, y) = center(&node)?;
-        input::click(x, y, guiro_core::MouseButton::Left, 1)?;
+        self.click_node(&node, &Action::new(ActionKind::Click))?;
         if action.kind == ActionKind::SetValue {
             // A password field does not show what it holds: nothing to compare,
             // and an error would repeat the password.
@@ -454,6 +452,12 @@ impl Provider for UiaProvider {
 
     fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()> {
         input::send(action, at, None)
+    }
+
+    fn click_node(&self, node: &Node, action: &Action) -> Result<()> {
+        let (x, y) = center(node)?;
+        input::in_front(node, x, y)?;
+        input::send(action, Some((x, y)), None)
     }
 
     fn screenshot(&self, shot: &Shot) -> Result<Image> {

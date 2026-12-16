@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::action::{Action, ActionOutcome};
+use crate::action::{Action, ActionKind, ActionOutcome, Via};
 use crate::error::{Error, ErrorCode, Result};
 use crate::frames::FrameSource;
 use crate::image::Image;
@@ -222,13 +222,24 @@ impl Provider for MergedProvider {
 
     fn perform(&self, handle: &Handle, action: &Action) -> Result<ActionOutcome> {
         let (provider, inner) = self.route(handle)?;
-        let mut outcome = provider.perform(&inner, action)?;
+        let mut outcome = match provider.perform(&inner, action) {
+            Err(err) if err.code == ErrorCode::Unsupported && action.kind == ActionKind::Click => {
+                self.click_for_probe(provider, &inner, action, err)?
+            }
+            answer => answer?,
+        };
         outcome.target = outcome.target.without_secret();
         Ok(outcome)
     }
 
     fn plan(&self, handle: &Handle, action: &Action) -> Result<String> {
         let (provider, inner) = self.route(handle)?;
+        if action.kind == ActionKind::Click {
+            let node = provider.node(&inner)?;
+            if node.source == Source::Probe {
+                return Ok("OS input: a click at the element's centre".to_owned());
+            }
+        }
         provider.plan(&inner, action)
     }
 
@@ -335,6 +346,42 @@ impl Provider for MergedProvider {
 }
 
 impl MergedProvider {
+    /// A click on an element of the Qt probe, which has no pointer: the
+    /// platform clicks where the probe says the element is. `refused` is the
+    /// probe's answer. Other sources click by themselves, and their
+    /// `unsupported` (no coordinates, a covered window) is final.
+    fn click_for_probe(
+        &self,
+        provider: &dyn Provider,
+        inner: &Handle,
+        action: &Action,
+        refused: Error,
+    ) -> Result<ActionOutcome> {
+        action.validate()?;
+        let before = provider.node(inner)?;
+        if before.source != Source::Probe {
+            return Err(refused);
+        }
+        if !before.is_enabled() {
+            return Err(Error::disabled(&before, &action.kind.to_string()));
+        }
+        self.first_capable(|platform| platform.click_node(&before, action))?;
+        // Let the application handle the click before reading it back.
+        std::thread::sleep(Duration::from_millis(100));
+        let target = match provider.node(inner) {
+            Ok(after) => after,
+            // The click closed what it was on (a dialog button, a menu item).
+            Err(err) if err.code == ErrorCode::Stale => before,
+            Err(err) => return Err(err),
+        };
+        Ok(ActionOutcome {
+            ok: true,
+            action: action.kind,
+            via: Via::Input,
+            target,
+        })
+    }
+
     /// The answer of the first source that does not reply `unsupported`;
     /// when none can, the first `unsupported` that says what to do (`fix`),
     /// else the first one: "CDP captures pages" must not hide the desktop's

@@ -32,6 +32,8 @@ use objc2_screen_capture_kit::{
     SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow,
 };
 
+use crate::helper;
+
 /// `kCVPixelFormatType_32BGRA`.
 pub(crate) const PIXEL_FORMAT_BGRA: u32 = u32::from_be_bytes(*b"BGRA");
 
@@ -287,6 +289,11 @@ fn to_rgba(image: &CGImage) -> Result<Image> {
 /// `permission_denied` without Screen Recording, `stale` when the window is
 /// gone or off screen.
 pub fn capture_window(id: u64) -> Result<Image> {
+    helper::ask(&format!("window {id}")).unwrap_or_else(|| take_window(id))
+}
+
+/// [`capture_window`] by this process itself.
+pub(crate) fn take_window(id: u64) -> Result<Image> {
     let content = shareable()?;
     let subject = window_subject(&content, id)?;
     screenshot(&subject.filter, subject.size)
@@ -316,6 +323,11 @@ pub(crate) fn window_subject(content: &SCShareableContent, id: u64) -> Result<Su
 /// # Errors
 /// As [`capture_window`].
 pub fn capture_screen() -> Result<Image> {
+    helper::ask("screen").unwrap_or_else(take_screen)
+}
+
+/// [`capture_screen`] by this process itself.
+pub(crate) fn take_screen() -> Result<Image> {
     let content = shareable()?;
     let subject = screen_subject(&content)?;
     screenshot(&subject.filter, subject.size)
@@ -348,11 +360,13 @@ pub(crate) fn screen_subject(content: &SCShareableContent) -> Result<Subject> {
 /// frame contains the point `(x, y)` (front first).
 #[must_use]
 pub fn window_at(pid: u32, x: i32, y: i32) -> Option<TopWindow> {
-    top_windows().into_iter().find(|window| {
-        window.pid == pid
-            && x >= window.rect.x
-            && y >= window.rect.y
-            && x < window.rect.x + window.rect.w
-            && y < window.rect.y + window.rect.h
-    })
+    top_windows()
+        .into_iter()
+        .find(|window| window.pid == pid && holds(window, x, y))
+}
+
+/// Whether the frame of `window` contains the point `(x, y)`.
+pub(crate) fn holds(window: &TopWindow, x: i32, y: i32) -> bool {
+    let rect = window.rect;
+    x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h
 }

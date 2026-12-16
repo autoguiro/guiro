@@ -32,7 +32,20 @@ use guiro_core::{
 };
 
 fn main() -> ExitCode {
+    // The child that takes the pictures (`guiro_macos::helper`).
+    #[cfg(target_os = "macos")]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|first| first == guiro_macos::helper::ARGUMENT)
+    {
+        return match guiro_macos::helper::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     let cli = Cli::parse();
+    #[cfg(target_os = "macos")]
+    guiro_macos::helper::use_helper();
     let _ = ONLY_FROM.set(probe::prefer(&cli.command));
     let format = cli.command.format();
     match run(&cli) {

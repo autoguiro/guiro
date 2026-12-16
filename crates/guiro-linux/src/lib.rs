@@ -30,7 +30,7 @@ pub use desktop::Desktop;
 pub use doctor::checks as doctor;
 pub use provider::AtSpiProvider;
 pub use rescale::{Boxes, in_screen_units};
-pub use screen::{TopWindow, capture_window, input_backend, send_input, top_windows};
+pub use screen::{TopWindow, capture_window, in_front, input_backend, send_input, top_windows};
 
 /// The OS provider. When the accessibility bus cannot be reached and the
 /// command needs no tree (`click --at`, `key`, `type`, `screenshot --app`),

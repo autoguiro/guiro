@@ -25,6 +25,8 @@ mod doctor;
 #[cfg(target_os = "macos")]
 mod events;
 #[cfg(target_os = "macos")]
+pub mod helper;
+#[cfg(target_os = "macos")]
 mod input;
 #[cfg(target_os = "macos")]
 pub mod ocr;
@@ -56,6 +58,16 @@ pub fn send_input(
     focus_at: Option<(i32, i32)>,
 ) -> guiro_core::Result<()> {
     input::send(action, at, focus_at)
+}
+
+/// The window of `node` in front of whatever covers `at`, before a click
+/// there (the vision rung, §9).
+///
+/// # Errors
+/// `unsupported` when another window still covers the point.
+#[cfg(target_os = "macos")]
+pub fn in_front(node: &guiro_core::Node, at: (i32, i32)) -> guiro_core::Result<()> {
+    input::in_front(node, at.0, at.1)
 }
 
 /// The input path, for `--dry-run`.

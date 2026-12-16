@@ -160,6 +160,13 @@ pub(crate) fn in_front(node: &Node, x: i32, y: i32) -> Result<()> {
     Ok(())
 }
 
+/// `Provider::click_node`: a click on an element the Qt probe found.
+pub(crate) fn click_node(node: &Node, action: &Action) -> Result<()> {
+    let (x, y) = center(node)?;
+    in_front(node, x, y)?;
+    input(action, Some((x, y)))
+}
+
 /// `screenshot` for the processes `pids` (an application) or one element of
 /// them (`rect` in screen coordinates, else `window_rect` in its window),
 /// with the screen position of the picture's top-left pixel (batch 22).
@@ -327,6 +334,9 @@ impl Provider for Desktop {
     }
     fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()> {
         input(action, at)
+    }
+    fn click_node(&self, node: &Node, action: &Action) -> Result<()> {
+        click_node(node, action)
     }
     fn screenshot(&self, shot: &Shot) -> Result<Image> {
         self.screenshot_at(shot).map(|(image, _)| image)

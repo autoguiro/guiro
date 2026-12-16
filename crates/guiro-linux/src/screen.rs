@@ -1,7 +1,7 @@
 //! Windows, pixels and input for the `vision` rung (batch 07): what batch 06
 //! built for `screenshot` and `click --at`, offered without a tree.
 
-use guiro_core::{Action, Bounds, Image, Result};
+use guiro_core::{Action, Bounds, Image, Node, Result};
 
 use crate::capture::{self, X11Capture};
 
@@ -59,6 +59,15 @@ pub fn send_input(
     focus_at: Option<(i32, i32)>,
 ) -> Result<()> {
     crate::desktop::input_into(action, at, focus_at)
+}
+
+/// The window of `node` in front of whatever covers `at`, before a click
+/// there (the vision rung, §9).
+///
+/// # Errors
+/// `unsupported` when another window still covers the point.
+pub fn in_front(node: &Node, at: (i32, i32)) -> Result<()> {
+    crate::desktop::in_front(node, at.0, at.1)
 }
 
 /// The input path of this session, for `--dry-run`.

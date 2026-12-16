@@ -333,7 +333,7 @@ impl AxProvider {
             return Err(Error::disabled(&node, &action.kind.to_string()));
         }
         if action.kind == ActionKind::Click {
-            input::send(action, Some(center(&node)?), None)?;
+            self.click_node(&node, action)?;
         } else {
             // A typo in the chord must not move the focus first.
             if action.kind == ActionKind::Key {
@@ -366,8 +366,7 @@ impl AxProvider {
                 return Ok(());
             }
         }
-        let (x, y) = center(node)?;
-        input::click(x, y, MouseButton::Left, 1)
+        self.click_node(node, &Action::new(ActionKind::Click))
     }
 
     /// Input in place of a missing semantic action (§4 `via: input`): a click
@@ -383,6 +382,7 @@ impl AxProvider {
             let window = ax::element(&elem.ax, "AXWindow").ok().flatten();
             input::activate(elem.pid, window.as_ref());
         }
+        input::in_front(&node, x, y)?;
         input::click(x, y, MouseButton::Left, 1)?;
         if action.kind == ActionKind::SetValue {
             // A password field does not show what it holds: nothing to compare,
@@ -664,6 +664,13 @@ impl Provider for AxProvider {
 
     fn input(&self, action: &Action, at: Option<(i32, i32)>) -> Result<()> {
         input::send(action, at, None)
+    }
+
+    fn click_node(&self, node: &Node, action: &Action) -> Result<()> {
+        let (x, y) = center(node)?;
+        input::check()?;
+        input::in_front(node, x, y)?;
+        input::send(action, Some((x, y)), None)
     }
 
     fn screenshot(&self, shot: &Shot) -> Result<Image> {

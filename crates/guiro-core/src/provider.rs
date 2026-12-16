@@ -158,6 +158,16 @@ pub trait Provider: Send + Sync {
         )))
     }
 
+    /// `click` on an element that another source found and cannot click itself
+    /// (the Qt probe): at the centre of `node`, its window in front first.
+    /// [`crate::MergedProvider`] asks the platform for it.
+    fn click_node(&self, node: &Node, action: &Action) -> Result<()> {
+        let _ = (node, action);
+        Err(Error::unsupported(
+            "this provider cannot click an element of another source",
+        ))
+    }
+
     /// Pixels of an application window, of one element, or of the screen
     /// (§5 `screenshot`, batch 06).
     fn screenshot(&self, shot: &Shot) -> Result<Image> {

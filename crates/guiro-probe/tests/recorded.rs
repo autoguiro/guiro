@@ -5,10 +5,12 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use guiro_core::{
-    Action, ActionKind, ErrorCode, Handle, Node, Provider, Role, Selector, Source, State,
-    TreeOptions, Via, find, find_one, read_tree, selector_for, tree_text,
+    Action, ActionKind, ActionOutcome, Check, Error, ErrorCode, Event, EventKind, Handle,
+    MergedProvider, Node, Provider, Role, Selector, Source, State, TreeOptions, Via, find,
+    find_one, read_tree, selector_for, tree_text,
 };
 use guiro_probe::{ProbeProvider, Transport};
 use serde_json::Value;
@@ -77,7 +79,12 @@ fn one(provider: &ProbeProvider, selector: &str) -> (Handle, Node) {
 /// Wayland Qt gives no screen position.
 #[test]
 fn windows_and_x11_probe_boxes_are_on_the_screen_wayland_ones_are_not() {
-    for (platform, on_screen) in [("xcb", true), ("windows", true), ("wayland", false)] {
+    for (platform, on_screen) in [
+        ("xcb", true),
+        ("windows", true),
+        ("cocoa", true),
+        ("wayland", false),
+    ] {
         let (provider, _) = provider_on("testapp-qt5.9.5.json", OK, Some(platform));
         let (_, greet) = one(&provider, r#"button[name="Greet"]"#);
         assert_eq!(greet.bounds.is_some(), on_screen, "{platform}");
@@ -291,6 +298,83 @@ fn probe_errors_keep_their_code() {
         .perform(&handle, &Action::new(ActionKind::Invoke))
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Stale);
+}
+
+/// The platform beside the probe: no tree, a pointer.
+struct Pointer(Arc<Mutex<Vec<String>>>);
+
+impl Provider for Pointer {
+    fn apps(&self) -> guiro_core::Result<Vec<(Handle, Node)>> {
+        Ok(Vec::new())
+    }
+    fn children(&self, _: &Handle) -> guiro_core::Result<Vec<(Handle, Node)>> {
+        Ok(Vec::new())
+    }
+    fn node(&self, _: &Handle) -> guiro_core::Result<Node> {
+        Err(Error::stale("no tree"))
+    }
+    fn at_point(&self, _: i32, _: i32) -> guiro_core::Result<Option<(Handle, Node)>> {
+        Ok(None)
+    }
+    fn focused(&self) -> guiro_core::Result<Option<(Handle, Node)>> {
+        Ok(None)
+    }
+    fn parent(&self, _: &Handle) -> guiro_core::Result<Option<Handle>> {
+        Ok(None)
+    }
+    fn perform(&self, _: &Handle, _: &Action) -> guiro_core::Result<ActionOutcome> {
+        Err(Error::stale("no tree"))
+    }
+    fn subscribe(&self, _: &[EventKind]) -> guiro_core::Result<()> {
+        Ok(())
+    }
+    fn next_event(&self, _: Duration) -> guiro_core::Result<Option<Event>> {
+        Ok(None)
+    }
+    fn pointer(&self) -> guiro_core::Result<(i32, i32)> {
+        Ok((0, 0))
+    }
+    fn doctor(&self) -> Vec<Check> {
+        Vec::new()
+    }
+    fn click_node(&self, node: &Node, action: &Action) -> guiro_core::Result<()> {
+        let name = node.name.clone().unwrap_or_default();
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("{name} x{}", action.count));
+        Ok(())
+    }
+}
+
+/// `click <selector>` on an element only the probe has: the probe has no
+/// pointer, the platform clicks. It answered `unsupported` before.
+#[test]
+fn a_click_on_a_probe_element_goes_to_the_platform() {
+    let (probe, _) = provider("testapp-qt5.9.5.json", OK);
+    let clicks = Arc::new(Mutex::new(Vec::new()));
+    let merged = MergedProvider::new(
+        vec![Box::new(Pointer(clicks.clone())), Box::new(probe)],
+        None,
+    );
+    let button = |name: &str| {
+        let selector = format!("button[name=\"{name}\"]");
+        find_one(&merged, &Selector::parse(&selector).unwrap())
+            .unwrap()
+            .handle
+    };
+    let mut double = Action::new(ActionKind::Click);
+    double.count = 2;
+    let outcome = merged.perform(&button("Greet"), &double).unwrap();
+    assert_eq!(outcome.via, Via::Input);
+    assert_eq!(outcome.target.name.as_deref(), Some("Greet"));
+    assert_eq!(*clicks.lock().unwrap(), ["Greet x2"]);
+
+    let err = merged
+        .perform(&button("Reports"), &Action::new(ActionKind::Click))
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Disabled);
+    assert_eq!(clicks.lock().unwrap().len(), 1);
 }
 
 /// Batch 30: a socket or pipe named after one process whose probe claims to

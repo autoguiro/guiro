@@ -14,16 +14,15 @@
 
 use std::time::{Duration, Instant};
 
-use guiro_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
+use guiro_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Node, Result};
 use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{
     CGEvent, CGEventField, CGEventFlags, CGEventTapLocation, CGEventType, CGMouseButton,
     CGPreflightPostEventAccess,
 };
 
-use crate::apps;
-use crate::ax;
 use crate::keys::{self, Typed};
+use crate::{apps, ax, capture};
 
 /// What `--dry-run` names as the input path.
 pub(crate) const BACKEND: &str = "CGEvent";
@@ -250,6 +249,47 @@ pub(crate) fn require_front(pid: u32) -> Result<()> {
             )),
             None => Ok(()),
         };
+    }
+    Ok(())
+}
+
+/// Before a click lands on `node` at `(x, y)`: the window of its process in
+/// front of whatever covers that point, else an error — the click would go to
+/// the window above and still look done.
+pub(crate) fn in_front(node: &Node, x: i32, y: i32) -> Result<()> {
+    let Some(pid) = node.pid else {
+        return Ok(());
+    };
+    let front_at = || {
+        capture::top_windows()
+            .into_iter()
+            .find(|window| capture::holds(window, x, y))
+            .map(|window| window.pid)
+    };
+    // A menu or another window above the normal level is in no list of
+    // `top_windows`, and a process without a window there has nothing to raise.
+    if front_at().is_none_or(|front| front == pid) || capture::window_at(pid, x, y).is_none() {
+        return Ok(());
+    }
+    let window = ax::at_position(&ax::application(pid), x, y)
+        .ok()
+        .flatten()
+        .and_then(|element| ax::element(&element, "AXWindow").ok().flatten());
+    activate(pid, window.as_ref());
+    let deadline = Instant::now() + FRONT_SETTLE;
+    while front_at() != Some(pid) {
+        if Instant::now() >= deadline {
+            return Err(Error::unsupported(format!(
+                "{} is not in front at {x},{y}: another window covers it, and a click there \
+                 would go to that window",
+                guiro_core::label(node.role, node.name.as_deref())
+            ))
+            .with_fix(
+                "close or move what covers it, then run again; a semantic action (`guiro do \
+                 invoke`, `do set_value`) needs no free point",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
     Ok(())
 }

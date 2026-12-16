@@ -56,6 +56,17 @@ pub trait Screen: Send + Sync {
         Ok((self.capture(window)?, 1.0))
     }
 
+    /// Before a click on `node` at `at`: its window in front of whatever
+    /// covers that point. The picture of a covered window shows the element
+    /// all the same, and the click would go to the window above.
+    ///
+    /// # Errors
+    /// `unsupported` when something still covers the point.
+    fn in_front(&self, node: &Node, at: (i32, i32)) -> Result<()> {
+        let _ = (node, at);
+        Ok(())
+    }
+
     /// OS input: a click at `at` (screen coordinates), keys and text into
     /// the window under `focus_at`.
     ///
@@ -477,6 +488,10 @@ impl Provider for VisionProvider {
                 click.button = action.button;
                 click.count = action.count;
             }
+            // Pixels have no semantic action to offer instead.
+            self.screen
+                .in_front(&target, at)
+                .map_err(|err| err.with_fix("close or move what covers it, then run again"))?;
             self.screen.input(&click, Some(at), None)
         };
         match action.kind {
@@ -591,6 +606,7 @@ mod tests {
     /// One window of pid 7 at 100,50 showing the test dialog.
     struct FakeScreen {
         sent: Arc<Mutex<Vec<String>>>,
+        covered: bool,
     }
 
     impl Screen for FakeScreen {
@@ -617,6 +633,13 @@ mod tests {
         fn capture(&self, window: u64) -> Result<Image> {
             assert_eq!(window, 0x40);
             Ok(dialog().0)
+        }
+
+        fn in_front(&self, _node: &Node, _at: (i32, i32)) -> Result<()> {
+            if self.covered {
+                return Err(Error::unsupported("another window covers it"));
+            }
+            Ok(())
         }
 
         fn input(
@@ -646,9 +669,16 @@ mod tests {
     }
 
     fn provider() -> (VisionProvider, Arc<Mutex<Vec<String>>>) {
+        provider_on(false)
+    }
+
+    fn provider_on(covered: bool) -> (VisionProvider, Arc<Mutex<Vec<String>>>) {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let provider = VisionProvider::new(
-            Box::new(FakeScreen { sent: sent.clone() }),
+            Box::new(FakeScreen {
+                sent: sent.clone(),
+                covered,
+            }),
             Box::new(FakeReader),
         );
         (provider, sent)
@@ -668,6 +698,21 @@ mod tests {
         assert!(text.contains("button \"OK\" (invoke)"), "{text}");
         assert!(text.contains("edit (invoke,set_value)"), "{text}");
         assert!(text.contains("text \"Second line\""), "{text}");
+    }
+
+    #[test]
+    fn nothing_is_clicked_under_another_window() {
+        let (provider, sent) = provider_on(true);
+        let selector =
+            Selector::parse(r#"application[name="dialog-app"] >> button[name="OK"]"#).unwrap();
+        let ok = find_one(&provider, &selector).unwrap();
+        for kind in [ActionKind::Click, ActionKind::Invoke] {
+            let err = provider
+                .perform(&ok.handle, &Action::new(kind))
+                .unwrap_err();
+            assert_eq!(err.code, guiro_core::ErrorCode::Unsupported);
+        }
+        assert!(sent.lock().unwrap().is_empty());
     }
 
     #[test]

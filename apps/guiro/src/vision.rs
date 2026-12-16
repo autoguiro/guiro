@@ -42,6 +42,10 @@ impl guiro_vision::Screen for LinuxScreen {
         guiro_linux::send_input(action, at, focus_at)
     }
 
+    fn in_front(&self, node: &guiro_core::Node, at: (i32, i32)) -> Result<()> {
+        guiro_linux::in_front(node, at)
+    }
+
     fn input_name(&self) -> String {
         guiro_linux::input_backend().to_owned()
     }
@@ -88,6 +92,10 @@ impl guiro_vision::Screen for WindowsScreen {
         focus_at: Option<(i32, i32)>,
     ) -> Result<()> {
         guiro_windows::send_input(action, at, focus_at)
+    }
+
+    fn in_front(&self, node: &guiro_core::Node, at: (i32, i32)) -> Result<()> {
+        guiro_windows::in_front(node, at)
     }
 
     fn input_name(&self) -> String {
@@ -196,6 +204,10 @@ impl guiro_vision::Screen for MacScreen {
         focus_at: Option<(i32, i32)>,
     ) -> Result<()> {
         guiro_macos::send_input(action, at, focus_at)
+    }
+
+    fn in_front(&self, node: &guiro_core::Node, at: (i32, i32)) -> Result<()> {
+        guiro_macos::in_front(node, at)
     }
 
     fn input_name(&self) -> String {

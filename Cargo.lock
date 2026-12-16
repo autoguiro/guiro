@@ -1033,6 +1033,8 @@ dependencies = [
  "objc2-foundation",
  "objc2-screen-capture-kit",
  "objc2-vision",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

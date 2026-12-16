@@ -60,6 +60,16 @@ pub fn send_input(
     input::send(action, at, focus_at)
 }
 
+/// The window of `node` in front of whatever covers `at`, before a click
+/// there (the vision rung, §9).
+///
+/// # Errors
+/// `unsupported` when another window still covers the point.
+#[cfg(target_os = "windows")]
+pub fn in_front(node: &guiro_core::Node, at: (i32, i32)) -> guiro_core::Result<()> {
+    input::in_front(node, at.0, at.1)
+}
+
 /// The input path, for `--dry-run`.
 #[cfg(target_os = "windows")]
 #[must_use]
