@@ -26,5 +26,8 @@ rustc-ice-*.txt
 # Local release build and conformance archive (scripts/conformance-release.sh)
 /dist/
 
+# What release.yml puts into the .deb and the .rpm
+/packaging/linux/stage/
+
 # Python bytecode (scripts imported by other scripts)
 __pycache__/

@@ -10,6 +10,7 @@ To see what happened: set `GUIRO_VIDEO=retain-on-failure` for the test run (a fa
 
 - [Writing a GUI test](https://github.com/autoguiro/guiro/blob/master/docs/testing.md): explore with MCP, carry selectors, act and wait; the same test in four languages; video and screenshots in reports; errors; CI without network
 - [Selectors](https://github.com/autoguiro/guiro/blob/master/docs/selectors.md): grammar, roles, attributes, quotes, `--source`
+- [Security](https://github.com/autoguiro/guiro/blob/master/SECURITY.md): the access token of `guiro serve` (`guiro token`), read-only mode, what guiro protects against
 - [MCP server](https://github.com/autoguiro/guiro/blob/master/docs/mcp.md): setup for Claude Code and other clients, the tools, refs, screenshots after an action, recording, `--read-only`, errors
 - [README](https://github.com/autoguiro/guiro/blob/master/README.md): install (one file), `guiro doctor`, CLI examples, recording to MP4
 

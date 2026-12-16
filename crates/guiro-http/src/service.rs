@@ -4,14 +4,14 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use guiro_core::{
     Action, Chord, ErrorCode, FixtureProvider, Handle, Host, LaunchRequest, MouseButton, Node,
     Provider, Result, Selector, Shot, TreeOptions, WaitOptions, auto_wait, find_some, one,
-    parse_action, parse_source, parse_state, read_tree, roots, selector_report, tree_text,
-    wait_for,
+    parse_action, parse_source, parse_state, printable, read_tree, roots, selector_report, timeout,
+    tree_text, wait_for,
 };
 use guiro_core::{ActionKind, Error};
 use serde::Deserialize;
@@ -38,16 +38,54 @@ pub struct Video {
     pub truncated: bool,
 }
 
+/// The applications one server started. Shared with whoever stops the
+/// server: a request that hangs holds the service, and they must still close.
+#[derive(Clone, Default)]
+pub struct Apps(Arc<Mutex<Vec<u32>>>);
+
+impl Apps {
+    fn list(&self) -> MutexGuard<'_, Vec<u32>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Closes every one of them.
+    pub fn close(&self, host: &dyn Host) {
+        let pids = std::mem::take(&mut *self.list());
+        for pid in pids {
+            if let Err(err) = host.close(pid, Duration::from_millis(5000)) {
+                eprintln!("guiro: cannot close pid {pid}: {err}");
+            }
+        }
+    }
+}
+
+/// What a read-only server does not do: whatever changes an application,
+/// starts or ends one, or writes a file.
+const CHANGES: &[&str] = &[
+    "/v1/launch",
+    "/v1/close",
+    "/v1/act",
+    "/v1/record/start",
+    "/v1/record/stop",
+    "/v1/fixture/reset",
+];
+
+/// The longest recording a client may ask for (its file is the client's to
+/// fetch; nobody may be there any more).
+const MAX_RECORDING_SECONDS: f64 = 3600.0;
+
 /// The state behind the endpoints: the provider, opened at the first request
 /// that needs one, and the applications this server started (task 5).
 pub struct Service {
-    host: Box<dyn Host>,
+    host: Arc<dyn Host>,
     fixture: Option<PathBuf>,
+    /// Answer only what looks (`serve --read-only`).
+    read_only: bool,
     provider: Option<Arc<dyn Provider>>,
     /// The provider of the last request that named a `source`, kept for the
     /// next one that names the same.
     sourced: Option<(guiro_core::Source, Arc<dyn Provider>)>,
-    launched: Vec<u32>,
+    launched: Apps,
     /// The one recording of this server (batch 24); it captures on its own
     /// thread, outside the request lock.
     recording: guiro_record::Slot,
@@ -57,13 +95,14 @@ pub struct Service {
 
 impl Service {
     /// `fixture`: answer from this recorded tree instead of the OS (task 9).
-    pub fn new(host: Box<dyn Host>, fixture: Option<PathBuf>) -> Self {
+    pub fn new(host: Arc<dyn Host>, fixture: Option<PathBuf>) -> Self {
         Self {
             host,
             fixture,
+            read_only: false,
             provider: None,
             sourced: None,
-            launched: Vec::new(),
+            launched: Apps::default(),
             recording: guiro_record::Slot::new(),
             out_dirs: Vec::new(),
         }
@@ -81,15 +120,23 @@ impl Service {
         self.fixture.is_some()
     }
 
+    /// Refuse every request that would change something (`--read-only`).
     #[must_use]
-    pub fn host(&self) -> &dyn Host {
-        &*self.host
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
     }
 
-    /// Closes every application this server started (§10.1 stop without
-    /// `--keep-apps`), then drops the provider: a provider may own a tokio
+    /// The applications this server started (§10.1 stop without
+    /// `--keep-apps` closes them).
+    #[must_use]
+    pub fn launched(&self) -> Apps {
+        self.launched.clone()
+    }
+
+    /// Ends the recording, then drops the provider: a provider may own a tokio
     /// runtime of its own (D6), so this runs outside the server's runtime.
-    pub fn close(&mut self, close_apps: bool) {
+    pub fn close(&mut self) {
         // A recording still running: its file is closed, and — with no
         // `out` given yet — removed (batch 24 task 2).
         if let Some((id, stopped)) = self.recording.stop_all() {
@@ -99,13 +146,6 @@ impl Service {
                     eprintln!("guiro: recording {id} stopped with the server");
                 }
                 Err(err) => eprintln!("guiro: recording {id} failed: {err}"),
-            }
-        }
-        if close_apps {
-            for pid in std::mem::take(&mut self.launched) {
-                if let Err(err) = self.host.close(pid, Duration::from_millis(5000)) {
-                    eprintln!("guiro: cannot close pid {pid}: {err}");
-                }
             }
         }
         self.provider = None;
@@ -168,6 +208,16 @@ impl Service {
                 Err(Error::usage(format!("{name} is `GET`, not `{method}`")))
             }
         };
+        if self.read_only && CHANGES.contains(&path) {
+            return Err(Error::new(
+                ErrorCode::Forbidden,
+                format!("this server is read-only, it does not {path}"),
+            )
+            .with_fix(
+                "only whoever runs it can change that: `--read-only`, or `read_only` in \
+                 the config",
+            ));
+        }
         match path {
             "/v1/doctor" => {
                 get(path)?;
@@ -260,7 +310,7 @@ impl Service {
         }
         let mut command = vec![request.command];
         command.extend(request.args);
-        let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(10_000));
+        let timeout = timeout(request.timeout_ms, 10_000)?;
         let launch = LaunchRequest {
             command,
             probe: request.probe.unwrap_or_else(|| "auto".to_owned()),
@@ -271,9 +321,9 @@ impl Service {
         };
         let launched = self.host.launch(&launch)?;
         let pid = launched.pid;
-        self.launched.push(pid);
+        self.launched.list().push(pid);
         if let Some(note) = &launched.note {
-            eprintln!("guiro: {note}");
+            eprintln!("guiro: {}", printable(note));
         }
 
         // §10.3: the answer comes once the application has a window, so the
@@ -325,18 +375,17 @@ impl Service {
     }
 
     fn close_app(&mut self, request: CloseBody) -> Result<Reply> {
-        let Some(index) = self.launched.iter().position(|pid| *pid == request.pid) else {
+        if !self.launched.list().contains(&request.pid) {
             return Err(Error::not_found(format!(
                 "pid {} was not started by this server",
                 request.pid
             ))
             .with_fix("`close` stops only applications started with `POST /v1/launch`"));
-        };
-        let killed = self.host.close(
-            request.pid,
-            Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
-        )?;
-        self.launched.remove(index);
+        }
+        let killed = self
+            .host
+            .close(request.pid, timeout(request.timeout_ms, 5000)?)?;
+        self.launched.list().retain(|pid| *pid != request.pid);
         Ok(Reply::Json(json!({ "ok": true, "killed": killed })))
     }
 
@@ -392,7 +441,7 @@ impl Service {
         )?;
         let matches = auto_wait(
             &format!("a match of `{}`", selector.input),
-            Duration::from_millis(request.timeout_ms.unwrap_or(0)),
+            timeout(request.timeout_ms, 0)?,
             || find_some(&*provider, &selector),
         )?;
         let nodes: Vec<&Node> = matches.iter().map(|matched| &matched.node).collect();
@@ -401,14 +450,14 @@ impl Service {
 
     fn inspect(&mut self, request: TargetBody) -> Result<Reply> {
         let provider = self.provider_of(request.source.as_deref())?;
-        let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(5000));
+        let timeout = timeout(request.timeout_ms, 5000)?;
         let (_, node) = target(&*provider, &request, timeout)?;
         Ok(Reply::Json(json!(node)))
     }
 
     fn selector(&mut self, request: TargetBody) -> Result<Reply> {
         let provider = self.provider_of(request.source.as_deref())?;
-        let timeout = Duration::from_millis(request.timeout_ms.unwrap_or(0));
+        let timeout = timeout(request.timeout_ms, 0)?;
         let (handle, node) = target(&*provider, &request, timeout)?;
         Ok(Reply::Json(json!(selector_report(
             &*provider, &handle, &node
@@ -447,7 +496,7 @@ impl Service {
                 let name = action.kind.to_string();
                 let (handle, _) = auto_wait(
                     &format!("one visible, enabled match of `{}`", selector.input),
-                    Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
+                    timeout(request.timeout_ms, 5000)?,
                     || one(&*provider, &selector, true, &name),
                 )?;
                 Ok(Reply::Json(json!(guiro_core::marks::perform(
@@ -486,7 +535,7 @@ impl Service {
         let options = WaitOptions {
             gone: request.gone,
             state: request.state.as_deref().map(parse_state).transpose()?,
-            timeout: Duration::from_millis(request.timeout_ms.unwrap_or(5000)),
+            timeout: timeout(request.timeout_ms, 5000)?,
         };
         Ok(Reply::Json(
             match wait_for(&*provider, &selector, &options)? {
@@ -523,9 +572,7 @@ impl Service {
         let options = guiro_record::Options {
             fps: request.fps.unwrap_or(guiro_record::DEFAULT_FPS),
             marks: request.marks.unwrap_or(true),
-            max: Some(Duration::from_secs_f64(
-                request.max_seconds.unwrap_or(600.0).max(0.0),
-            )),
+            max: Some(max_recording(request.max_seconds)?),
         };
         guiro_record::validate(&options)?;
         let provider = self.provider()?;
@@ -601,6 +648,17 @@ impl Service {
     }
 }
 
+/// `max_seconds`, 600 by default.
+fn max_recording(seconds: Option<f64>) -> Result<Duration> {
+    let seconds = seconds.unwrap_or(600.0);
+    if !(0.0..=MAX_RECORDING_SECONDS).contains(&seconds) {
+        return Err(Error::usage(format!(
+            "`max_seconds` is above 0 and at most {MAX_RECORDING_SECONDS}, not {seconds:?}"
+        )));
+    }
+    Ok(Duration::from_secs_f64(seconds))
+}
+
 /// What `screenshot` and `record/start` capture: one of `selector` (waiting
 /// for exactly one match, §10.4), `app`, `screen: true`.
 fn shot_of(
@@ -616,7 +674,7 @@ fn shot_of(
             let selector = Selector::parse(text)?;
             let (handle, _) = auto_wait(
                 &format!("one match of `{}`", selector.input),
-                Duration::from_millis(timeout_ms.unwrap_or(5000)),
+                timeout(timeout_ms, 5000)?,
                 || one(provider, &selector, false, name),
             )?;
             Ok(Shot::Element(handle))

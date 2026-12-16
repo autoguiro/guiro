@@ -100,7 +100,11 @@ fn start_cdp(
         app,
         sources: vec!["cdp"],
         log: launched.log,
-        note: None,
+        // DevTools asks for no password: say so each time.
+        note: Some(format!(
+            "while it runs, every user of this computer can drive it through port {}",
+            launched.port
+        )),
         cdp_port: Some(launched.port),
     })
 }
@@ -134,25 +138,25 @@ pub fn launch(
 ) -> Result<()> {
     let started = start(command, probe, cdp, timeout_ms, &[], None)?;
     if let Some(note) = &started.note {
-        eprintln!("guiro: {note}");
+        eprintln!("guiro: {}", guiro_core::printable(note));
     }
     match format {
         Format::Text => {
-            println!(
+            say!(
                 "launched {} (pid {})",
                 started.program.display(),
                 started.pid
             );
             if let Some(probe) = &started.probe {
-                println!("  probe   {probe}");
+                say!("  probe   {probe}");
             }
             if let Some(port) = started.cdp_port {
-                println!("  cdp     DevTools on 127.0.0.1:{port}");
+                say!("  cdp     DevTools on 127.0.0.1:{port}");
             }
             if let Some(app) = &started.app_name {
-                println!("  app     {app}");
+                say!("  app     {app}");
             }
-            println!("  output  {}", started.log.display());
+            say!("  output  {}", started.log.display());
         }
         Format::Json => println!(
             "{}",
@@ -268,16 +272,14 @@ pub fn start(
     let (program, args) = command
         .split_first()
         .ok_or_else(|| Error::usage("`launch` needs a command after `--`"))?;
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let log = std::env::temp_dir().join(format!("guiro-launch-{stamp}.log"));
-    let out = std::fs::File::create(&log)
-        .map_err(|err| Error::internal(format!("cannot create {}: {err}", log.display())))?;
+    let (log, out) = guiro_core::launch_log()?;
     let err = out
         .try_clone()
         .map_err(|err| Error::internal(format!("log file: {err}")))?;
     let mut cmd = std::process::Command::new(program);
+    for name in guiro_core::SECRET_ENV {
+        cmd.env_remove(name);
+    }
     cmd.args(args)
         .envs(env.iter().map(|(key, value)| (key, value)))
         .stdin(std::process::Stdio::null())

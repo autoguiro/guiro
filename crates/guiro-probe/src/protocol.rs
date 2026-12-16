@@ -160,8 +160,36 @@ fn reply_error(value: &Value) -> Option<Error> {
     Some(Error::new(code, format!("probe: {message}")))
 }
 
+/// The map of a large window is a few MB. The probe runs inside the
+/// application, which could answer without end.
+const MAX_REPLY: u64 = 64 * 1024 * 1024;
+
+/// One line of answer; empty when the connection is closed.
+pub(crate) fn read_reply(reader: &mut impl std::io::BufRead) -> std::io::Result<String> {
+    read_line(reader, MAX_REPLY)
+}
+
+fn read_line(reader: &mut impl std::io::BufRead, max: u64) -> std::io::Result<String> {
+    use std::io::{BufRead as _, Read as _};
+    let mut reply = String::new();
+    reader.take(max).read_line(&mut reply)?;
+    if reply.len() as u64 == max && !reply.ends_with('\n') {
+        return Err(std::io::Error::other("its answer does not end"));
+    }
+    Ok(reply)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_answer_without_end_is_given_up() {
+        let read = |text: &str| super::read_line(&mut text.as_bytes(), 4);
+        assert_eq!(read("abc\nd").unwrap(), "abc\n");
+        assert_eq!(read("ab").unwrap(), "ab");
+        assert_eq!(read("").unwrap(), "");
+        assert!(read("abcdefgh").is_err());
+    }
+
     use super::*;
 
     #[test]

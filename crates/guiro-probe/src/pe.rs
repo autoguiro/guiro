@@ -65,7 +65,8 @@ pub fn read_pe(bytes: &[u8]) -> Result<Option<PeInfo>> {
     let offset = |rva: u32| -> Option<usize> {
         (0..sections).find_map(|index| {
             let (start, size, raw) = section(index)?;
-            (rva >= start && rva < start + size).then(|| (raw + (rva - start)) as usize)
+            let within = rva.checked_sub(start).filter(|within| *within < size)?;
+            Some(raw.checked_add(within)? as usize)
         })
     };
     let mut imports = Vec::new();
@@ -78,7 +79,9 @@ pub fn read_pe(bytes: &[u8]) -> Result<Option<PeInfo>> {
                 break;
             }
             let name_at = offset(name_rva).ok_or_else(damaged)?;
-            let name: Vec<u8> = bytes[name_at..]
+            let name: Vec<u8> = bytes
+                .get(name_at..)
+                .ok_or_else(damaged)?
                 .iter()
                 .take_while(|&&b| b != 0)
                 .copied()

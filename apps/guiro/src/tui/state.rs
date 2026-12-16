@@ -436,6 +436,9 @@ impl Inspector {
         while let Some(parent) = current {
             current = provider.parent(&parent)?;
             chain.push(parent);
+            if chain.len() > guiro_core::MAX_DEPTH {
+                break; // parents that name each other
+            }
         }
         chain.reverse();
         // An application that started after the tree was read is not a row

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, ErrorCode, Result};
 use crate::node::{Node, Role, Source, State};
-use crate::provider::{Handle, Provider};
+use crate::provider::{Handle, MAX_DEPTH, MAX_NODES, Provider, too_many_nodes};
 use crate::render::label;
 use crate::wire::wire_enum;
 
@@ -608,9 +608,15 @@ fn walk(
     seen: &mut HashSet<Handle>,
     out: &mut Vec<Match>,
 ) -> Result<()> {
+    if path.len() > MAX_DEPTH {
+        return Ok(());
+    }
     for (handle, node) in children_unless_gone(provider, parent, path)? {
         if !seen.insert(handle.clone()) {
             continue;
+        }
+        if seen.len() > MAX_NODES {
+            return Err(too_many_nodes());
         }
         path.push(PathStep::of(&node));
         if step.matches(&node) && nth_ok(step, counters, parent) {
@@ -826,6 +832,12 @@ fn path_selector(
     while let Some(parent) = provider.parent(&current)? {
         if parent == Handle::ROOT {
             break;
+        }
+        // The application names the parents: two may name each other.
+        if chain.len() > MAX_DEPTH {
+            return Err(Error::unsupported(
+                "the element is too deep in its tree for a selector",
+            ));
         }
         let parent_node = provider.node(&parent)?;
         chain.push((parent.clone(), parent_node));

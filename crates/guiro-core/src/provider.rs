@@ -228,6 +228,19 @@ pub struct TreeOptions {
     pub source: Option<Source>,
 }
 
+/// Levels below a root that are read. The tree comes from the application,
+/// which may nest without end (a list that contains itself): recursion over it
+/// must stop before the stack does.
+pub const MAX_DEPTH: usize = 200;
+
+/// Nodes one read takes before it gives up, for the same reason.
+pub const MAX_NODES: usize = 200_000;
+
+pub(crate) fn too_many_nodes() -> Error {
+    Error::unsupported(format!("there are more than {MAX_NODES} elements here"))
+        .with_fix("read a part: a selector that names the application and a window, or `--depth`")
+}
+
 /// Reads `root`'s subtree into `children`, level by level, so a provider is
 /// never asked for more of the tree than the caller wants.
 ///
@@ -239,7 +252,8 @@ pub fn read_tree(
     options: &TreeOptions,
 ) -> Result<Node> {
     let mut node = root;
-    node.children = Some(read_children(provider, handle, options, 0)?);
+    let mut left = MAX_NODES;
+    node.children = Some(read_children(provider, handle, options, 0, &mut left)?);
     Ok(node)
 }
 
@@ -248,8 +262,9 @@ fn read_children(
     parent: &Handle,
     options: &TreeOptions,
     level: usize,
+    left: &mut usize,
 ) -> Result<Vec<Node>> {
-    if options.depth.is_some_and(|max| level >= max) {
+    if level >= options.depth.unwrap_or(MAX_DEPTH).min(MAX_DEPTH) {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
@@ -260,8 +275,9 @@ fn read_children(
         if options.source.is_some_and(|want| want != node.source) {
             continue;
         }
+        *left = left.checked_sub(1).ok_or_else(too_many_nodes)?;
         let mut child = node;
-        child.children = Some(read_children(provider, &handle, options, level + 1)?);
+        child.children = Some(read_children(provider, &handle, options, level + 1, left)?);
         out.push(child);
     }
     Ok(out)

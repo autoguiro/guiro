@@ -19,12 +19,50 @@ Python, Go, TypeScript and .NET.
 
 ## Install
 
-Download one file from the
-[latest release](https://github.com/autoguiro/guiro/releases/latest) for your
-OS and put it on your `PATH`. There is nothing else to install: the Qt
-probes are inside the binary, and the OCR models and the video codec are
-downloaded on first use (or ahead of time with `guiro fetch ocr` and
-`guiro fetch video`). `GUIRO_DOWNLOAD=0` forbids every download.
+Download the installer for your OS from the
+[latest release](https://github.com/autoguiro/guiro/releases/latest) (from 0.3.0
+on):
+
+| OS | Installer | How |
+|---|---|---|
+| Debian, Ubuntu | `guiro-<version>-linux-x86_64.deb` / `-linux-arm64.deb` | `sudo apt install ./guiro-*.deb` |
+| Fedora, RHEL | `guiro-<version>-linux-x86_64.rpm` / `-linux-arm64.rpm` | `sudo dnf install ./guiro-*.rpm` |
+| Windows | `guiro-<version>-windows-x86_64-setup.exe` / `-windows-arm64-setup.exe` | run it; no administrator rights needed |
+| macOS | `guiro-<version>-macos-arm64.dmg` / `-macos-x86_64.dmg` | open it, then the `.pkg` inside |
+
+The installers are not signed with a certificate. Windows SmartScreen asks:
+"More info", then "Run anyway". macOS refuses the first time: allow it in System
+Settings → Privacy & Security. [SECURITY.md](SECURITY.md) says how to check
+that a file comes from this repository.
+
+There is nothing else to install: the Qt probes are inside the binary, and the
+OCR models and the video codec are downloaded on first use (or ahead of time
+with `guiro fetch ocr` and `guiro fetch video`). `GUIRO_DOWNLOAD=0` forbids
+every download.
+
+### The config and the access token
+
+The installer creates a config for you with a random access token. Clients of
+the HTTP API (`guiro serve`) present it:
+
+```sh
+guiro config path        # where the config is
+guiro token              # the token
+guiro token --rotate     # a new one; the old one stops working at once
+guiro serve &
+curl -H "Authorization: Bearer $(guiro token)" http://127.0.0.1:7357/v1/apps
+```
+
+The config also sets the port, the address and `read_only`. Another user of the
+same computer, or an installation without the installer, gets a config with
+`guiro config init`. The SDKs need none of this: they start a server of their
+own. The token gives full control of your desktop, see
+[SECURITY.md](SECURITY.md).
+
+### Without an installer
+
+Put one file on your `PATH`, then run `guiro config init` if you need the HTTP
+API:
 
 | OS | File |
 |---|---|
@@ -91,6 +129,8 @@ and the JSON shapes are fixed by the [contracts](docs/plan/contracts.md)
 - [MCP server](docs/mcp.md) — guiro for Claude Code and other MCP clients.
 - [Linux support matrix](docs/linux-matrix.md) — which desktop shells and
   applications were checked, with the source, reading, actions and input.
+- [Security](SECURITY.md) — the access token, whom guiro keeps out and whom it
+  does not, how to report a hole.
 - [Releasing](docs/releasing.md) — how guiro and its SDKs are published.
 - [Development plan](docs/plan/README.md) and its
   [contracts](docs/plan/contracts.md).

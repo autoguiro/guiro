@@ -2,25 +2,48 @@
 //! through, the state file and the readiness line. Providers are synchronous
 //! (D6): each request runs on tokio's blocking pool, one at a time behind a
 //! mutex, since a GUI answers one caller at a time anyway.
+//!
+//! Any program of any user of the machine can connect. Until a request has
+//! shown the token it costs the server little (batch 31): its body is not
+//! kept, its headers have a deadline and the connections a limit.
 
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::io::Write as _;
-use std::net::{IpAddr, TcpListener};
+use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
-use axum::response::Response;
-use guiro_core::{Error, ErrorCode, Host, PROTOCOL, Result};
+use guiro_core::{Error, ErrorCode, Host, PROTOCOL, Result, printable};
+use http_body_util::{BodyExt as _, Full, LengthLimitError, Limited};
+use hyper::body::{Body, Bytes, Incoming};
+use hyper::header::{self, HeaderMap};
+use hyper::service::service_fn;
+use hyper::{Method, Request, Response, StatusCode, Uri};
+use hyper_util::rt::{TokioIo, TokioTimer};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokio::sync::Notify;
+use tokio::net::TcpStream;
+use tokio::sync::{Notify, Semaphore, watch};
+use tokio::task::JoinSet;
 
+use crate::config;
 use crate::service::{Reply, Service};
+
+/// Requests served at the same time; more wait to be accepted.
+const MAX_CONNECTIONS: usize = 64;
+/// For the request line and the headers.
+const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
+/// For the body, and its size.
+const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_BODY: usize = 2 * 1024 * 1024;
+/// What a refused request may still send before its connection closes.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
+/// Before the answer to a wrong token.
+const WRONG_TOKEN_DELAY: Duration = Duration::from_millis(500);
+/// How long a stop waits for the requests that are still being answered.
+const STOP_GRACE: Duration = Duration::from_secs(5);
 
 /// §10.1 default port (D15).
 pub const DEFAULT_PORT: u16 = 7357;
@@ -31,7 +54,15 @@ pub struct Options {
     /// `0`: a free port chosen by the OS.
     pub port: u16,
     pub host: String,
+    /// A token the clients may present besides the one of the state file.
     pub token: Option<String>,
+    /// The `config.toml` whose token is accepted too. It is read at every
+    /// request: `guiro token --rotate` holds at once.
+    pub config: Option<PathBuf>,
+    /// Listen on an address other machines reach although HTTP is plain text.
+    pub insecure_http: bool,
+    /// Only look: no launch, act or recording.
+    pub read_only: bool,
     pub fixture: Option<PathBuf>,
     pub keep_apps: bool,
     pub exit_with: Option<u32>,
@@ -45,6 +76,9 @@ impl Default for Options {
             port: DEFAULT_PORT,
             host: "127.0.0.1".to_owned(),
             token: None,
+            config: None,
+            insecure_http: false,
+            read_only: false,
             fixture: None,
             keep_apps: false,
             exit_with: None,
@@ -85,6 +119,8 @@ struct Health {
     /// What this server can do beyond protocol 1 (batch 24): SDKs tell an
     /// older server from an error by it.
     features: &'static [&'static str],
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    read_only: bool,
 }
 
 /// `health.features`: fields and paths are only ever added.
@@ -92,28 +128,77 @@ pub const FEATURES: &[&str] = &["marks", "record"];
 
 struct Shared {
     service: Arc<Mutex<Service>>,
-    token: String,
+    /// The random one of this start, and `Options::token`.
+    tokens: Vec<String>,
+    config: Option<PathBuf>,
     /// `Host` values a request may carry (§10.2, DNS rebinding).
     hosts: Vec<String>,
+    /// Listening on every address: `Host` may be any literal address with
+    /// this port. Rebinding needs a name, and names stay refused.
+    any_address: Option<u16>,
     health: Value,
-    state_file: PathBuf,
     stop: Arc<Notify>,
+}
+
+impl Shared {
+    fn knows(&self, presented: &str) -> bool {
+        let config = self.config.as_deref().and_then(config::current_token);
+        // No early exit: the time does not tell which one was close.
+        self.tokens
+            .iter()
+            .chain(&config)
+            .fold(false, |known, token| {
+                known | same(presented.as_bytes(), token.as_bytes())
+            })
+    }
+
+    fn is_this_server(&self, host: &str) -> bool {
+        self.hosts.iter().any(|allowed| allowed == host)
+            || self
+                .any_address
+                .is_some_and(|port| is_literal_address(host, port))
+    }
+}
+
+fn is_literal_address(host: &str, port: u16) -> bool {
+    host.parse::<SocketAddr>()
+        .is_ok_and(|addr| addr.port() == port)
 }
 
 /// Runs the server until `POST /v1/shutdown`, Ctrl+C/SIGTERM or the death
 /// of `--exit-with`; then closes the applications it launched (unless
 /// `--keep-apps`) and removes the state file.
 pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
-    let loopback = is_loopback(&options.host);
-    if !loopback && options.token.is_none() {
-        return Err(Error::usage(format!(
-            "`--host {}` is reachable from other machines: it needs `--token`",
+    let host: Arc<dyn Host> = host.into();
+    if !is_loopback(&options.host) {
+        if !options.insecure_http {
+            return Err(Error::usage(format!(
+                "`--host {}` is reachable from other machines, and HTTP is not encrypted: \
+                 whoever is on the way reads the token and everything else",
+                options.host
+            ))
+            .with_fix(format!(
+                "keep 127.0.0.1 and let the other machine come through SSH: \
+                 `ssh -L {port}:127.0.0.1:{port} <this computer>`; in a network where \
+                 nobody listens, `--insecure-http`",
+                port = options.port
+            )));
+        }
+        let config = options.config.as_deref().and_then(config::current_token);
+        if options.token.is_none() && config.is_none() {
+            return Err(Error::usage(format!(
+                "`--host {}` needs a token that the other machines can be given",
+                options.host
+            ))
+            .with_fix("`guiro token` creates one in your config and prints it"));
+        }
+        eprintln!(
+            "guiro: warning: {} is served without encryption, the token can be read on the way",
             options.host
-        ))
-        .with_fix("pass `--token <secret>` and give the same token to the clients"));
+        );
     }
-    if options.token.as_deref().is_some_and(str::is_empty) {
-        return Err(Error::usage("`--token` must not be empty"));
+    if let Some(token) = &options.token {
+        config::check_token(token, "`GUIRO_TOKEN` or `--token`")?;
     }
 
     let listener = bind(&options.host, options.port)?;
@@ -125,10 +210,9 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
         .set_nonblocking(true)
         .map_err(|err| Error::internal(format!("cannot configure the socket: {err}")))?;
 
-    let token = match &options.token {
-        Some(token) => token.clone(),
-        None => random_token()?,
-    };
+    // A new one at every start, for the programs of this user on this machine
+    // (the state file). A token that lasts is never written there.
+    let token = config::random_token()?;
     let url_host = if options.host.contains(':') {
         format!("[{}]", options.host)
     } else {
@@ -153,14 +237,25 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
     if !matches!(options.host.as_str(), "127.0.0.1" | "localhost") {
         hosts.push(format!("{url_host}:{port}"));
     }
-    let service = Arc::new(Mutex::new(
-        Service::new(host, options.fixture.clone()).with_out_dirs(options.out_dirs.clone()),
-    ));
+    let any_address = options
+        .host
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| ip.is_unspecified())
+        .then_some(port);
+    let service = Service::new(host.clone(), options.fixture.clone())
+        .with_out_dirs(options.out_dirs.clone())
+        .read_only(options.read_only);
+    let launched = service.launched();
+    let service = Arc::new(Mutex::new(service));
     let stop = Arc::new(Notify::new());
     let shared = Arc::new(Shared {
         service: service.clone(),
-        token,
+        tokens: std::iter::once(token)
+            .chain(options.token.clone())
+            .collect(),
+        config: options.config.clone(),
         hosts,
+        any_address,
         health: json!(Health {
             name: "guiro",
             version: env!("CARGO_PKG_VERSION"),
@@ -168,8 +263,8 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
             pid,
             fixture: options.fixture.is_some(),
             features: FEATURES,
+            read_only: options.read_only,
         }),
-        state_file: state_file.clone(),
         stop: stop.clone(),
     });
 
@@ -182,7 +277,7 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
             .map_err(|err| Error::internal(format!("cannot serve the socket: {err}")))?;
         watch_signals(stop.clone());
         if let Some(parent) = options.exit_with {
-            watch_parent(parent, service.clone(), stop.clone());
+            watch_parent(parent, host.clone(), stop.clone());
         }
         let line = serde_json::to_string(&Listening {
             event: "listening",
@@ -201,22 +296,101 @@ pub fn serve(options: Options, host: Box<dyn Host>) -> Result<()> {
             state_file.display()
         );
 
-        let app = Router::new().fallback(handle).with_state(shared);
-        axum::serve(listener, app)
-            .with_graceful_shutdown(async move { stop.notified().await })
-            .await
-            .map_err(|err| Error::internal(format!("the server stopped: {err}")))
+        accept(listener, shared, &stop).await;
+        Ok(())
     });
+    eprintln!("guiro: stopping");
+    // First: what follows may wait for a request that hangs, and its clients
+    // are to find no server here.
+    let _ = std::fs::remove_file(&state_file);
+    // Not `drop`, which waits for the request that is running, however long.
+    runtime.shutdown_timeout(Duration::from_millis(100));
+    if !options.keep_apps {
+        launched.close(&*host);
+    }
     // Outside the runtime: a platform provider may own a runtime of its own,
     // and that must not be dropped inside `block_on` (batch 08).
-    drop(runtime);
-    eprintln!("guiro: stopping");
-    service
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .close(!options.keep_apps);
-    let _ = std::fs::remove_file(&state_file);
+    finish(&service);
     served
+}
+
+/// Ends the recording and drops the provider, unless a request still holds
+/// them after [`STOP_GRACE`]: the process exits without it then.
+fn finish(service: &Mutex<Service>) {
+    let deadline = Instant::now() + STOP_GRACE;
+    loop {
+        match service.try_lock() {
+            Ok(mut service) => return service.close(),
+            Err(TryLockError::Poisoned(service)) => return service.into_inner().close(),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(TryLockError::WouldBlock) => {
+                eprintln!("guiro: a request is still running, stopping without it");
+                return;
+            }
+        }
+    }
+}
+
+/// Serves connections until `stop`, then gives the open ones [`STOP_GRACE`]
+/// to send their answer.
+async fn accept(listener: tokio::net::TcpListener, shared: Arc<Shared>, stop: &Notify) {
+    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let (stopping, stopped) = watch::channel(());
+    let mut open = JoinSet::new();
+    let accepting = async {
+        loop {
+            let Ok(slot) = slots.clone().acquire_owned().await else {
+                return;
+            };
+            match listener.accept().await {
+                Ok((stream, _)) => {
+                    let serving = connection(stream, shared.clone(), stopped.clone());
+                    open.spawn(async move {
+                        serving.await;
+                        drop(slot);
+                    });
+                }
+                // A connection that was gone already, or no descriptors left:
+                // neither ends the server.
+                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+            while open.try_join_next().is_some() {}
+        }
+    };
+    tokio::select! {
+        () = accepting => {}
+        () = stop.notified() => {}
+    }
+    drop(listener);
+    drop(stopping);
+    let _ = tokio::time::timeout(STOP_GRACE, async {
+        while open.join_next().await.is_some() {}
+    })
+    .await;
+}
+
+/// One connection, one request: an idle one would hold a slot, and closing it
+/// on a timer would race with the client's next request.
+async fn connection(stream: TcpStream, shared: Arc<Shared>, mut stopped: watch::Receiver<()>) {
+    let _ = stream.set_nodelay(true);
+    let service = service_fn(move |request| {
+        let shared = shared.clone();
+        async move { Ok::<_, Infallible>(handle(&shared, request).await) }
+    });
+    let connection = hyper::server::conn::http1::Builder::new()
+        .timer(TokioTimer::new())
+        .header_read_timeout(HEADER_TIMEOUT)
+        .keep_alive(false)
+        .serve_connection(TokioIo::new(stream), service);
+    let mut connection = std::pin::pin!(connection);
+    tokio::select! {
+        _ = connection.as_mut() => return,
+        _ = stopped.changed() => {}
+    }
+    connection.as_mut().graceful_shutdown();
+    let _ = connection.await;
 }
 
 fn is_loopback(host: &str) -> bool {
@@ -265,13 +439,6 @@ fn bind(host: &str, port: u16) -> Result<TcpListener> {
     })
 }
 
-fn random_token() -> Result<String> {
-    let mut bytes = [0u8; 24];
-    getrandom::fill(&mut bytes)
-        .map_err(|err| Error::internal(format!("no randomness for the token: {err}")))?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
 pub fn state_dir() -> Result<PathBuf> {
     guiro_core::run_dir()
 }
@@ -279,8 +446,10 @@ pub fn state_dir() -> Result<PathBuf> {
 /// Owner-only (§10.1): the file holds the token.
 fn write_state(path: &Path, state: &StateFile) -> Result<()> {
     let text = serde_json::to_string(state)?;
+    // What a server that was killed left, and whatever its permissions are.
+    let _ = std::fs::remove_file(path);
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -312,21 +481,15 @@ fn watch_signals(stop: Arc<Notify>) {
 }
 
 /// §10.1 `--exit-with PID`: a test run that crashed does not leave the
-/// server behind.
-fn watch_parent(pid: u32, service: Arc<Mutex<Service>>, stop: Arc<Notify>) {
+/// server behind, not even with a request that hangs.
+fn watch_parent(pid: u32, host: Arc<dyn Host>, stop: Arc<Notify>) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_millis(500)).await;
-            let service = service.clone();
-            let alive = tokio::task::spawn_blocking(move || {
-                service
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .host()
-                    .alive(pid)
-            })
-            .await
-            .unwrap_or(true);
+            let host = host.clone();
+            let alive = tokio::task::spawn_blocking(move || host.alive(pid))
+                .await
+                .unwrap_or(true);
             if !alive {
                 eprintln!("guiro: pid {pid} (--exit-with) is gone");
                 stop.notify_one();
@@ -336,21 +499,17 @@ fn watch_parent(pid: u32, service: Arc<Mutex<Service>>, stop: Arc<Notify>) {
     });
 }
 
-async fn handle(
-    State(shared): State<Arc<Shared>>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
+async fn handle(shared: &Shared, request: Request<Incoming>) -> Response<Full<Bytes>> {
     let started = Instant::now();
+    let (head, mut body) = request.into_parts();
+    let (method, uri) = (head.method, head.uri);
     let path = uri.path().to_owned();
-    let response = match respond(&shared, &method, &uri, &headers, body).await {
+    let response = match respond(shared, &method, &uri, &head.headers, &mut body).await {
         Ok(Reply::Json(value)) => json_response(StatusCode::OK, &value),
         Ok(Reply::Png(bytes)) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "image/png")
-            .body(Body::from(bytes))
+            .body(Full::from(bytes))
             .unwrap_or_default(),
         Ok(Reply::Video(video)) => Response::builder()
             .status(StatusCode::OK)
@@ -362,19 +521,50 @@ async fn handle(
                 "X-Guiro-Truncated",
                 if video.truncated { "true" } else { "false" },
             )
-            .body(Body::from(video.bytes))
+            .body(Full::from(video.bytes))
             .unwrap_or_default(),
         Err(err) => {
             let value = serde_json::to_value(&err).unwrap_or_else(|_| json!({}));
             json_response(status_of(err.code), &value)
         }
     };
+    // A connection closed with data unread is reset, and the client may lose
+    // the answer: what a refused request still sends is read and dropped.
+    let _ = tokio::time::timeout(DRAIN_TIMEOUT, drain(body)).await;
     eprintln!(
-        "guiro: {method} {path} {} {} ms",
+        "guiro: {method} {} {} {} ms",
+        printable(&path),
         response.status().as_u16(),
         started.elapsed().as_millis()
     );
     response
+}
+
+async fn drain(mut body: Incoming) {
+    let mut left = MAX_BODY;
+    while let Some(Ok(frame)) = body.frame().await {
+        left = match left.checked_sub(frame.data_ref().map_or(0, Bytes::len)) {
+            Some(left) => left,
+            None => return,
+        };
+    }
+}
+
+/// The whole body, within [`MAX_BODY`] and [`BODY_TIMEOUT`].
+async fn read_body(body: &mut Incoming) -> Result<Bytes> {
+    let too_large = || Error::usage(format!("the body is larger than {MAX_BODY} bytes"));
+    if body.size_hint().lower() > MAX_BODY as u64 {
+        return Err(too_large());
+    }
+    match tokio::time::timeout(BODY_TIMEOUT, Limited::new(body, MAX_BODY).collect()).await {
+        Ok(Ok(body)) => Ok(body.to_bytes()),
+        Ok(Err(err)) if err.is::<LengthLimitError>() => Err(too_large()),
+        Ok(Err(err)) => Err(Error::usage(format!("the body did not arrive: {err}"))),
+        Err(_) => Err(Error::new(
+            ErrorCode::Timeout,
+            format!("no whole body in {} s", BODY_TIMEOUT.as_secs()),
+        )),
+    }
 }
 
 async fn respond(
@@ -382,7 +572,7 @@ async fn respond(
     method: &Method,
     uri: &Uri,
     headers: &HeaderMap,
-    body: Bytes,
+    body: &mut Incoming,
 ) -> Result<Reply> {
     // §10.2, in this order: a browser, a foreign Host, then the token.
     if headers.contains_key(header::ORIGIN) {
@@ -394,7 +584,7 @@ async fn respond(
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
         .unwrap_or("");
-    if !shared.hosts.iter().any(|allowed| allowed == host) {
+    if !shared.is_this_server(host) {
         return Err(forbidden(format!(
             "`Host: {host}` is not this server (expected {})",
             shared.hosts.join(" or ")
@@ -412,20 +602,14 @@ async fn respond(
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
+    // No path in the answer: whoever asks has not shown who they are.
+    let fix = "the user who runs the server gets the token from `guiro token`; an SDK on the \
+               same machine reads it from the server's state file";
     match presented {
-        None => {
-            return Err(
-                forbidden("no `Authorization: Bearer <token>`").with_fix(format!(
-                    "the token is in the state file {}",
-                    shared.state_file.display()
-                )),
-            );
-        }
-        Some(token) if !same(token.as_bytes(), shared.token.as_bytes()) => {
-            return Err(forbidden("wrong token").with_fix(format!(
-                "the token is in the state file {}",
-                shared.state_file.display()
-            )));
+        None => return Err(forbidden("no `Authorization: Bearer <token>`").with_fix(fix)),
+        Some(token) if !shared.knows(token) => {
+            tokio::time::sleep(WRONG_TOKEN_DELAY).await;
+            return Err(forbidden("wrong token").with_fix(fix));
         }
         Some(_) => {}
     }
@@ -438,6 +622,7 @@ async fn respond(
         return Ok(Reply::Json(json!({ "ok": true })));
     }
 
+    let body = read_body(body).await?;
     let body: Value = if body.iter().all(u8::is_ascii_whitespace) {
         json!({})
     } else {
@@ -486,11 +671,11 @@ pub fn status_of(code: ErrorCode) -> StatusCode {
     }
 }
 
-fn json_response(status: StatusCode, value: &Value) -> Response {
+fn json_response(status: StatusCode, value: &Value) -> Response<Full<Bytes>> {
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(value.to_string()))
+        .body(Full::from(value.to_string()))
         .unwrap_or_default()
 }
 
@@ -565,6 +750,15 @@ mod tests {
         assert!(is_loopback("localhost"));
         assert!(!is_loopback("0.0.0.0"));
         assert!(!is_loopback("192.168.1.5"));
+    }
+
+    #[test]
+    fn on_every_address_names_are_still_refused() {
+        assert!(is_literal_address("192.168.1.5:7357", 7357));
+        assert!(is_literal_address("[fe80::1]:7357", 7357));
+        assert!(!is_literal_address("192.168.1.5:80", 7357));
+        assert!(!is_literal_address("evil.example:7357", 7357));
+        assert!(!is_literal_address("", 7357));
     }
 
     #[test]

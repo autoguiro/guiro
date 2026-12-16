@@ -40,6 +40,8 @@ pub fn cache_dir() -> PathBuf {
     cache_root().join("guiro")
 }
 
+/// Never the shared temp directory: the codec is loaded from here, and there
+/// another user could swap it after its sum was checked.
 fn cache_root() -> PathBuf {
     if let Some(dir) = env_path("GUIRO_CACHE_DIR") {
         return dir;
@@ -60,7 +62,10 @@ fn cache_root() -> PathBuf {
             return home.join(".cache");
         }
     }
-    std::env::temp_dir()
+    // No home directory (a service account). When the private directory is
+    // not to be had either, a path that cannot be created: `ensure` then says
+    // to set GUIRO_CACHE_DIR.
+    guiro_core::run_dir().unwrap_or_else(|_| std::env::temp_dir().join("guiro-none").join("\0"))
 }
 
 fn env_path(name: &str) -> Option<PathBuf> {
@@ -172,12 +177,15 @@ fn fetch_one(agent: &ureq::Agent, item: &Item, target: &Path) -> Result<()> {
             .get(&item.url)
             .call()
             .map_err(|err| Error::internal(err.to_string()))?;
-        let raw = response.body_mut().as_reader();
-        let mut reader: Box<dyn Read> = if item.bzip2 {
+        // Both sizes are known: one byte more is already a wrong file, and
+        // reading on would let the other side fill the disk.
+        let raw = response.body_mut().as_reader().take(item.download_size + 1);
+        let reader: Box<dyn Read> = if item.bzip2 {
             Box::new(bzip2::read::BzDecoder::new(raw))
         } else {
             Box::new(raw)
         };
+        let mut reader = reader.take(item.size + 1);
         let mut file = std::fs::File::create(&partial)
             .map_err(|err| Error::internal(format!("{}: {err}", partial.display())))?;
         let sum = copy_hashing(&mut reader, &mut file)?;

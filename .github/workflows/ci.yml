@@ -22,10 +22,10 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # rust-toolchain.toml picks the channel and the components.
       - run: rustup show active-toolchain
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: rustfmt
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
@@ -33,7 +33,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # OpenH264 from Cisco (D21), kept between runs: the recording cases of
       # the conformance test and the ignored codec tests below need it.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/guiro-cache/guiro/codecs
           key: openh264-2.7.0-${{ runner.os }}-${{ runner.arch }}
@@ -51,6 +51,6 @@ jobs:
   conformance:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: scripts/conformance-release.sh

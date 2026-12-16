@@ -117,7 +117,7 @@ fn host(panics: bool) -> (TestHost, Arc<Mutex<Record>>) {
 #[test]
 fn launch_waits_for_the_window_and_close_forgets_the_pid() {
     let (test_host, record) = host(false);
-    let mut service = Service::new(Box::new(test_host), None);
+    let mut service = Service::new(Arc::new(test_host), None);
     let none = BTreeMap::new();
     let body = json!({
         "command": "sample-app", "args": ["--flag"], "env": { "LANG": "C" },
@@ -149,7 +149,7 @@ fn launch_waits_for_the_window_and_close_forgets_the_pid() {
 fn a_launched_application_that_exits_is_an_error_not_a_wait() {
     let (test_host, record) = host(false);
     record.lock().unwrap().dead.push(4242);
-    let mut service = Service::new(Box::new(test_host), None);
+    let mut service = Service::new(Arc::new(test_host), None);
     let started = Instant::now();
     let err = service
         .dispatch(
@@ -168,7 +168,8 @@ fn a_launched_application_that_exits_is_an_error_not_a_wait() {
 fn stopping_closes_what_was_launched_unless_kept() {
     for keep in [false, true] {
         let (test_host, record) = host(false);
-        let mut service = Service::new(Box::new(test_host), None);
+        let test_host = Arc::new(test_host);
+        let mut service = Service::new(test_host.clone(), None);
         service
             .dispatch(
                 "POST",
@@ -178,7 +179,9 @@ fn stopping_closes_what_was_launched_unless_kept() {
                         "probe": "none" }),
             )
             .unwrap();
-        service.close(!keep);
+        if !keep {
+            service.launched().close(&*test_host);
+        }
         let expected: &[u32] = if keep { &[] } else { &[4242] };
         assert_eq!(record.lock().unwrap().closed, expected);
     }
@@ -315,7 +318,7 @@ impl Host for ProbeHost {
 
 #[test]
 fn source_reads_that_sources_tree() {
-    let mut service = Service::new(Box::new(ProbeHost), None);
+    let mut service = Service::new(Arc::new(ProbeHost), None);
     let none = BTreeMap::new();
     let view = r#"*[name="View"]"#;
     let err = service
@@ -358,7 +361,7 @@ fn source_reads_that_sources_tree() {
 #[test]
 fn screenshot_with_marks_shows_the_last_click() {
     let (test_host, _) = host(false);
-    let mut service = Service::new(Box::new(test_host), None);
+    let mut service = Service::new(Arc::new(test_host), None);
     let none = BTreeMap::new();
     let body = json!({ "action": "click", "selector": r#"button[name="Scan"]"# });
     service.dispatch("POST", "/v1/act", &none, body).unwrap();
@@ -404,7 +407,7 @@ fn screenshot_with_marks_shows_the_last_click() {
 #[test]
 fn record_stop_checks_out_first() {
     let (test_host, _) = host(false);
-    let mut service = Service::new(Box::new(test_host), None);
+    let mut service = Service::new(Arc::new(test_host), None);
     let none = BTreeMap::new();
     let mut stop = |out: &Path| {
         service

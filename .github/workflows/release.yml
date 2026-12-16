@@ -3,6 +3,8 @@
 #
 #   guiro-<v>-<os>-<arch>.gz        one gzip file per binary, for the SDKs
 #   guiro-<v>-<os>-<arch>.tar.gz    archives for people (.zip on Windows)
+#   guiro-<v>-linux-<arch>.deb/.rpm, -windows-<arch>-setup.exe,
+#   -macos-<arch>.dmg               installers (batch 31, packaging/)
 #   checksums.json                  sha256 of the UNPACKED binaries, keyed by
 #                                   "guiro-<v>-<os>-<arch>[.exe]"; the SDK
 #                                   packages embed it when they are built
@@ -48,7 +50,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Build on Linux (Qt 5.9.5 of Ubuntu 18.04)
         if: startsWith(matrix.name, 'linux')
@@ -68,7 +70,7 @@ jobs:
         if: matrix.name == 'windows-x86_64'
         shell: pwsh
         run: |
-          python -m pip install --quiet aqtinstall
+          python -m pip install --quiet aqtinstall==3.3.0
           python -m aqt install-qt windows desktop 5.9.9 win64_msvc2017_64 --outputdir "$env:RUNNER_TEMP\qt"
           New-Item -ItemType Directory -Force probes-out\qt5\5.9 | Out-Null
           probes\qt5\build.ps1 -Qt5Dir "$env:RUNNER_TEMP\qt\5.9.9\msvc2017_64" -Out "$PWD\probes-out\qt5\5.9\guiro_qt5_probe.dll"
@@ -76,7 +78,7 @@ jobs:
       - name: Build on macOS (Qt 5.9.9 clang_64, x86_64)
         if: matrix.name == 'macos'
         run: |
-          python3 -m pip install --quiet --break-system-packages aqtinstall || python3 -m pip install --quiet aqtinstall
+          python3 -m pip install --quiet --break-system-packages aqtinstall==3.3.0 || python3 -m pip install --quiet aqtinstall==3.3.0
           python3 -m aqt install-qt mac desktop 5.9.9 clang_64 --outputdir "$RUNNER_TEMP/qt"
           mkdir -p probes-out/qt5/5.9
           ARCH=x86_64 TARGET_QT="$RUNNER_TEMP/qt/5.9.9/clang_64/lib" TARGET_RPATH=@loader_path \
@@ -89,7 +91,7 @@ jobs:
         run: |
           find probes-out -type f -exec ls -l {} + | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: probes-${{ matrix.name }}
           path: probes-out/
@@ -117,7 +119,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Version of the tag equals Cargo.toml
         run: |
@@ -137,7 +139,7 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           rustup target add ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.target }}
 
@@ -146,12 +148,12 @@ jobs:
         run: |
           python3 -m pip install --user ziglang==0.13.0
           echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         if: matrix.zig
         with:
           tool: cargo-zigbuild
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         if: matrix.probes
         with:
           name: probes-${{ matrix.probes }}
@@ -269,7 +271,7 @@ jobs:
             grep -q "qt5 5.9 (in the binary)" doctor.txt
           fi
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: guiro-${{ matrix.os }}-${{ matrix.arch }}
           path: out/*
@@ -290,8 +292,8 @@ jobs:
           - { arch: arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: guiro-linux-${{ matrix.arch }}
           path: artifacts
@@ -306,14 +308,174 @@ jobs:
             grep -q "button \"Scan\"" /tmp/tree.txt
             echo "tree: $(wc -l < /tmp/tree.txt) lines"'
 
+  # Batch 31: the installers. Each is made from the binary that was built and
+  # checked above, then installed the way a person does it.
+  packages-linux:
+    needs: build
+    name: deb, rpm (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, package: amd64 }
+          - { arch: arm64, package: arm64 }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: guiro-linux-${{ matrix.arch }}
+          path: artifacts
+      - name: Build the packages
+        env:
+          ARCH: ${{ matrix.package }}
+        run: |
+          VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          export VERSION
+          stage=packaging/linux/stage
+          mkdir -p "$stage" out
+          gunzip -c "artifacts/guiro-$VERSION-linux-${{ matrix.arch }}.gz" > "$stage/guiro"
+          cp README.md "$stage/"
+          { cat LICENSE; echo; cat THIRD-PARTY.txt; } > "$stage/copyright"
+          # The version names the sources; Go checks them against sum.golang.org.
+          for packager in deb rpm; do
+            go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2 package \
+              --config packaging/linux/nfpm.yaml --packager "$packager" \
+              --target "out/guiro-$VERSION-linux-${{ matrix.arch }}.$packager"
+          done
+          ls -l out
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: packages-linux-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
+  install-linux:
+    needs: packages-linux
+    name: install on ${{ matrix.image }} (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:18.04", "debian:stable-slim", "fedora:latest"]
+        arch: [x86_64, arm64]
+        include:
+          - { arch: x86_64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: packages-linux-${{ matrix.arch }}
+          path: packages
+      - name: Install, use, upgrade, remove
+        run: |
+          VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          docker run --rm -v "$PWD:/w:ro" -w /w -e "VERSION=$VERSION" "${{ matrix.image }}" \
+            bash packaging/linux/check-container.sh
+
+  packages-windows:
+    needs: build
+    name: exe
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          pattern: guiro-windows-*
+          path: artifacts
+          merge-multiple: true
+      - name: Build the installers (Inno Setup 6 of the runner)
+        run: |
+          v="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          mkdir -p out
+          for arch in x86_64 arm64; do
+            7z x -bd "artifacts/guiro-$v-windows-$arch.zip" -ostage >/dev/null
+            MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp \
+              "/DVersion=$v" "/DArch=$arch" "/DStage=$(cygpath -w "$PWD/stage/guiro-$v-windows-$arch")" \
+              "/O$(cygpath -w "$PWD/out")" "$(cygpath -w "$PWD/packaging/windows/guiro.iss")"
+          done
+          ls -l out
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: packages-windows
+          path: out/*
+          if-no-files-found: error
+
+  install-windows:
+    needs: packages-windows
+    name: install on Windows (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: windows-latest }
+          - { arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: packages-windows
+          path: packages
+      - name: Install, use, upgrade, remove
+        shell: pwsh
+        run: packaging/windows/check.ps1 -Arch ${{ matrix.arch }}
+
+  packages-macos:
+    needs: build
+    name: dmg (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x86_64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: guiro-macos-${{ matrix.arch }}
+          path: artifacts
+      - name: Build the image
+        run: |
+          v="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          gunzip -c "artifacts/guiro-$v-macos-${{ matrix.arch }}.gz" > guiro
+          bash packaging/macos/build.sh guiro "$v" "${{ matrix.arch }}" out
+      - name: Install, use, upgrade
+        run: |
+          install_it() {
+            hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/guiro" "out/guiro-$VERSION-macos-${{ matrix.arch }}.dmg"
+            sudo installer -pkg "$RUNNER_TEMP/guiro/guiro-$VERSION.pkg" -target /
+            hdiutil detach -quiet "$RUNNER_TEMP/guiro"
+          }
+          install_it
+          bash packaging/check.sh "$VERSION" tests/fixtures/sample-app.json
+          before="$(guiro token)"
+          install_it
+          [ "$(guiro token)" = "$before" ] || { echo "the upgrade replaced the token" >&2; exit 1; }
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: packages-macos-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
   release:
-    needs: [build, clean-linux]
+    needs: [build, clean-linux, install-linux, install-windows, packages-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # The attestation below.
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           path: artifacts
           merge-multiple: true
@@ -324,6 +486,9 @@ jobs:
           mkdir -p release
           scripts/conformance-pack.sh "$PWD/release" > /dev/null
           cp artifacts/*.gz artifacts/*.zip release/
+          cp artifacts/*.deb artifacts/*.rpm artifacts/*-setup.exe artifacts/*.dmg release/
+          installers="$(find release -name '*.deb' -o -name '*.rpm' -o -name '*-setup.exe' -o -name '*.dmg' | wc -l)"
+          [ "$installers" -eq 8 ] || { echo "expected 8 installers, not $installers" >&2; exit 1; }
           {
             echo "| Binary | Bytes | MiB |"
             echo "|---|---:|---:|"
@@ -350,10 +515,19 @@ jobs:
           cd "$work/guiro-conformance-$v"
           python3 run.py --bin "$work/guiro"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: release
           path: release/*
+
+      # `gh attestation verify <file> -R autoguiro/guiro`: this workflow made
+      # the file from this commit. The only proof of origin for the installers,
+      # which no certificate signs.
+      - name: Attest where the files come from
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
 
       - name: Publish the GitHub release
         if: github.ref_type == 'tag'
@@ -366,6 +540,8 @@ jobs:
               cat "docs/release-notes/$GITHUB_REF_NAME.md"
               printf "\n## Files\n\n"
             fi
+            echo "Installers: `.deb` and `.rpm` (Linux), `-setup.exe` (Windows), `.dmg` (macOS). They are not signed: Windows and macOS warn about it. Check a file with `gh attestation verify <file> -R $GITHUB_REPOSITORY`."
+            echo
             echo "Binaries for Linux (glibc 2.17+), Windows and macOS. SDKs download the \`.gz\` files and check them against \`checksums.json\`."
             echo
             echo "Unpacked sizes (budget: 15 MiB each):"

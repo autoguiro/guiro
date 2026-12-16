@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use guiro_core::marks;
 use guiro_core::{
-    Action, ActionKind, CheckStatus, Chord, Error, ErrorCode, Handle, Host, LaunchRequest, Node,
-    Provider, Result, Role, Selector, Shot, Source, State, WaitOptions, find, find_one, is_app,
-    label, node_details, node_line, parse_action, parse_source, selector_for, wait_for,
+    Action, ActionKind, CheckStatus, Chord, Error, ErrorCode, Handle, Host, LaunchRequest,
+    MAX_DEPTH, Node, Provider, Result, Role, Selector, Shot, Source, State, WaitOptions, find,
+    find_one, is_app, label, node_details, node_line, parse_action, parse_source, selector_for,
+    wait_for,
 };
 use rmcp::schemars::JsonSchema;
 use serde::Deserialize;
@@ -487,13 +488,14 @@ impl Session {
             ))
             .with_fix("`close` stops only applications started with `launch`"));
         };
-        let timeout = args.timeout_ms.unwrap_or(5000);
-        let killed = self.host.close(args.pid, Duration::from_millis(timeout))?;
+        let timeout = guiro_core::timeout(args.timeout_ms, 5000)?;
+        let killed = self.host.close(args.pid, timeout)?;
         self.launched.remove(index);
         Ok(Reply::text(if killed {
             format!(
-                "closed pid {}: it did not quit in {timeout} ms and was killed\n",
-                args.pid
+                "closed pid {}: it did not quit in {} ms and was killed\n",
+                args.pid,
+                timeout.as_millis()
             )
         } else {
             format!("closed pid {}\n", args.pid)
@@ -518,7 +520,7 @@ impl Session {
         }
 
         let budget = if args.depth.is_some() {
-            usize::MAX
+            guiro_core::MAX_NODES
         } else {
             self.budget
         };
@@ -796,7 +798,7 @@ impl Session {
         let options = WaitOptions {
             gone: args.gone,
             state: None,
-            timeout: Duration::from_millis(args.timeout_ms.unwrap_or(5000)),
+            timeout: guiro_core::timeout(args.timeout_ms, 5000)?,
         };
         Ok(Reply::text(
             match wait_for(&*provider, &parsed, &options)? {
@@ -989,7 +991,9 @@ impl Walk {
             });
         }
         while let Some((index, level)) = queue.pop_front() {
-            if depth.is_some_and(|max| level >= max) || walk.items[index].node.child_count == 0 {
+            if level >= depth.unwrap_or(MAX_DEPTH).min(MAX_DEPTH)
+                || walk.items[index].node.child_count == 0
+            {
                 continue;
             }
             if walk.items.len() >= budget {
@@ -1061,6 +1065,7 @@ impl Walk {
 /// How long an action's screenshot waits for the application to redraw
 /// (§7 `settle_ms`).
 pub const SETTLE_MS: u64 = 300;
+const MAX_SETTLE_MS: u64 = 60_000;
 
 /// Task 6 of batch 22: after an action with `screenshot: true`, wait
 /// `settle_ms` and add the PNG of the action's window with the marks the
@@ -1083,7 +1088,10 @@ fn settle(
             .push_str("\n(no screenshot: which window got the action is not known)");
         return Ok(reply);
     };
-    std::thread::sleep(Duration::from_millis(settle_ms.unwrap_or(SETTLE_MS)));
+    // The action is done: too long a wait is cut, not an error.
+    std::thread::sleep(Duration::from_millis(
+        settle_ms.unwrap_or(SETTLE_MS).min(MAX_SETTLE_MS),
+    ));
     let drawn = marks::since(before);
     match marks::screenshot(provider, &Shot::App(app.clone()), &drawn) {
         Ok(image) => {

@@ -637,13 +637,23 @@
   ],
   "processes": [
     {
+      "name": "usage: a token that can be guessed",
+      "args": ["serve", "--port", "0", "--token", "secret", "--fixture", "{fixture}"],
+      "expect": { "exit": 2, "stderr_json": { "error": "usage", "fix": "$any" } }
+    },
+    {
+      "name": "usage: plain HTTP on another address has to be asked for",
+      "args": ["serve", "--port", "0", "--host", "0.0.0.0", "--token", "0123456789abcdef-conformance", "--fixture", "{fixture}"],
+      "expect": { "exit": 2, "stderr_json": { "error": "usage", "fix": "$any" } }
+    },
+    {
       "name": "port_in_use: a second server on the same port is exit 10",
       "args": ["serve", "--port", "{port}", "--fixture", "{fixture}"],
       "expect": { "exit": 10, "stderr_json": { "error": "port_in_use", "fix": "$any" } }
     },
     {
       "name": "usage: a host other than loopback needs a token",
-      "args": ["serve", "--port", "0", "--host", "0.0.0.0", "--fixture", "{fixture}"],
+      "args": ["serve", "--port", "0", "--host", "0.0.0.0", "--insecure-http", "--fixture", "{fixture}"],
       "expect": { "exit": 2, "stderr_json": { "error": "usage" } }
     }
   ]

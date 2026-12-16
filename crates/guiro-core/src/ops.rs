@@ -15,7 +15,7 @@ use crate::selector::{Match, Selector, exactly_one, find, find_in, selector_cand
 
 /// What a server needs from the binary it runs in: the platform provider,
 /// `launch`, `close` and `doctor` stay in `apps/guiro`, where the `cfg`s are.
-pub trait Host: Send + 'static {
+pub trait Host: Send + Sync + 'static {
     /// The provider. Opened at the first request that needs a tree, so a
     /// server answers even where there is none.
     fn open(&self) -> Result<Box<dyn Provider>>;
@@ -201,6 +201,25 @@ pub fn one(
     Ok((matched.handle, node))
 }
 
+/// The longest wait a client may ask for: a server answers one request at a
+/// time, so an endless one would lock everybody else out.
+pub const MAX_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+
+/// `timeout_ms` of a request, `default` without one.
+///
+/// # Errors
+/// `usage` above [`MAX_TIMEOUT`].
+pub fn timeout(ms: Option<u64>, default: u64) -> Result<Duration> {
+    let timeout = Duration::from_millis(ms.unwrap_or(default));
+    if timeout > MAX_TIMEOUT {
+        return Err(
+            Error::usage(format!("a wait of {} ms is too long", timeout.as_millis()))
+                .with_fix(format!("at most {} ms", MAX_TIMEOUT.as_millis())),
+        );
+    }
+    Ok(timeout)
+}
+
 // ---- auto-wait (§10.4) ---------------------------------------------------------
 
 /// How often an auto-wait reads the tree again (§10.4).
@@ -293,6 +312,15 @@ mod tests {
         let err =
             auto_wait::<()>("x", Duration::ZERO, || Err(Error::not_found("gone"))).unwrap_err();
         assert_eq!(err.code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn a_wait_has_an_upper_bound() {
+        assert_eq!(timeout(None, 5000).unwrap(), Duration::from_secs(5));
+        assert_eq!(timeout(Some(0), 5000).unwrap(), Duration::ZERO);
+        assert_eq!(timeout(Some(3_600_000), 5000).unwrap(), MAX_TIMEOUT);
+        let err = timeout(Some(u64::MAX), 5000).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Usage);
     }
 
     #[test]

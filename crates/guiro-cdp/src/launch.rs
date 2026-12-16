@@ -115,18 +115,15 @@ pub fn launch(
     let profile = user_data_dir(&args);
     let stale_port = profile.as_deref().and_then(port_in_profile);
 
-    let dir = guiro_core::run_dir()?;
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let log = dir.join(format!("launch-{stamp}.log"));
-    let out = std::fs::File::create(&log)
-        .map_err(|err| Error::internal(format!("cannot create {}: {err}", log.display())))?;
+    let (log, out) = guiro_core::launch_log()?;
     let err = out
         .try_clone()
         .map_err(|err| Error::internal(format!("log file: {err}")))?;
 
     let mut cmd = Command::new(&program);
+    for name in guiro_core::SECRET_ENV {
+        cmd.env_remove(name);
+    }
     cmd.args(&args)
         .stdin(Stdio::null())
         .stdout(out)

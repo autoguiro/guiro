@@ -266,14 +266,22 @@ pub enum Command {
 
     /// Local HTTP API for tests and the SDKs (§10, batch 16)
     Serve {
-        /// Port on 127.0.0.1; `0` picks a free one (printed on stdout)
-        #[arg(long, value_name = "N", default_value_t = 7357)]
-        port: u16,
-        /// Address to listen on; anything but loopback needs `--token`
-        #[arg(long, value_name = "ADDR", default_value = "127.0.0.1")]
-        host: String,
-        /// Bearer token the clients send; random by default (state file)
-        #[arg(long, value_name = "T")]
+        /// Port, 7357 by default; `0` picks a free one (printed on stdout)
+        #[arg(long, value_name = "N")]
+        port: Option<u16>,
+        /// Address to listen on, 127.0.0.1 by default; anything but loopback
+        /// needs `--insecure-http` and a token (`guiro token`)
+        #[arg(long, value_name = "ADDR")]
+        host: Option<String>,
+        /// Listen on an address other machines reach although HTTP is not
+        /// encrypted: the token and the screen can be read on the way
+        #[arg(long)]
+        insecure_http: bool,
+        /// Only look: refuse launch, close, act and recording
+        #[arg(long)]
+        read_only: bool,
+        /// Other users see the command line: use the config or `GUIRO_TOKEN`
+        #[arg(long, value_name = "T", hide = true)]
         token: Option<String>,
         /// Leave the applications started with `launch` running at exit
         #[arg(long)]
@@ -284,6 +292,19 @@ pub enum Command {
         /// Another directory `out` of `record/stop` may name (repeatable)
         #[arg(long, value_name = "DIR")]
         out_dir: Vec<PathBuf>,
+    },
+
+    /// The settings of `serve` and `mcp`, with the access token (§10.5)
+    Config {
+        #[command(subcommand)]
+        command: ConfigCommand,
+    },
+
+    /// Print the access token of `serve`, creating one if there is none
+    Token {
+        /// Replace it: clients that send the old one are refused at once
+        #[arg(long)]
+        rotate: bool,
     },
 
     /// Browse the tree interactively: properties, selector, actions (§5)
@@ -319,6 +340,8 @@ impl Command {
             | Command::Type { .. }
             | Command::Key { .. }
             | Command::Mcp { .. }
+            | Command::Config { .. }
+            | Command::Token { .. }
             | Command::Screenshot { .. }
             | Command::Frame { .. }
             | Command::Tui => Format::Text,
@@ -363,6 +386,14 @@ pub enum A11yCommand {
     Status,
     /// Ask the desktop to turn accessibility on
     Enable,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Create the config of this user with a new token; keeps an existing one
+    Init,
+    /// Print where the config of this user is
+    Path,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]

@@ -1,7 +1,7 @@
 //! Probe sockets of §9 on Unix: `<toolkit>-<pid>.sock` in guiro's runtime
 //! directory (`guiro_core::run_dir`; the probe computes the same path).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -87,9 +87,8 @@ impl Transport for UnixTransport {
         self.writer.write_all(line.as_bytes()).map_err(gone)?;
         self.writer.write_all(b"\n").map_err(gone)?;
         self.writer.flush().map_err(gone)?;
-        let mut reply = String::new();
-        let read = self.reader.read_line(&mut reply).map_err(gone)?;
-        if read == 0 {
+        let reply = crate::protocol::read_reply(&mut self.reader).map_err(gone)?;
+        if reply.is_empty() {
             return Err(Error::stale("the probe closed the connection"));
         }
         Ok(reply.trim_end().to_owned())

@@ -1,4 +1,13 @@
+/// `println!` for text that may come from an application: nothing in it
+/// commands the terminal (batch 31). JSON goes out as it is.
+macro_rules! say {
+    ($($arg:tt)*) => {
+        println!("{}", guiro_core::printable(&format!($($arg)*)))
+    };
+}
+
 mod cli;
+mod config;
 mod host;
 mod mcp;
 mod probe;
@@ -18,8 +27,8 @@ use cli::{A11yCommand, Cli, Command, FetchArg, Format};
 use guiro_core::{
     Action, ActionKind, Check, CheckStatus, Chord, Error, ErrorCode, EventKind, FixtureProvider,
     Handle, MouseButton, Node, PROTOCOL, Provider, Result, Selector, Shot, State, TreeOptions,
-    WaitOptions, error_text, find, find_one, json as to_json, node_details, node_line, read_tree,
-    selector_for, tree_text, wait_for,
+    WaitOptions, error_text, find, find_one, json as to_json, node_details, node_line, one_line,
+    read_tree, selector_for, tree_text, wait_for,
 };
 
 fn main() -> ExitCode {
@@ -78,7 +87,18 @@ fn run(cli: &Cli) -> Result<()> {
         } => return probe::launch(command, *probe, *cdp, *timeout, *format),
         // The session opens its provider at the first tool that needs one.
         Command::Mcp { read_only, out_dir } => {
-            return mcp::serve(cli.fixture.clone(), *read_only, out_dir.clone());
+            let config = guiro_http::config::load()?;
+            let out_dirs = [config.out_dirs, out_dir.clone()].concat();
+            return mcp::serve(
+                cli.fixture.clone(),
+                *read_only || config.read_only,
+                out_dirs,
+            );
+        }
+        Command::Config { command } => return config::run(command),
+        Command::Token { rotate } => {
+            say!("{}", guiro_http::config::token(*rotate)?);
+            return Ok(());
         }
         Command::Fetch {
             what: FetchArg::Ocr,
@@ -92,19 +112,28 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Serve {
             port,
             host,
+            insecure_http,
+            read_only,
             token,
             keep_apps,
             exit_with,
             out_dir,
         } => {
+            let config = guiro_http::config::load()?;
             let options = guiro_http::Options {
-                port: *port,
-                host: host.clone(),
-                token: token.clone(),
+                port: port.or(config.port).unwrap_or(guiro_http::DEFAULT_PORT),
+                host: host
+                    .clone()
+                    .or(config.host)
+                    .unwrap_or_else(|| "127.0.0.1".to_owned()),
+                token: config::serve_token(token.as_deref()),
+                config: guiro_http::config::user_file().ok(),
+                insecure_http: *insecure_http || config.insecure_http,
+                read_only: *read_only || config.read_only,
                 fixture: cli.fixture.clone(),
                 keep_apps: *keep_apps,
                 exit_with: *exit_with,
-                out_dirs: out_dir.clone(),
+                out_dirs: [config.out_dirs, out_dir.clone()].concat(),
             };
             return guiro_http::serve(options, Box::new(host::PlatformHost::new(None)));
         }
@@ -245,6 +274,8 @@ fn run(cli: &Cli) -> Result<()> {
         | Command::Fetch { .. }
         | Command::Frame { .. }
         | Command::Mcp { .. }
+        | Command::Config { .. }
+        | Command::Token { .. }
         | Command::Serve { .. } => Ok(()),
     }
 }
@@ -370,7 +401,7 @@ fn print_checks(checks: &[Check], format: Format) -> Result<()> {
     match format {
         Format::Text => {
             for check in checks {
-                println!(
+                say!(
                     // 23 + a space: a longer name (`app:<path>`) still
                     // stands apart from its detail.
                     "{:<8}{:<23} {}",
@@ -379,7 +410,7 @@ fn print_checks(checks: &[Check], format: Format) -> Result<()> {
                     check.detail.as_deref().unwrap_or("")
                 );
                 if let Some(fix) = &check.fix {
-                    println!("  fix: {fix}");
+                    say!("  fix: {fix}");
                 }
             }
         }
@@ -400,7 +431,7 @@ fn status_text(status: CheckStatus) -> &'static str {
 fn a11y(command: &A11yCommand) -> Result<()> {
     match command {
         A11yCommand::Status => {
-            println!(
+            say!(
                 "{}",
                 if guiro_linux::accessibility_status()? {
                     "enabled"
@@ -411,7 +442,7 @@ fn a11y(command: &A11yCommand) -> Result<()> {
         }
         A11yCommand::Enable => {
             let enabled = guiro_linux::enable_accessibility()?;
-            println!(
+            say!(
                 "{}",
                 if enabled {
                     "enabled: restart the application, most toolkits read the flag only at startup"
@@ -436,7 +467,7 @@ fn apps(provider: &dyn Provider, format: Format) -> Result<()> {
     match format {
         Format::Text => {
             for (_, node) in &apps {
-                println!("{}", app_line(node));
+                say!("{}", app_line(node));
             }
         }
         Format::Json => {
@@ -456,9 +487,9 @@ fn app_line(node: &Node) -> String {
         .unwrap_or(&role);
     // Windows names an application by its executable and puts the title of
     // its first window in `description` (batch 11).
-    let mut line = name.to_owned();
+    let mut line = one_line(name, false);
     if let Some(title) = node.description.as_deref().filter(|title| *title != name) {
-        line.push_str(&format!(" \"{title}\""));
+        line.push_str(&format!(" \"{}\"", one_line(title, false)));
     }
     if let Some(pid) = node.pid {
         line.push_str(&format!(" (pid {pid})"));
@@ -551,7 +582,7 @@ fn find_cmd(provider: &dyn Provider, selector: &str, format: Format) -> Result<(
     match format {
         Format::Text => {
             for (index, matched) in matches.iter().enumerate() {
-                println!("{}. {}", index + 1, matched.path_string());
+                say!("{}. {}", index + 1, matched.path_string());
             }
         }
         Format::Json => {
@@ -600,7 +631,7 @@ fn inspect(
     match format {
         Format::Text => {
             print!("{}", node_details(&node));
-            println!("  {:<12} {address}", "selector");
+            say!("  {:<12} {address}", "selector");
         }
         Format::Json => println!("{}", to_json(&node)?),
     }
@@ -639,7 +670,7 @@ fn watch(provider: &dyn Provider, focus: bool, hover: bool) -> Result<()> {
     loop {
         if focus {
             while let Some(event) = provider.next_event(tick)? {
-                println!(
+                say!(
                     "{}",
                     watch_line(
                         provider,
@@ -655,7 +686,7 @@ fn watch(provider: &dyn Provider, focus: bool, hover: bool) -> Result<()> {
             match provider.at_point(x, y) {
                 Ok(Some((handle, node))) if hovered.as_ref() != Some(&handle) => {
                     hovered = Some(handle.clone());
-                    println!("{}", watch_line(provider, "hover", &handle, &node));
+                    say!("{}", watch_line(provider, "hover", &handle, &node));
                 }
                 Ok(_) => {}
                 // The pointer is over a window guiro may not read (UIPI on
@@ -665,7 +696,7 @@ fn watch(provider: &dyn Provider, focus: bool, hover: bool) -> Result<()> {
                     let marker = Handle::opaque(format!("!{}", err.code));
                     if hovered.as_ref() != Some(&marker) {
                         hovered = Some(marker);
-                        println!("{:<9}({}: {})", "hover", err.code, err.message);
+                        say!("{:<9}({}: {})", "hover", err.code, err.message);
                     }
                 }
                 Err(err) => return Err(err),
@@ -713,9 +744,9 @@ fn perform(
     if dry_run {
         // Batch 04 task 3: the element that was found and the call it will get.
         let node = provider.node(&matched.handle)?;
-        println!("{}", node_line(&node, 0));
-        println!("  path        {}", matched.path_string());
-        println!(
+        say!("{}", node_line(&node, 0));
+        say!("  path        {}", matched.path_string());
+        say!(
             "  would call  {}",
             provider.plan(&matched.handle, &request)?
         );
@@ -723,7 +754,7 @@ fn perform(
     }
 
     let outcome = guiro_core::marks::perform(provider, &matched.handle, &request)?;
-    println!(
+    say!(
         "ok  {} via {}  ->  {}",
         outcome.action,
         outcome.via,
@@ -750,7 +781,7 @@ fn click(
         (None, Some(at)) => {
             let (x, y) = parse_point(at)?;
             guiro_core::marks::input(provider, &action, Some((x, y)))?;
-            println!("ok  click via input  ->  {x},{y}");
+            say!("ok  click via input  ->  {x},{y}");
             Ok(())
         }
         _ => Err(Error::usage(
@@ -769,7 +800,7 @@ fn type_cmd(provider: &dyn Provider, text: &str, into: Option<&str>) -> Result<(
         Some(selector) => act_on(provider, selector, &action),
         None => {
             guiro_core::marks::input(provider, &action, None)?;
-            println!("ok  type via input");
+            say!("ok  type via input");
             Ok(())
         }
     }
@@ -783,7 +814,7 @@ fn key_cmd(provider: &dyn Provider, chord: &str) -> Result<()> {
         ..Action::new(ActionKind::Key)
     };
     guiro_core::marks::input(provider, &action, None)?;
-    println!("ok  key {chord} via input");
+    say!("ok  key {chord} via input");
     Ok(())
 }
 
@@ -791,7 +822,7 @@ fn key_cmd(provider: &dyn Provider, chord: &str) -> Result<()> {
 fn act_on(provider: &dyn Provider, selector: &str, action: &Action) -> Result<()> {
     let matched = find_one(provider, &parse_selector(selector)?)?;
     let outcome = guiro_core::marks::perform(provider, &matched.handle, action)?;
-    println!(
+    say!(
         "ok  {} via {}  ->  {}",
         outcome.action,
         outcome.via,
@@ -812,7 +843,7 @@ fn screenshot(
     let image = provider.screenshot(&shot)?;
     std::fs::write(output, image.to_png()?)
         .map_err(|err| Error::usage(format!("cannot write {}: {err}", output.display())))?;
-    println!("{}  {}x{}", output.display(), image.width, image.height);
+    say!("{}  {}x{}", output.display(), image.width, image.height);
     Ok(())
 }
 
@@ -859,8 +890,8 @@ fn wait_cmd(
         timeout: Duration::from_millis(timeout_ms),
     };
     match wait_for(provider, &parsed, &options)? {
-        Some((_, node)) => println!("{}", node_line(&node, 0)),
-        None => println!("gone"),
+        Some((_, node)) => say!("{}", node_line(&node, 0)),
+        None => say!("gone"),
     }
     Ok(())
 }
@@ -886,7 +917,7 @@ fn version(format: Format) -> Result<()> {
     };
     match format {
         // Cisco's licence asks for the notice wherever its codec is offered.
-        Format::Text => println!(
+        Format::Text => say!(
             "{} {} (protocol {}, {} {})\n{}",
             info.name,
             info.version,
