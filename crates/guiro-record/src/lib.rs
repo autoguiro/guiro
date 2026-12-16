@@ -281,6 +281,12 @@ impl Writer<'_> {
                         fps: self.options.fps,
                     });
                 }
+                // Read now, while nothing is marked yet (see `origin_for`),
+                // but after `started`: who waits for it takes it for the
+                // beginning of the video.
+                if self.options.marks {
+                    self.origin_for(&frame.image, frame.origin);
+                }
             }
             self.write(frame)?;
             if let Some(flag) = &mut self.flag {
@@ -437,11 +443,14 @@ impl Writer<'_> {
 
     /// Where the picture sits, for placing the marks: the capture's own
     /// screen position when it gave one, else the tree (re-read every second).
+    /// Reading the tree blocks the writing of frames for as long as the
+    /// applications take to answer, seconds for a busy one, and the frames
+    /// lost meanwhile are those with the mark. With a position from the
+    /// capture the tree only adds the process, which stays: one reading.
     fn origin_for(&mut self, image: &Image, captured: Option<(i32, i32)>) -> (Origin, f64) {
-        let stale = self
-            .origin
-            .as_ref()
-            .is_none_or(|(_, _, at, width)| at.elapsed() >= ORIGIN_EVERY || *width != image.width);
+        let stale = self.origin.as_ref().is_none_or(|(_, _, at, width)| {
+            captured.is_none() && (at.elapsed() >= ORIGIN_EVERY || *width != image.width)
+        });
         if stale {
             let (origin, scale) = marks::origin_of(self.provider, self.shot, image, None);
             self.origin = Some((origin, scale, Instant::now(), image.width));
