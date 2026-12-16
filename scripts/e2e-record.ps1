@@ -15,8 +15,7 @@ Targets (all by default; names after -Targets):
               "window without DPI support" case): clicks, typed text and a
               password; the secret must not reach the marks journal.
   qt          the Qt 5 test application with the probe (-QtApp, -ProbeDir),
-              `record --app guiro_qt5_testapp`, clicks by centre (the probe has
-              no `click`).
+              `record --app guiro_qt5_testapp`, clicks by centre.
 
 For each click the script decodes the recording's frame (`guiro frame`) just
 before and just after it and finds the pixels that turned red: their centre
@@ -130,7 +129,8 @@ public static class E2e {
     }
 
     // Pixels of the colour of the keys plaque (#0A84FF at alpha 0.6 over
-    // anything) in the lower fifth of the picture.
+    // anything) in the lower fifth of the picture. The alpha keeps the colour's
+    // distance between the channels over any grey, a dark status bar as well.
     public static int Plaque(string path) {
         int w, h;
         var px = Pixels(path, out w, out h);
@@ -138,7 +138,8 @@ public static class E2e {
         for (int row = h * 4 / 5; row < h; row++)
             for (int col = 0; col < w; col++) {
                 int i = (row * w + col) * 4;
-                if (px[i] > 200 && px[i + 1] > 100 && px[i + 1] < 200 && px[i + 2] < 120) count++;
+                int green = px[i] - px[i + 1], red = px[i] - px[i + 2];
+                if (green > 50 && green < 100 && red > 120 && red < 175) count++;
             }
         return count;
     }

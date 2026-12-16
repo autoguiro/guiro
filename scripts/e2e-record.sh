@@ -145,8 +145,8 @@ start_record() {
     : >"$OUT/clicks"
 }
 
-# click SELECTOR [--source probe]: clicks and notes when and where. The Qt
-# probe has no `click`, so its elements are clicked by their centre.
+# click SELECTOR [--source probe]: clicks and notes when and where. Elements of
+# the Qt probe, and all of them on macOS, are clicked by their centre.
 click() {
     local point before after target
     point=$(centre "$@") || { fail "no element $1"; return; }
