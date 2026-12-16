@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use guiro_core::marks::{self, Mark};
@@ -12,6 +13,10 @@ use guiro_core::{
     Image, Node, Provider, Result, Shot,
 };
 use guiro_record::{Options, mp4, record, reserve};
+
+/// The journal of marks is one per process: a test that records with marks
+/// holds this, or it films the marks of the test beside it.
+static MARKS: Mutex<()> = Mutex::new(());
 
 fn fixture() -> FixtureProvider {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/sample-app.json");
@@ -56,6 +61,7 @@ fn ffprobe(path: &Path) -> Option<(String, f64, u64)> {
 #[test]
 #[ignore = "downloads Cisco's OpenH264 at the first run"]
 fn three_seconds_of_the_fixture_with_a_click_mark() {
+    let _alone = MARKS.lock().unwrap_or_else(PoisonError::into_inner);
     let provider = fixture();
     let out = scratch("fixture");
     let stop = AtomicBool::new(false);
@@ -93,8 +99,10 @@ fn three_seconds_of_the_fixture_with_a_click_mark() {
     });
     assert!(summary.truncated);
     assert_eq!((summary.width, summary.height), (800, 600));
+    // The last frame may begin one tick after the limit and lasts a tick:
+    // 200 ms at 10 fps, and the jitter of the clock.
     assert!(
-        summary.duration_ms.abs_diff(3000) <= 200,
+        summary.duration_ms.abs_diff(3000) <= 250,
         "{}",
         summary.duration_ms
     );
@@ -111,7 +119,7 @@ fn three_seconds_of_the_fixture_with_a_click_mark() {
 
     if let Some((codec, duration, frames)) = ffprobe(&out) {
         assert_eq!(codec, "h264");
-        assert!((duration - 3.0).abs() <= 0.2, "{duration}");
+        assert!((duration - 3.0).abs() <= 0.25, "{duration}");
         assert_eq!(frames, summary.frames);
     }
 
@@ -197,6 +205,7 @@ impl Provider for Busy {
 #[test]
 #[ignore = "downloads Cisco's OpenH264 at the first run"]
 fn a_slow_tree_does_not_stop_a_recording_with_marks() {
+    let _alone = MARKS.lock().unwrap_or_else(PoisonError::into_inner);
     let provider = Busy {
         inner: fixture(),
         asked: AtomicUsize::new(0),
