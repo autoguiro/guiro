@@ -540,7 +540,7 @@ jobs:
               cat "docs/release-notes/$GITHUB_REF_NAME.md"
               printf "\n## Files\n\n"
             fi
-            echo "Installers: `.deb` and `.rpm` (Linux), `-setup.exe` (Windows), `.dmg` (macOS). They are not signed: Windows and macOS warn about it. Check a file with `gh attestation verify <file> -R $GITHUB_REPOSITORY`."
+            echo "Installers: \`.deb\` and \`.rpm\` (Linux), \`-setup.exe\` (Windows), \`.dmg\` (macOS). They are not signed: Windows and macOS warn about it. Check a file with \`gh attestation verify <file> -R $GITHUB_REPOSITORY\`."
             echo
             echo "Binaries for Linux (glibc 2.17+), Windows and macOS. SDKs download the \`.gz\` files and check them against \`checksums.json\`."
             echo
