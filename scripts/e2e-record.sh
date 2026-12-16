@@ -189,6 +189,31 @@ clicks_twice() {
     done
 }
 
+# Text typed into "display" is there afterwards: `typed_text APP`.
+typed_text() {
+    local field="$1 >> *[name=\"display\"]"
+    "$GUIRO" type "guiro typed" --into "$field" >/dev/null || fail "type into the display"
+    sleep 0.5
+    if "$GUIRO" find "$field" --format json | grep -q "guiro typed"; then
+        say "typed text: in the field"
+    else
+        fail "the typed text is not in the field"
+    fi
+}
+
+# A password set through the accessibility API (no input) succeeds, and neither the
+# answer nor the tree shows it: `set_password APP SECRET`.
+set_password() {
+    local field="$1 >> *[name=\"password\"]"
+    "$GUIRO" do set_value "$field" --value "$2" >"$OUT/set.out" 2>&1 || fail "set_value on the password field"
+    "$GUIRO" tree "$1" --all --format json >"$OUT/tree.json" 2>&1 || fail "tree"
+    if grep -qF "$2" "$OUT/set.out" "$OUT/tree.json"; then
+        fail "guiro shows the password"
+    else
+        say "password: set by set_value, not in the answer or the tree"
+    fi
+}
+
 calculator() {
     step "gnome-calculator under XWayland, record --screen"
     GDK_BACKEND=x11 gnome-calculator >"$OUT/calculator.log" 2>&1 &
@@ -287,6 +312,8 @@ xephyr_run() {
     finish $origin
     "$GUIRO" frame "$VIDEO" --at "$typed" -o "$OUT/password.png" >/dev/null 2>&1 &&
         say "look at $OUT/password.png: the field and the plaque show bullets"
+    typed_text "$app"
+    set_password "$app" "$secret"
 }
 
 # ---- macOS (batch 27) ----
@@ -294,14 +321,14 @@ xephyr_run() {
 # Where the window of the application APP (a selector) starts, in points from
 # the top-left of the main display: the origin of a `record --app` picture.
 # Where a window's picture starts on the screen: `mac_origin APP` of its first
-# window, `window_origin WINDOW_SELECTOR` of a given one.
-window_origin() {
+# window, `mac_window_origin WINDOW_SELECTOR` of a given one.
+mac_window_origin() {
     "$GUIRO" find "$1" --format json | python3 -c '
 import json, sys
 b = json.load(sys.stdin)["nodes"][0]["bounds"]
 print(b["x"], b["y"])'
 }
-mac_origin() { window_origin "$1 > window:nth(1)"; }
+mac_origin() { mac_window_origin "$1 > window:nth(1)"; }
 
 textedit() {
     step "TextEdit, record --app TextEdit, text typed and saved with cmd+s"
@@ -315,7 +342,7 @@ textedit() {
     "$GUIRO" wait "$text" --timeout 15000 >/dev/null || { fail "no TextEdit window of the note"; return; }
     sleep 1
     local origin
-    origin=$(window_origin "$text")
+    origin=$(mac_window_origin "$text")
     [ -n "$origin" ] || { fail "no TextEdit window"; return; }
     prime "$text" || return
     start_record textedit --app TextEdit || { fail "record did not start"; return; }
@@ -331,6 +358,12 @@ textedit() {
     click "$text"
     # shellcheck disable=SC2086
     finish $origin
+    # TextEdit may capitalize the first letter by itself.
+    if grep -qi "hello from guiro" "$note"; then
+        say "typed text: in the saved file"
+    else
+        fail "the typed text is not in the saved file"
+    fi
     "$GUIRO" key cmd+w >/dev/null 2>&1
     rm -f "$note"
 }
@@ -390,6 +423,9 @@ macqt() {
 
 macsample() {
     step "tests/apps/macos-sample.swift with text and a password"
+    # Started from an SSH shell it does not become the active application while
+    # another one is: guiro then refuses to type, and this target fails
+    # (platform-notes, batch 29). `textedit` covers typed text there.
     local exe="$OUT/guiro-sample-mac"
     swiftc -O "$HERE/../tests/apps/macos-sample.swift" -o "$exe" 2>"$OUT/swiftc.log" || { fail "swiftc: $(head -5 "$OUT/swiftc.log")"; return; }
     "$exe" >"$OUT/sample.log" 2>&1 &
@@ -437,6 +473,8 @@ macsample() {
     finish $origin
     "$GUIRO" frame "$VIDEO" --at "$typed" -o "$OUT/password.png" >/dev/null 2>&1 &&
         say "look at $OUT/password.png: the field and the plaque show bullets"
+    typed_text "$app"
+    set_password "$app" "$secret"
 }
 
 if [ "$(uname -s)" = Darwin ]; then

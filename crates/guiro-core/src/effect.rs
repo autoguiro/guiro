@@ -1,6 +1,6 @@
 //! Whether a semantic action had its visible effect (batch 04 task 2): an
 //! action the element accepted but whose result does not show is an error,
-//! not an "ok". Shared by the Windows and macOS providers (batches 12, 14).
+//! not an "ok". Shared by the providers of every OS.
 
 use crate::action::{Action, ActionKind};
 use crate::error::Error;

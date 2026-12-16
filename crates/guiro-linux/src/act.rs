@@ -8,7 +8,9 @@ use atspi::proxy::editable_text::EditableTextProxy;
 use atspi::proxy::selection::SelectionProxy;
 use atspi::proxy::value::ValueProxy;
 use atspi::{Interface, ScrollType};
-use guiro_core::{Action, ActionKind, ActionOutcome, Error, Node, Result, State, Via, label};
+use guiro_core::{
+    Action, ActionKind, ActionOutcome, Error, Node, Result, State, Via, unmet_effect,
+};
 
 use crate::bus::{Bus, zbus_error};
 use crate::map;
@@ -56,7 +58,11 @@ pub(crate) async fn perform(bus: &Bus, obj: &Obj, action: &Action) -> Result<Act
     }
 
     let target = node::read(conn, obj, bus.session()).await?;
-    verify(action, &before, &target)?;
+    // Batch 04 task 2: an action whose visible effect did not happen is an
+    // error, not an "ok".
+    if let Some(err) = unmet_effect(action, &before, &target) {
+        return Err(err);
+    }
     Ok(ActionOutcome {
         ok: true,
         action: action.kind,
@@ -222,52 +228,6 @@ async fn scroll_into_view(conn: &atspi::zbus::Connection, obj: &Obj, before: &No
     Err(Error::unsupported(
         "the application refused to scroll the element into view",
     ))
-}
-
-/// Batch 04 task 2: an action whose visible effect did not happen is an
-/// error, not an "ok" — the PoC of batch 00 clicked a disabled menu and was
-/// told it succeeded.
-fn verify(action: &Action, before: &Node, after: &Node) -> Result<()> {
-    let what = label(after.role, after.name.as_deref());
-    match action.kind {
-        ActionKind::Toggle => {
-            if before.has_state(State::Checked) == after.has_state(State::Checked) {
-                return Err(Error::internal(format!(
-                    "`toggle` did not change `checked` on {what}"
-                ))
-                .with_fix(
-                    "the element reports the same state as before; it may not be a checkable \
-                     element — `guiro inspect` shows its states and actions",
-                ));
-            }
-        }
-        ActionKind::Expand | ActionKind::Collapse => {
-            let wanted = action.kind == ActionKind::Expand;
-            if after.has_state(State::Expanded) != wanted {
-                return Err(Error::internal(format!(
-                    "`{}` did not change `expanded` on {what}",
-                    action.kind
-                )));
-            }
-        }
-        ActionKind::SetValue => {
-            let expected = action.value.as_deref().unwrap_or_default();
-            let got = after.value.as_deref().unwrap_or_default();
-            // A number comes back formatted by the toolkit (`2` vs `2.0`).
-            let same = got == expected
-                || match (got.parse::<f64>(), expected.parse::<f64>()) {
-                    (Ok(got), Ok(expected)) => (got - expected).abs() < f64::EPSILON,
-                    _ => false,
-                };
-            if !same {
-                return Err(Error::internal(format!(
-                    "`set_value` left {what} at {got:?}, not {expected:?}"
-                )));
-            }
-        }
-        _ => {}
-    }
-    Ok(())
 }
 
 /// What `perform` would do, for `--dry-run` (§5, batch 04 task 3).

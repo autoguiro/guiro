@@ -12,7 +12,7 @@
 //! without it macOS drops the events silently, so it is checked first, as is
 //! a locked screen, where the events reach the login window.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use guiro_core::{Action, ActionKind, Chord, Error, ErrorCode, MouseButton, Result};
 use objc2_core_foundation::CGPoint;
@@ -21,6 +21,7 @@ use objc2_core_graphics::{
     CGPreflightPostEventAccess,
 };
 
+use crate::apps;
 use crate::ax;
 use crate::keys::{self, Typed};
 
@@ -34,6 +35,8 @@ const KEY_PACE: Duration = Duration::from_millis(8);
 /// After the pointer moves, before the button: AppKit updates the tracking
 /// areas (hover) on the move.
 const MOVE_SETTLE: Duration = Duration::from_millis(30);
+/// How long an application may take to become the active one.
+const FRONT_SETTLE: Duration = Duration::from_millis(500);
 
 /// `click --at`, `type`, `key` (§8 `input`); keys and text go to the
 /// application under `focus_at` first, when given (`type --into`, vision).
@@ -57,8 +60,8 @@ pub(crate) fn send(
         }
     };
     check()?;
-    if let Some((x, y)) = focus_at {
-        activate_at(x, y);
+    if let Some(pid) = focus_at.and_then(|(x, y)| activate_at(x, y)) {
+        require_front(pid)?;
     }
     match (action.kind, at, chord) {
         (ActionKind::Click, Some((x, y)), _) => click(x, y, action.button, action.count),
@@ -211,16 +214,44 @@ pub(crate) fn type_text(text: &str) -> Result<()> {
 
 /// Brings the application whose element is under `(x, y)` forward, with
 /// that window raised, so that keys reach it (vision's `type`, `key`).
-pub(crate) fn activate_at(x: i32, y: i32) {
+/// Returns its pid.
+pub(crate) fn activate_at(x: i32, y: i32) -> Option<u32> {
     let system = ax::system_wide();
-    let Ok(Some(element)) = ax::at_position(&system, x, y) else {
-        return;
-    };
-    let Ok(pid) = ax::pid(&element) else {
-        return;
-    };
+    let element = ax::at_position(&system, x, y).ok()??;
+    let pid = ax::pid(&element).ok()?;
     let window = ax::element(&element, "AXWindow").ok().flatten();
     activate(pid, window.as_ref());
+    Some(pid)
+}
+
+/// The keyboard goes to the active application. macOS answers success to
+/// `AXFrontmost` and may still leave another application active (a program
+/// started from an SSH shell, macOS 26): the text, a password included, would
+/// land there. A menu-bar agent takes keys without being active, so only
+/// applications with a Dock icon are held to this.
+pub(crate) fn require_front(pid: u32) -> Result<()> {
+    let deadline = Instant::now() + FRONT_SETTLE;
+    while !ax::is_frontmost(&ax::application(pid)) {
+        if Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        }
+        // Which one is in front stays unsaid: over SSH NSRunningApplication
+        // does not list applications of the desktop session.
+        return match apps::running().iter().find(|app| app.pid == pid) {
+            Some(target) => Err(Error::unsupported(format!(
+                "macOS did not bring {} to the front: the keys would go to another application",
+                target.name
+            ))
+            .with_fix(
+                "start the application in the desktop session (`open App.app`): macOS does not \
+                 activate a program started from an SSH shell; `guiro do set_value` needs no \
+                 keyboard where the element offers it",
+            )),
+            None => Ok(()),
+        };
+    }
+    Ok(())
 }
 
 /// `AXFrontmost` on the application and `AXRaise` + `AXMain` on its window.

@@ -333,6 +333,14 @@ pub(crate) fn set_true(ax: &Ax, name: &str) -> AXError {
     set_bool(ax, name, true)
 }
 
+/// Whether an application element is the active application (`AXFrontmost`).
+pub(crate) fn is_frontmost(app: &Ax) -> bool {
+    attribute(app, "AXFrontmost")
+        .ok()
+        .flatten()
+        .is_some_and(|v| v.downcast_ref::<CFBoolean>().is_some_and(|b| b.as_bool()))
+}
+
 /// `AXUIElementSetAttributeValue` with any CF value.
 pub(crate) fn set(ax: &Ax, name: &str, value: &CFType) -> AXError {
     let name = cf_string(name);

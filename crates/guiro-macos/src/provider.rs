@@ -246,14 +246,7 @@ fn app_focus(pid: u32) -> Option<Ax> {
 fn frontmost_focus() -> Option<Ax> {
     apps::running().iter().find_map(|app| {
         let element = ax::application(app.pid);
-        let front = ax::attribute(&element, "AXFrontmost")
-            .ok()
-            .flatten()
-            .and_then(|v| {
-                v.downcast_ref::<objc2_core_foundation::CFBoolean>()
-                    .map(|b| b.as_bool())
-            });
-        if front != Some(true) {
+        if !ax::is_frontmost(&element) {
             return None;
         }
         ax::element(&element, "AXFocusedUIElement")
@@ -348,6 +341,7 @@ impl AxProvider {
             }
             input::check()?;
             self.focus_for_input(handle, &node)?;
+            input::require_front(Self::elem(handle)?.pid)?;
             input::send(action, None, None)?;
         }
         self.outcome(handle, action.kind, Via::Input, &node)
@@ -395,6 +389,9 @@ impl AxProvider {
             // and an error would repeat the password.
             let secret = node.has_state(State::Protected);
             let value = action.value.as_deref().unwrap_or_default();
+            if let Ok(elem) = Self::elem(handle) {
+                input::require_front(elem.pid)?;
+            }
             input::press(&Chord::parse("cmd+a")?)?;
             input::type_text(value)?;
             let deadline = Instant::now() + SETTLE;
