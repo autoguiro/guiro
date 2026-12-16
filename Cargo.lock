@@ -930,7 +930,7 @@ dependencies = [
 
 [[package]]
 name = "guiro"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap",
  "guiro-cdp",
@@ -952,7 +952,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-cdp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "guiro-core",
@@ -963,7 +963,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "libc",
  "png",
@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-fetch"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bzip2",
  "guiro-core",
@@ -984,7 +984,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-http"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "getrandom 0.4.3",
  "guiro-core",
@@ -1002,7 +1002,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-linux"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ashpd",
  "atspi",
@@ -1017,7 +1017,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-macos"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1039,7 +1039,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-mcp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "guiro-core",
@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-probe"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "guiro-core",
  "libc",
@@ -1066,7 +1066,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-record"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "guiro-core",
  "guiro-fetch",
@@ -1077,7 +1077,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-vision"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "guiro-core",
  "guiro-fetch",
@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "guiro-windows"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "guiro-core",
  "windows",
