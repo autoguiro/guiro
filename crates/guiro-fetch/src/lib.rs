@@ -203,6 +203,11 @@ fn fetch_one(agent: &ureq::Agent, item: &Item, target: &Path) -> Result<()> {
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&partial);
+        // Windows does not replace a library that another process has loaded:
+        // that process was first with the same file.
+        if verify(target, &item.sha256).is_ok() {
+            return Ok(());
+        }
     }
     result
 }
@@ -306,5 +311,68 @@ mod tests {
         assert_eq!(copy_hashing(&mut reader, &mut out).unwrap(), ABC);
         assert_eq!(out, b"abc");
         assert_eq!(megabytes(6_200_000), "6.2 MB");
+    }
+
+    /// Answers every request with `abc`, after `before` has run.
+    fn serve_abc(before: impl Fn() + Send + 'static) -> Item {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/codec.dll", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut request = Vec::new();
+                let mut byte = [0u8; 1];
+                while !request.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap() == 1 {
+                    request.push(byte[0]);
+                }
+                before();
+                stream
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc",
+                    )
+                    .unwrap();
+            }
+        });
+        Item {
+            file: "codec.dll".into(),
+            url,
+            sha256: ABC.into(),
+            size: 3,
+            download_size: 3,
+            bzip2: false,
+        }
+    }
+
+    /// Another process finishes the same download first and loads the
+    /// library; Windows then refuses to replace the file.
+    #[test]
+    fn a_file_another_process_put_there_and_holds_is_used() {
+        let dir = scratch("held");
+        let target = dir.join("codec.dll");
+        let held = Arc::new(std::sync::Mutex::new(None));
+        let item = serve_abc({
+            let (target, held) = (target.clone(), Arc::clone(&held));
+            move || {
+                std::fs::write(&target, b"abc").unwrap();
+                let mut options = std::fs::OpenOptions::new();
+                options.read(true);
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::OpenOptionsExt;
+                    const FILE_SHARE_READ: u32 = 1;
+                    options.share_mode(FILE_SHARE_READ);
+                }
+                *held.lock().unwrap() = Some(options.open(&target).unwrap());
+            }
+        });
+        ensure("codec", &dir, std::slice::from_ref(&item), "by hand").unwrap();
+        assert!(
+            held.lock().unwrap().take().is_some(),
+            "nothing was downloaded"
+        );
+        assert!(present(&dir, &[item]));
+        let files = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(files, 1, "a .part file is left");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
