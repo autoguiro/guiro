@@ -965,7 +965,8 @@ Python, Go, TS/JS, C#. Принято: D14–D17, пачки 16–21; `guiro ser
 - guiro: `v0.3.2` на 9d5b83d, `release.yml` 53065621804 зелёный, 23 файла; сумма и `gh attestation verify` сошлись у `windows-x86_64.zip`,
   `linux-x86_64.deb` и `linux-x86_64.gz`. Бинарь Linux из релиза: `e2e-a11y.sh` на `gtk3-sample.py` в WSL — PASS.
 - SDK, тег каждого — после зелёного `ci.yml` на том же коммите: guiro-py ca57cf9, guiro-go ab25f18, guiro-ts ef9f2d6, guiro-dotnet 64446b6.
-  0.3.2 видна в PyPI, npm (с provenance) и Go proxy; три пакета поставлены на Windows из реестров, каждый скачал бинарь с верной суммой.
+  0.3.2 видна в PyPI, npm (с provenance), Go proxy и NuGet (`Guiro`, `Guiro.Xunit`); пакеты всех четырёх поставлены на Windows из реестров,
+  каждый SDK скачал бинарь с верной суммой. `Guiro` появился в NuGet почти через полтора часа после отправки, `Guiro.Xunit` — раньше него.
 - После подготовки вышла RUSTSEC-2026-0752 (`zbus` до 5.19.3): взаимная блокировка в программе, которая сама регистрирует объекты D-Bus. guiro
   делает это только в тестах, выпуск не затронут; `zbus` 5.19.3 — в `master` (3777551), в 0.3.2 его нет.
 - CI на macOS один раз упал: `three_seconds_of_the_fixture_with_a_click_mark`, 22 кадра при пороге 25, длина видео верная. Повтор того же коммита и
